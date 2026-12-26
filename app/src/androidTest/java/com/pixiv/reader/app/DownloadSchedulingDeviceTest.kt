@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,15 +36,15 @@ class DownloadSchedulingDeviceTest {
     @Test fun restoredWorkersConsultTheApplicationBeforeProcessing() = runBlocking {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         assertTrue(target.applicationContext is StartupHost)
-        var accepted = false
+        val consent = MutableStateFlow(false)
         val application = object : ContextWrapper(target), StartupHost {
-            override suspend fun acceptsBackgroundWork() = accepted
+            override val accepted = consent
         }
         val worker = object : ContextWrapper(target) {
             override fun getApplicationContext(): Context = application
         }
         assertFalse(worker.canStartBackgroundWork())
-        accepted = true
+        consent.value = true
         assertTrue(worker.canStartBackgroundWork())
     }
 

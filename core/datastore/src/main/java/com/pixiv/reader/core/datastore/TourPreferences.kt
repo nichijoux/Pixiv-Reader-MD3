@@ -34,9 +34,14 @@ internal fun Preferences.seenTours(uid: Long): Set<String> {
 internal fun MutablePreferences.editTours(uid: Long, change: (Set<String>) -> Set<String>) {
     require(uid > 0)
     bindTours(uid)
-    val next = change(seenTours(uid))
+    val previous = seenTours(uid)
+    val next = change(previous)
+    if (next == previous) return
     if (uid == this[legacyTourOwner]) {
-        legacyKeys.forEach { (tour, field) -> this[field] = tour.key in next }
+        legacyKeys.forEach { (tour, field) ->
+            val seen = tour.key in next
+            if (seen != (tour.key in previous)) this[field] = seen
+        }
     } else {
         this[key(uid)] = next
     }

@@ -1,7 +1,8 @@
 package com.pixiv.reader.core.network.comic
 
 import android.webkit.CookieManager
-import com.pixiv.api.PixivConstants
+import com.pixiv.reader.core.network.COMIC_ORIGIN
+import com.pixiv.reader.core.network.SiteEndpoint
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -12,30 +13,11 @@ import okhttp3.Response
  */
 class ComicHeaderInterceptor : Interceptor {
 
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        // 正文 CDN 由加载器单独设头，跨域重定向也不得泄漏站点 Cookie
-        val builder = request.newBuilder().removeHeader("Cookie").removeHeader("Authorization")
-        val url = request.url
-        if (url.host != COMIC_HOST || !url.isHttps || url.port != 443 ||
-            url.username.isNotEmpty() || url.password.isNotEmpty()
-        ) return chain.proceed(builder.build())
-        builder
-            .header("Origin", COMIC_ORIGIN)
-            .header("Referer", COMIC_URL)
-            .header("X-Requested-With", X_REQUESTED_WITH)
-            .header("Accept", "application/json")
-            .header("User-Agent", PixivConstants.WEB_USER_AGENT)
-        currentCookie()?.takeIf { it.isNotEmpty() }?.let { builder.header("Cookie", it) }
-        return chain.proceed(builder.build())
-    }
+    override fun intercept(chain: Interceptor.Chain): Response =
+        chain.proceed(SiteEndpoint.COMIC.prepare(chain.request(), allowCdn = true, cookie = ::currentCookie))
 
     companion object {
-        private const val COMIC_HOST = "comic.pixiv.net"
-
-        private const val COMIC_ORIGIN = "https://$COMIC_HOST"
         const val COMIC_URL = "$COMIC_ORIGIN/"
-        private const val X_REQUESTED_WITH = "pixivcomic"
 
         private fun currentCookie(): String? =
             runCatching { CookieManager.getInstance().getCookie(COMIC_ORIGIN) }.getOrNull()

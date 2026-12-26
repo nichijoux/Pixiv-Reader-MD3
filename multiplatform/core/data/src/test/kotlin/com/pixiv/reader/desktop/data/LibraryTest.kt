@@ -7,6 +7,7 @@ import com.pixiv.reader.shared.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
@@ -216,7 +217,7 @@ class LibraryTest {
             val removed = db.clearStored(art)
             assertEquals(1, removed.count)
             db.remember(work.copy(title = "new"))
-            removed.restore()
+            removed.undo()
             assertEquals(listOf("new"), db.list(art, null).items.map { it.title })
             assertEquals(setOf(11L, 99L), db.list(history, null).items.map { it.id }.toSet())
         }
@@ -254,7 +255,7 @@ class LibraryTest {
             assertEquals(listOf(book), db.list(novels, null).items)
             assertEquals(listOf(work), db.list(later, null).items)
             db.remember(work.copy(title = "new"))
-            removed.restore()
+            removed.undo()
             assertEquals("new", db.list(art, null).items.single { it.id == work.id }.title)
             assertTrue(manga in db.list(art, null).items)
             assertTrue(runCatching { db.clearStored(history) }.isFailure)
@@ -330,13 +331,44 @@ class LibraryTest {
         }
     }
 
+    @Test fun undoPreservesNewerTermsAndBackwardReadingAcrossLegacyKeys() = runBlocking {
+        val path = folder.newFile("reading.txt").absolutePath
+        library().use { db ->
+            db.markSearch("夜空")
+            val removed = db.clearSearches()
+            db.markSearch("夜空")
+            database { update("UPDATE searches SET stamp=1 WHERE term=?", "夜空") }
+            assertTrue(db.removeSearch(removed.single()).isEmpty())
+            val latest = db.recentTerms.first().single()
+            db.restoreSearches(removed)
+            assertEquals(listOf(latest), db.recentTerms.first())
+
+            db.savePosition(55, path, 700, "download")
+            val local = requireNotNull(db.removePosition(0, path))
+            assertNull(db.readingPlace(55, path))
+            local.undo()
+            assertEquals(700, db.position(0, path))
+            val second = requireNotNull(db.removePosition(0, path))
+            db.savePosition(0, path, 5, "picker")
+            second.undo()
+            assertEquals(5, db.position(55, path))
+
+            db.savePosition(55, "", 700, "online")
+            val all = requireNotNull(db.clearOnlinePositions())
+            db.savePosition(55, "", 5, "online")
+            all.undo()
+            assertEquals(5, db.position(55, ""))
+            assertEquals(5, db.position(0, path))
+        }
+    }
+
     @Test fun savesOriginalTermsAndRelativeFiltersOnlyOnTheActiveAccount() = runBlocking {
         val query = Query(Feed.SEARCH_NOVELS, "夜空", filters = SearchFilters(
             keywordUsersBucket = 100, durationBucket = "LastWeek", lang = "ja", bodyLengthMin = 600))
         library().use {
             it.markSearch("夜空")
             it.markSearch("星")
-            it.removeSearch("星")
+            it.removeSearch(it.recentTerms.first().single { row -> row.keyword == "星" })
             it.setSearchSaved(query, true)
             it.setSearchSaved(query, true)
         }

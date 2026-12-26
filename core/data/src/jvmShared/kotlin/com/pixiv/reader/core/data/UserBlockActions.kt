@@ -2,9 +2,15 @@ package com.pixiv.reader.core.data
 
 import com.pixiv.api.model.BlockSaveRequest
 import com.pixiv.api.model.WebResponse
+import com.pixiv.api.network.PixivWebApi
 import kotlinx.coroutines.CancellationException
 
 class CsrfUnavailableException : IllegalStateException("csrf token unavailable")
+
+internal suspend fun PixivWebApi.readUserBlock(token: String?, uid: Long): Boolean? {
+    if (token.isNullOrBlank()) return null
+    return getWebUserDetail(uid).takeIf { it.error == false }?.body?.isBlocking
+}
 
 internal suspend fun submitUserBlock(
     token: String?,

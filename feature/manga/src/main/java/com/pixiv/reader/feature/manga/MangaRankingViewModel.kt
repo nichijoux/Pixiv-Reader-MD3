@@ -17,7 +17,7 @@ class MangaRankingViewModel @Inject constructor(
     pixivRepository: PixivRepository,
     favoriteActions: FavoriteActions,
 ) : ArtworkRankingViewModel(
-    fetch = { query, cursor -> pixivRepository.api.artworkRanking(query, cursor) },
+    fetch = { query, cursor -> pixivRepository.request { artworkRanking(query, cursor) } },
     favorite = { id, value -> favoriteActions.toggleIllustFavorite(id, value) },
     modes = MANGA_MODES,
     board = RankingBoard.MANGA,

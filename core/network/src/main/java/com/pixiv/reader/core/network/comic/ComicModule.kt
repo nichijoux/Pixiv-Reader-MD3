@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.network.comic
 
 import com.pixiv.api.network.ComicApi
+import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -43,10 +44,11 @@ object ComicModule {
 
     @Provides
     @Singleton
-    fun provideComicRepository(comicApi: ComicApi, @ComicHttpClient client: OkHttpClient): ComicRepository {
-        // 显式绑定以使用 @ComicHttpClient，避免构造注入要求全局无限定客户端
-        return ComicRepository(comicApi, client)
-    }
+    fun provideComicRepository(
+        comicApi: ComicApi,
+        @ComicHttpClient client: OkHttpClient,
+        pixiv: PixivRepository,
+    ) = ComicRepository(comicApi, client, pixiv.connections)
 
     private const val CONNECT_TIMEOUT_SECONDS = 10L
     private const val READ_TIMEOUT_SECONDS = 30L

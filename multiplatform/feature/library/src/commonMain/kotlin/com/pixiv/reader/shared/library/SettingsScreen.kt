@@ -4,10 +4,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.*
 import com.pixiv.reader.feature.user.state.SettingsDrafts
+import com.pixiv.reader.feature.user.state.SettingsEditor
+import com.pixiv.reader.feature.user.state.StorageSession
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PixivTextField
@@ -26,6 +27,7 @@ fun SettingsScreen(
     onOffline: (() -> Unit)? = null,
     onClosePane: (() -> Unit)? = null,
     drafts: SettingsDrafts = remember { SettingsDrafts() },
+    storage: StorageSession = rememberStorageSession(),
 ) {
     val app = LocalApp.current
     val saved by app.library.preferences.collectAsState()
@@ -43,153 +45,71 @@ fun SettingsScreen(
                 isPassword = true, supportingText = stringResource(Res.string.desktop_cookie_hint))
         }
     }
-    fun save(transform: (Preferences) -> Preferences) {
-        app.runTask { app.changePreferences(transform) }
-    }
     if (initial == "blocked") {
         BlockedSettings(saved)
         return
     }
-    val initialNetwork = saved.networkForm()
-    val networkDraft = drafts.network ?: initialNetwork
+    val editor = remember(app) {
+        SettingsEditor(launch = { task -> app.runTask(block = task) }) { patch ->
+            app.changePreferences { it.withSettings(patch) }
+        }
+    }
     val translations = app.translations
     val translationSettings by translations.settings.collectAsState()
-    val translationDraft = drafts.translation ?: translationSettings.form()
     var appearanceWizard by remember(initial) { mutableStateOf(false) }
     if (appearanceWizard) {
         AppearancePreferences(saved, onExit = { appearanceWizard = false })
         return
     }
-    var selected by rememberSaveable(initial) { mutableStateOf(initial) }
-    val active = MeSettingsCategory.parse(if (allowSwitch) selected else initial)
     val exit = onClosePane ?: app.back
-    SettingsPage(
-        activeCategory = active,
+    val link: (String) -> Unit = { url -> app.runTask { app.actions.openLink(url) } }
+    val settings = remember(saved) { saved.settings }
+    MeSettingsPage(
+        initial = MeSettingsCategory.parse(initial),
         allowCategorySwitch = allowSwitch,
-        onSelect = { selected = it.routeValue },
-        hasUnsavedDraft = drafts.hasChanges(initialNetwork, translationSettings),
-        onDiscardDrafts = drafts::clear,
-        onBack = exit,
         embedded = onClosePane != null,
-    ) { category, requestExit ->
-        when (category) {
-            MeSettingsCategory.TRANSLATION -> MeTranslationSection(
-                settings = translationSettings,
-                draft = translationDraft,
-                onDraftChange = { drafts.editTranslation(it, translationSettings) },
-                onSave = { value ->
-                    translations.save(value)
-                    drafts.translationSaved(value)
-                },
-                onSavePreset = translations::savePreset,
-                onDeletePreset = translations::deletePreset,
-                onFetchModels = translations::listModels,
-                onTest = translations::test,
-            )
-            MeSettingsCategory.APPEARANCE -> MeAppearanceSection(
-                themeMode = saved.themeMode,
-                dynamicColor = false,
-                colorStyleEnabled = saved.colorful,
-                bottomNavBarStyle = BottomNavBarStyle.from(saved.bottomNavBarStyle),
-                fontScale = saved.scale,
-                fontFollowsSystem = saved.useSystemFontScale,
-                waterfallColumnsPortrait = saved.effectivePortraitColumns,
-                waterfallColumnsLandscape = saved.columns,
-                illustCompactCard = saved.compact,
-                appLanguage = saved.language,
-                switchingLanguage = false,
-                onSetThemeMode = { mode -> save { it.copy(theme = mode.preferenceName) } },
-                onSetDynamicColor = null,
-                onSetColorStyleEnabled = { enabled -> save { it.copy(colorful = enabled) } },
-                onSetBottomNavBarStyle = { style -> save { it.copy(bottomNavBarStyle = style.value) } },
-                onSetFontScale = { scale -> save { it.copy(scale = scale) } },
-                onSetFontFollowsSystem = { enabled -> save { it.copy(fontFollowsSystem = enabled) } },
-                onSetWaterfallColumnsPortrait = { columns -> save { it.copy(portraitColumns = columns) } },
-                onSetWaterfallColumnsLandscape = { columns -> save {
-                    it.copy(columns = columns, portraitColumns = it.effectivePortraitColumns)
-                } },
-                onSetIllustCompactCard = { enabled -> save { it.copy(compact = enabled) } },
-                onSetAppLanguage = { language, done ->
-                    app.runTask { app.changePreferences { it.copy(language = language) }; done() }
-                },
-                onLanguageApplied = {},
-                onOpenAppearanceSetup = { appearanceWizard = true },
-            )
-            MeSettingsCategory.BROWSE -> MeBrowseSection(
-                novelDefaultTab = NovelDefaultTab.from(saved.novelDefaultTab),
-                novelDefaultLanguage = NovelLanguageFilter.from(saved.novelDefaultLanguage),
-                viewerOrientation = ViewerOrientation.from(saved.viewerOrientation),
-                viewerVolumeKeyPaging = false,
-                viewerTapPaging = saved.viewerTapPaging,
-                thumbImageQuality = ThumbImageQuality.from(saved.thumbQuality),
-                detailImageQuality = saved.detailQuality,
-                defaultBookmarkPrivate = saved.privateFavorites,
-                doubleTapBookmark = saved.doubleTapBookmark,
-                followSortMode = FollowSortMode.from(saved.followSortMode),
-                clipboardLinkPrompt = saved.clipboardLinkPrompt,
-                onSetNovelDefaultTab = { tab -> save { it.copy(novelDefaultTab = tab.value) } },
-                onSetNovelDefaultLanguage = { option -> save { it.copy(novelDefaultLanguage = option.value) } },
-                onSetViewerOrientation = { mode -> save { it.copy(viewerOrientation = mode.value) } },
-                onSetViewerVolumeKeyPaging = null,
-                onSetViewerTapPaging = { enabled -> save { it.copy(viewerTapPaging = enabled) } },
-                onSetThumbImageQuality = { quality -> save { it.copy(thumbQuality = quality.value) } },
-                onSetDetailImageQuality = { quality -> save { it.copy(
-                    originalQuality = quality == DetailImageQuality.ORIGINAL,
-                    originalWifiOnly = quality == DetailImageQuality.ORIGINAL_WIFI,
-                ) } },
-                onSetDefaultBookmarkPrivate = { enabled -> save { it.copy(privateFavorites = enabled) } },
-                onSetDoubleTapBookmark = { enabled -> save { it.copy(doubleTapBookmark = enabled) } },
-                onSetFollowSortMode = { mode -> save { it.copy(followSortMode = mode.value) } },
-                onSetClipboardLinkPrompt = { enabled -> save { it.copy(clipboardLinkPrompt = enabled) } },
-            )
-            MeSettingsCategory.PRIVACY -> {
-                MePrivacySection(
-                    hideR18 = saved.hideAdult, hideAi = saved.hideAi,
-                    appLockEnabled = false, privacyScreenEnabled = false,
-                    onSetHideR18 = { hide -> save { it.copy(hideAdult = hide) } },
-                    onSetHideAi = { hide -> save { it.copy(hideAi = hide) } },
-                    onSetAppLockEnabled = null, onSetPrivacyScreenEnabled = null,
-                    onOpenBlocked = { app.navigate(Destination.Settings("blocked")) },
-                )
-                if (account.active != null) {
-                    SectionSpacer()
-                    MeGroupCard {
-                        for (web in listOf("pixiv", "FANBOX")) {
-                            MeRow(Icons.Filled.Cookie, "$web · ${stringResource(Res.string.desktop_cookie)}",
-                                trailing = { MeArrowTrailing() }, onClick = { cookie = web == "FANBOX" })
-                        }
+        settings = settings,
+        editor = editor,
+        drafts = drafts,
+        network = saved.networkForm(),
+        saveNetwork = { value -> app.changePreferences { it.withNetwork(value) } },
+        probe = { app.actions.probe(saved.withNetwork(it)) },
+        translations = translations,
+        translationSettings = translationSettings,
+        onBack = exit,
+        onOpenAppearanceSetup = { appearanceWizard = true },
+        onOpenBlocked = { app.navigate(Destination.Settings("blocked")) },
+        onReplayTour = if (account.active == null) null else ({
+            app.runTask { app.changePreferences { it.copy(seenTours = Tour.replay(it.seenTours)) } }
+            exit()
+        }),
+        onOpenDisclaimer = { app.navigate(Destination.Disclaimer) },
+        version = app.actions.version,
+        appIcon = { tabletAppIcon() },
+        changelog = {
+            produceState<com.pixiv.reader.core.network.update.ReleaseArchive?>(null) {
+                value = app.actions.changelog()
+            }.value
+        },
+        onOpenLink = link,
+        onCheckUpdate = { link("$OPEN_SOURCE_URL/releases") },
+        wallpaper = { WallpaperPreferences(settings, editor) },
+        storage = { StoragePanel(saved, editor, storage) },
+        networkPanel = { requestExit, form ->
+            NetworkPanel(fromLogin, onOffline?.let { { requestExit(it) } }, form)
+        },
+        privacyExtras = {
+            if (account.active != null) {
+                SectionSpacer()
+                MeGroupCard {
+                    for (web in listOf("pixiv", "FANBOX")) {
+                        MeRow(
+                            Icons.Filled.Cookie, "$web · ${stringResource(Res.string.desktop_cookie)}",
+                            trailing = { MeArrowTrailing() }, onClick = { cookie = web == "FANBOX" },
+                        )
                     }
                 }
             }
-            MeSettingsCategory.ABOUT -> {
-                var showChangelog by remember { mutableStateOf(false) }
-                if (showChangelog) {
-                    val history by produceState<com.pixiv.reader.core.network.update.ReleaseArchive?>(null) {
-                        value = app.actions.changelog()
-                    }
-                    MeChangelogDialog(history) { showChangelog = false }
-                }
-                val link: (String) -> Unit = { url -> app.runTask { app.actions.openLink(url) } }
-                AboutLayout(
-                    versionName = app.actions.version,
-                    appIcon = tabletAppIcon(),
-                    onReplayTour = if (account.active == null) null else ({
-                        requestExit {
-                            save { it.copy(seenTours = Tour.replay(it.seenTours)) }
-                            exit()
-                        }
-                    }),
-                    onOpenChangelog = { showChangelog = true },
-                    onCheckUpdate = { link("$OPEN_SOURCE_URL/releases") },
-                    onOpenDisclaimer = { app.navigate(Destination.Disclaimer) },
-                    onOpenLink = link,
-                )
-            }
-            MeSettingsCategory.DESKTOP_WALLPAPER -> WallpaperPreferences(saved)
-            MeSettingsCategory.STORAGE -> StoragePanel(saved)
-            MeSettingsCategory.NETWORK -> NetworkPanel(
-                saved, fromLogin, onOffline?.let { { requestExit(it) } }, networkDraft, drafts,
-            )
-        }
-    }
+        },
+    )
 }

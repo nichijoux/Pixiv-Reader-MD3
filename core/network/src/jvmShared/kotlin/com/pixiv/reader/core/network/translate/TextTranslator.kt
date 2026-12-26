@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.translate
 
+import com.pixiv.reader.shared.Translations
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -50,13 +51,19 @@ class TextTranslator internal constructor(
     private val _settings = MutableStateFlow(initialSettings.sanitized())
     val settings: StateFlow<TranslationSettings> = _settings.asStateFlow()
 
-    val client = object : TranslationClient {
+    val client = object : Translations {
         override val settings = this@TextTranslator.settings
         override fun language(settings: TranslationSettings) = settings.effectiveTargetLang()
         override fun host(settings: TranslationSettings) = settings.translationHost()
         override fun browserUrl(text: String, language: String) = webTranslateUrl(text, language)
         override suspend fun translate(text: String, language: String, approved: TranslationSettings?) =
             this@TextTranslator.translate(text, language, approved).getOrThrow()
+
+        override suspend fun save(settings: TranslationSettings) = withContext(Dispatchers.IO) { this@TextTranslator.applySettings(settings) }
+        override suspend fun savePreset(preset: LlmPreset) = withContext(Dispatchers.IO) { this@TextTranslator.saveLlmPreset(preset) }
+        override suspend fun deletePreset(name: String) = withContext(Dispatchers.IO) { this@TextTranslator.deleteLlmPreset(name) }
+        override suspend fun listModels(endpoint: String, key: String) = this@TextTranslator.fetchLlmModels(endpoint, key)
+        override suspend fun test(settings: TranslationSettings, text: String) = this@TextTranslator.testTranslation(settings, text)
     }
 
     private val cache = object : LinkedHashMap<String, String>(CACHE_CAPACITY, 0.75f, true) {

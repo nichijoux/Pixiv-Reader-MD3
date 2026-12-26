@@ -1,5 +1,13 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.interaction.LocalResult
+import com.pixiv.reader.feature.discover.state.SearchStore
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
+import com.pixiv.reader.core.datastore.SettingsSnapshot
+import com.pixiv.reader.core.datastore.validated
+import com.pixiv.reader.core.datastore.readerSettings
+import com.pixiv.reader.core.common.config.StartupHost
+import com.pixiv.reader.core.common.config.AutoWallpaperTarget
 import com.pixiv.reader.core.common.config.LocalFilters
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FeedFilter
@@ -14,7 +22,7 @@ import com.pixiv.reader.core.common.download.novelExports
 import com.pixiv.reader.core.common.download.downloadFormat
 import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.common.model.AuthorInfo
-import com.pixiv.reader.core.common.model.StorageUsage
+import com.pixiv.reader.core.common.model.StorageStore
 import com.pixiv.reader.core.common.model.BatchProgress
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.network.session.NetworkProbeResult
@@ -33,8 +41,8 @@ data class SessionState(
     val fanboxVersion: Long = 0,
 )
 
-interface FirstRunConsent {
-    val accepted: StateFlow<Boolean>
+interface FirstRunConsent : StartupHost {
+    override val accepted: StateFlow<Boolean>
     suspend fun accept()
 }
 
@@ -124,6 +132,96 @@ data class Preferences(
     val importedReaderSize: Float? = null,
     val importedLineSpacing: Float? = null,
 ) {
+    fun settingsFields() = PreferencesBackupSnapshot(
+        themeMode = themeMode.value, appLanguage = language, colorStyleEnabled = colorful,
+        appFontScale = scale, appFontFollowsSystem = useSystemFontScale,
+        bottomNavBarStyle = bottomNavBarStyle, hideR18 = hideAdult, hideAi = hideAi,
+        waterfallColumnsPortrait = effectivePortraitColumns, waterfallColumnsLandscape = columns,
+        illustCompactCard = compact, defaultBookmarkPrivate = privateFavorites,
+        detailImageQuality = detailQuality.value, thumbImageQuality = thumbQuality,
+        doubleTapBookmark = doubleTapBookmark, viewerOrientation = viewerOrientation, viewerTapPaging = viewerTapPaging,
+        novelDefaultTab = novelDefaultTab, novelDefaultLanguage = novelDefaultLanguage,
+        followSortMode = followSortMode, autoWallpaperSource = wallpaperSource, autoWallpaperInterval = wallpaperInterval,
+        imageCacheLimit = imageCacheLimit, novelFileNameTemplate = novelFileTemplate,
+        novelFileNameTemplateSeries = seriesFileTemplate,
+        illustFolderByAuthor = authorFolders, illustFileNameTemplate = fileTemplate,
+        readerTheme = readerTheme,
+        readerFontSize = readerSize.toFloat(),
+        readerFontFamily = fontFamily,
+        readerPageMode = readerMode,
+        readerDualPageMode = effectiveDualMode,
+        readerFontWeight = readerWeight,
+        readerParagraphIndent = readerIndent,
+        readerParagraphSpacing = paragraphSpacing,
+        readerLetterSpacing = letterSpacing,
+        readerLineSpacing = lineSpacing,
+        readerChineseConvert = convert,
+    )
+
+    fun readerPreferences() = settingsFields().readerSettings(
+        readerBrightness, readerFollowSystem, readerManualBrightness,
+    )
+
+    val settings get() = SettingsSnapshot(settingsFields().copy(
+        dynamicColor = false,
+        clipboardLinkPrompt = clipboardLinkPrompt,
+        autoWallpaperEnabled = autoWallpaper,
+        autoWallpaperWifiOnly = wallpaperUnmetered,
+        autoWallpaperTarget = AutoWallpaperTarget.HOME.value,
+    ))
+
+    fun withSettings(change: PreferencesBackupSnapshot): Preferences {
+        val patch = change.validated()
+        return applyFields(patch).copy(
+            // 老库只有横屏列数，修改横屏时保留用户原先看到的竖屏列数。
+            portraitColumns = patch.waterfallColumnsPortrait
+                ?: if (patch.waterfallColumnsLandscape == null) portraitColumns else effectivePortraitColumns,
+            clipboardLinkPrompt = patch.clipboardLinkPrompt ?: clipboardLinkPrompt,
+            autoWallpaper = patch.autoWallpaperEnabled ?: autoWallpaper,
+            wallpaperUnmetered = patch.autoWallpaperWifiOnly ?: wallpaperUnmetered,
+        )
+    }
+
+    fun applyFields(p: PreferencesBackupSnapshot) = copy(
+        theme = ThemeMode.entries.firstOrNull { it.value == p.themeMode }?.preferenceName ?: theme,
+        language = p.appLanguage ?: language,
+        colorful = p.colorStyleEnabled ?: colorful, scale = p.appFontScale ?: scale,
+        hideAdult = p.hideR18 ?: hideAdult, hideAi = p.hideAi ?: hideAi,
+        bottomNavBarStyle = p.bottomNavBarStyle ?: bottomNavBarStyle,
+        fontFollowsSystem = p.appFontFollowsSystem ?: fontFollowsSystem,
+        portraitColumns = p.waterfallColumnsPortrait ?: portraitColumns,
+        columns = p.waterfallColumnsLandscape ?: columns,
+        compact = p.illustCompactCard ?: compact, privateFavorites = p.defaultBookmarkPrivate ?: privateFavorites,
+        originalQuality = p.detailImageQuality?.let { it == DetailImageQuality.ORIGINAL.value } ?: originalQuality,
+        originalWifiOnly = p.detailImageQuality?.let { it == DetailImageQuality.ORIGINAL_WIFI.value } ?: originalWifiOnly,
+        thumbQuality = p.thumbImageQuality ?: thumbQuality,
+        doubleTapBookmark = p.doubleTapBookmark ?: doubleTapBookmark,
+        viewerOrientation = p.viewerOrientation ?: viewerOrientation,
+        viewerTapPaging = p.viewerTapPaging ?: viewerTapPaging,
+        novelDefaultTab = p.novelDefaultTab ?: novelDefaultTab,
+        novelDefaultLanguage = p.novelDefaultLanguage ?: novelDefaultLanguage,
+        followSortMode = p.followSortMode ?: followSortMode,
+        wallpaperSource = p.autoWallpaperSource ?: wallpaperSource,
+        wallpaperInterval = p.autoWallpaperInterval ?: wallpaperInterval,
+        imageCacheLimit = p.imageCacheLimit ?: imageCacheLimit,
+        novelFileTemplate = p.novelFileNameTemplate ?: novelFileTemplate,
+        seriesFileTemplate = p.novelFileNameTemplateSeries ?: seriesFileTemplate,
+        authorFolders = p.illustFolderByAuthor ?: authorFolders,
+        fileTemplate = p.illustFileNameTemplate ?: fileTemplate,
+        readerSize = p.readerFontSize?.toInt() ?: readerSize,
+        readerTheme = p.readerTheme ?: readerTheme,
+        readerMode = p.readerPageMode ?: readerMode,
+        dualPage = p.readerDualPageMode?.let { it != 0 } ?: dualPage,
+        readerDualMode = p.readerDualPageMode ?: readerDualMode,
+        lineSpacing = p.readerLineSpacing ?: lineSpacing,
+        readerWeight = p.readerFontWeight ?: readerWeight,
+        readerIndent = p.readerParagraphIndent ?: readerIndent,
+        paragraphSpacing = p.readerParagraphSpacing ?: paragraphSpacing,
+        letterSpacing = p.readerLetterSpacing ?: letterSpacing,
+        convert = p.readerChineseConvert ?: convert,
+        fontFamily = p.readerFontFamily ?: fontFamily,
+    )
+
     fun networkForm() = NetworkForm(
         imageHost = mirror,
         proxyMode = when {
@@ -145,9 +243,12 @@ data class Preferences(
         )
     }
 
+    fun localFilters() = LocalFilters(
+        blockedWorks, blockedUsers.associateWith { blockedNames[it].orEmpty() }, mutedTags, commentFilterRules,
+    )
+
     fun editFilters(edit: (LocalFilters) -> LocalFilters): Preferences {
-        val before = LocalFilters(blockedWorks, blockedUsers.associateWith { blockedNames[it].orEmpty() },
-            mutedTags, commentFilterRules)
+        val before = localFilters()
         val after = edit(before)
         return if (after == before) this else copy(
             blockedWorks = after.works,
@@ -180,9 +281,7 @@ data class Preferences(
     )
 }
 
-class RemovedCards(val count: Int, val restore: suspend () -> Unit)
-
-interface Library {
+interface Library : SearchStore, ReadingStore, StorageStore {
     val preferences: StateFlow<Preferences>
     val appearanceReady: StateFlow<Boolean>
     suspend fun finishAppearance(theme: String?, language: String?)
@@ -191,30 +290,17 @@ interface Library {
     suspend fun restore(query: Query, rules: FeedFilter = preferences.value.feedFilter(query)): Page<Work>?
     suspend fun snapshot(query: Query, content: Page<Work>, rules: FeedFilter = preferences.value.feedFilter(query))
     suspend fun list(query: Query, cursor: String?): Page<Work>
-    suspend fun clearStored(query: Query): RemovedCards
+    suspend fun clearStored(query: Query): LocalResult
     suspend fun remember(work: Work, later: Boolean = false)
     suspend fun changeLater(work: Work, enabled: Boolean): (suspend () -> Unit)?
     suspend fun isLater(work: Work): Boolean
-    suspend fun markSearch(word: String)
-    suspend fun recentSearches(): List<String>
-    suspend fun removeSearch(word: String)
-    suspend fun clearSearches()
-    suspend fun savedSearches(): List<Query>
-    suspend fun setSearchSaved(query: Query, saved: Boolean)
     fun savePosition(place: ReadingPlace)
     fun savePosition(id: Long, source: String, position: Int, title: String) =
         savePosition(ReadingPlace(id, source, position, title))
-    suspend fun recentReading(): List<ReadingPlace>
     suspend fun readingPlace(id: Long, source: String): ReadingPlace?
-    suspend fun removePosition(id: Long, source: String)
-    suspend fun clearOnlinePositions()
     suspend fun flushPositions()
     suspend fun position(id: Long, source: String): Int = readingPlace(id, source)?.offset ?: 0
     suspend fun clearHistory()
-    suspend fun previewBytes(): Long
-    suspend fun storageUsage(): StorageUsage
-    suspend fun clearCache()
-    suspend fun cleanUnused(confirmed: StorageUsage? = null): Long
 }
 
 data class DownloadKey(val type: String, val id: Long, val format: String, val scope: String = "") {

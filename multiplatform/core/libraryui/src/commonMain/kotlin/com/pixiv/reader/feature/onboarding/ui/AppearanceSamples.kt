@@ -27,7 +27,17 @@ interface AppearanceHost {
 
 internal val LocalAppearanceHost = staticCompositionLocalOf<AppearanceHost> { error("Missing appearance host") }
 
-data class AppearanceWindow(val screenWidthDp: Int, val landscape: Boolean, val dynamicColor: Boolean)
+data class AppearanceWindow(val screenWidthDp: Int, val landscape: Boolean, val dynamicColor: Boolean) {
+    companion object {
+        fun measure(
+            width: Int,
+            height: Int,
+            density: Float = 1f,
+            landscape: Boolean = false,
+            dynamicColor: Boolean = false,
+        ) = AppearanceWindow((width / density).toInt(), landscape || width > height, dynamicColor)
+    }
+}
 
 enum class AppearanceCover { DAWN, STARLIGHT }
 

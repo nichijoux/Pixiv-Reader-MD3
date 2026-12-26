@@ -57,6 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ui.WindowSizeClass
+import com.pixiv.reader.feature.discover.state.RecentSearch
+import com.pixiv.reader.feature.discover.state.SavedSearch
+import com.pixiv.reader.feature.discover.state.SearchRecords
+import com.pixiv.reader.shared.SearchOptions
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.AccentIconBadgeCircle
@@ -79,18 +83,14 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <H, S> DiscoverIdleLayout(
+fun DiscoverIdleLayout(
     hotTags: List<Pair<String?, String>>,
-    history: List<H>,
-    historyTerm: (H) -> String,
-    onRemoveHistory: (H) -> Unit,
-    onClearHistory: () -> Unit,
+    records: SearchRecords,
+    history: List<RecentSearch>,
+    savedSearches: List<SavedSearch>,
+    options: SearchOptions,
     onSearch: (String) -> Unit,
-    savedSearches: List<S>,
-    savedTerm: (S) -> String,
-    savedLabels: @Composable (S) -> List<String>,
-    onOpenSaved: (S) -> Unit,
-    onRemoveSaved: (S) -> Unit,
+    onOpenSaved: (SavedSearch) -> Unit,
     onOpenPixivision: () -> Unit,
     onOpenUserRanking: () -> Unit,
     onOpenAiRanking: () -> Unit,
@@ -131,7 +131,7 @@ fun <H, S> DiscoverIdleLayout(
                     )
                 }
                 items(savedSearches) { search ->
-                    val labels = savedLabels(search)
+                    val labels = search.labels(options)
                     val interaction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { onOpenSaved(search) },
@@ -159,7 +159,7 @@ fun <H, S> DiscoverIdleLayout(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = savedTerm(search),
+                                    text = search.keyword,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -175,7 +175,7 @@ fun <H, S> DiscoverIdleLayout(
                                     modifier = Modifier.padding(top = Spacing.xxs),
                                 )
                             }
-                            IconButton(onClick = { onRemoveSaved(search) }) {
+                            IconButton(onClick = { records.setSaved(search, false) }) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
                                     contentDescription = stringResource(Res.string.search_remove_saved),
@@ -203,7 +203,7 @@ fun <H, S> DiscoverIdleLayout(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        TextButton(onClick = onClearHistory) {
+                        TextButton(onClick = { records.remove() }) {
                             Text(
                                 stringResource(Res.string.search_history_clear),
                                 color = MaterialTheme.colorScheme.error
@@ -219,9 +219,9 @@ fun <H, S> DiscoverIdleLayout(
                     ) {
                         history.forEach { item ->
                             HistoryChip(
-                                text = historyTerm(item),
-                                onClick = { onSearch(historyTerm(item)) },
-                                onDelete = { onRemoveHistory(item) },
+                                text = item.keyword,
+                                onClick = { onSearch(item.keyword) },
+                                onDelete = { records.remove(item) },
                             )
                         }
                     }

@@ -159,4 +159,10 @@ data class PixivClientBundle(
     val refresher: AuthRefresher,
     val imageClient: OkHttpClient,
     val cancelRequests: () -> Unit,
-)
+) : AutoCloseable {
+    override fun close() {
+        cancelRequests()
+        imageClient.dispatcher.cancelAll()
+        imageClient.connectionPool.evictAll()
+    }
+}

@@ -36,7 +36,7 @@ internal fun ColumnScope.SearchResultPager(
     val session = viewModel.session
     val searchType by session.type.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
-    val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
+    val savedSearches by viewModel.records.saved.collectAsStateWithLifecycle()
     val isSavedSearch = submittedSearch != null && submittedSearch in savedSearches
     val illustStatus by session.status(SearchType.ILLUST).collectAsStateWithLifecycle()
     val novelStatus by session.status(SearchType.NOVEL).collectAsStateWithLifecycle()
@@ -54,7 +54,7 @@ internal fun ColumnScope.SearchResultPager(
     }
     LaunchedEffect(detail.selected, visibleIds, searchType) { detail.closeIfMissing(visibleIds) }
     SearchResultsPager(
-        session, options, isSavedSearch, viewModel::setSearchSaved,
+        session, options, isSavedSearch, viewModel.records::setSaved,
         hasVisible = visibleIds.isNotEmpty(), closeDetail = detail::close,
         selectionBar = { type, selection ->
             BookmarkBatchBar(

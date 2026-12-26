@@ -1,7 +1,8 @@
 package com.pixiv.reader.desktop.network
 
 import com.pixiv.reader.core.network.SiteCalls
-import com.pixiv.api.PixivConstants
+import com.pixiv.reader.core.network.session.RequestLifetime
+import com.pixiv.reader.core.network.SiteEndpoint
 import com.pixiv.api.network.ComicApi
 import com.pixiv.api.network.FanboxApi
 import com.pixiv.reader.core.network.comic.ComicCatalog
@@ -23,38 +24,27 @@ internal class DesktopSites(
 
     override fun close() = lifetime.close()
 
-    private fun service(host: String, origin: String): Retrofit {
+    private fun service(site: SiteEndpoint): Retrofit {
         val client = connection.network.configure(OkHttpClient.Builder())
             .followRedirects(false)
             .addInterceptor { chain ->
-                val request = chain.request()
-                if (!connection.isCurrent() || !request.url.isHttps || request.url.host != host ||
-                    request.url.port != 443 || request.url.username.isNotEmpty() || request.url.password.isNotEmpty()
-                ) throw IOException("Site unavailable")
-                val headers = request.newBuilder()
-                    .removeHeader("Cookie")
-                    .removeHeader("Authorization")
-                    .header("User-Agent", PixivConstants.WEB_USER_AGENT)
-                    .header("Origin", origin)
-                    .header("Referer", "$origin/")
-                    .header("Accept", "application/json")
-                if (host == "api.fanbox.cc") {
+                connection.requireCurrent()
+                val request = site.prepare(chain.request()) {
+                    if (site == SiteEndpoint.COMIC) return@prepare null
                     if (connection.fanbox !== this) throw IOException("Cookie changed")
-                    if (cookie.isNotEmpty()) headers.header("Cookie", cookie)
-                } else {
-                    headers.header("X-Requested-With", "pixivcomic")
+                    cookie
                 }
-                chain.proceed(headers.build())
+                chain.proceed(request)
             }.build()
-        return Retrofit.Builder().baseUrl("https://$host/").client(client)
+        return Retrofit.Builder().baseUrl("https://${site.host}/").client(client)
             .addConverterFactory(GsonConverterFactory.create()).build()
     }
 
     val comic by lazy {
-        ComicCatalog(service("comic.pixiv.net", "https://comic.pixiv.net").create(ComicApi::class.java), this)
+        ComicCatalog(service(SiteEndpoint.COMIC).create(ComicApi::class.java), this)
     }
     val fanbox by lazy {
-        val api = service(FANBOX_API_HOST, "https://www.fanbox.cc").create(FanboxApi::class.java)
+        val api = service(SiteEndpoint.FANBOX).create(FanboxApi::class.java)
         FanboxCatalog(api, { fanboxSession(cookie) != null }, this)
     }
 }

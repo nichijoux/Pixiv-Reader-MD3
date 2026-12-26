@@ -44,7 +44,7 @@ class BookmarkViewModel @Inject constructor(
         fetch = { query, cursor ->
             val list = if (query.novel) UserList.BOOKMARK_NOVELS else UserList.BOOKMARKS
             val request = UserListRequest(list, uid, uid, query.privateOnly, query.tag)
-            pixivRepository.api.userEntries(request, cursor, ::UserEntry)
+            pixivRepository.request { userEntries(request, cursor, ::UserEntry) }
         },
         save = { row, enabled, draft ->
             favoriteActions.setBookmark(
@@ -55,7 +55,7 @@ class BookmarkViewModel @Inject constructor(
 
     suspend fun tagsFor(novel: Boolean, privateOnly: Boolean): List<String> {
         val current = favoriteActions.connectionCheck()
-        val tags = pixivRepository.api.bookmarkTagNames(uid, novel, privateOnly)
+        val tags = pixivRepository.request.bookmarkTagNames(uid, novel, privateOnly)
         if (!current()) throw CancellationException("Session changed")
         return tags
     }

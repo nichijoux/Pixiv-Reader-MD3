@@ -4,6 +4,8 @@ import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.network.model.InboxItem
 
+data class MutedHistory(val users: List<AuthorInfo?> = emptyList(), val tags: List<String> = emptyList())
+
 enum class Kind { ILLUST, MANGA, UGOIRA, NOVEL, USER, SERIES, ARTICLE, COMIC, FANBOX }
 
 data class Creator(

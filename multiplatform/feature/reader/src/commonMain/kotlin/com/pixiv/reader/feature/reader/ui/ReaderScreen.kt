@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
+import com.pixiv.reader.core.datastore.changesFrom
 import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.background
@@ -8,9 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import com.pixiv.reader.core.common.config.ReaderDualPageMode
-import com.pixiv.reader.core.common.config.ReaderPageMode
-import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.reader.state.*
 import com.pixiv.reader.shared.*
@@ -157,29 +155,18 @@ fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFon
     }
 }
 
-internal fun Preferences.readerPreferences() = ReaderPrefsState(
-    fontSize = readerSize.toFloat(), readerTheme = ReaderThemeMode.from(readerTheme),
-    pageMode = ReaderPageMode.from(readerMode), lineHeight = lineSpacing, fontFamily = fontFamily,
-    dualPageMode = ReaderDualPageMode.from(effectiveDualMode),
-    fontWeight = readerWeight, paragraphIndent = readerIndent, paragraphSpacing = paragraphSpacing,
-    brightness = readerBrightness, manualBrightness = readerManualBrightness, followSystem = readerFollowSystem,
-    chineseConvert = convert, letterSpacing = letterSpacing, appLanguage = language,
-)
-
 private fun Preferences.editReader(edit: ReaderEdit): Preferences {
     val old = readerPreferences()
     val next = edit.apply(old)
     val reset = edit === ReaderEdit.ResetTypography
-    val dualChanged = reset || old.dualPageMode != next.dualPageMode
-    return copy(
-        readerSize = next.fontSize.roundToInt(), readerTheme = next.readerTheme.value,
-        readerMode = next.pageMode.value, lineSpacing = next.lineHeight, fontFamily = next.fontFamily,
-        readerWeight = next.fontWeight, readerIndent = next.paragraphIndent,
-        paragraphSpacing = next.paragraphSpacing, letterSpacing = next.letterSpacing,
-        readerBrightness = next.brightness, readerManualBrightness = next.manualBrightness,
-        readerFollowSystem = next.followSystem, convert = next.chineseConvert,
-        dualPage = if (dualChanged) next.dualPageMode.value != 0 else dualPage,
-        readerDualMode = if (dualChanged) next.dualPageMode.value else readerDualMode,
+    val patch = next.changesFrom(old)
+    return applyFields(patch.copy(
+        readerFontSize = patch.readerFontSize?.roundToInt()?.toFloat(),
+        readerDualPageMode = if (reset) next.dualPageMode.value else patch.readerDualPageMode,
+    )).copy(
+        readerBrightness = next.brightness,
+        readerManualBrightness = next.manualBrightness,
+        readerFollowSystem = next.followSystem,
         importedReaderSize = if (reset || next.fontSize != old.fontSize) null else importedReaderSize,
         importedLineSpacing = if (reset || next.lineHeight != old.lineHeight) null else importedLineSpacing,
     )

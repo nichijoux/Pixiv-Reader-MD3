@@ -121,7 +121,7 @@ private fun portablePayload(payload: String?): String? {
     return backupGson.toJson(out)
 }
 
-fun LocalBackupDocument.checkedV1(): LocalBackupDocument {
+private fun LocalBackupDocument.checkedV1(): LocalBackupDocument {
     require(schemaVersion == LocalBackupDocument.CURRENT_SCHEMA_VERSION) { "unsupported_schema_$schemaVersion" }
     return copy(
         browseHistory = browseHistory?.filterNotNull(),
@@ -131,8 +131,35 @@ fun LocalBackupDocument.checkedV1(): LocalBackupDocument {
     )
 }
 
-fun LocalBackupDocument.projectPayloads() = copy(
+private fun LocalBackupDocument.projectPayloads() = copy(
     browseHistory = browseHistory?.map { it.copy(coverUrl = portableImage(it.coverUrl), payloadJson = portablePayload(it.payloadJson)) },
     readLater = readLater?.map { it.copy(coverUrl = portableImage(it.coverUrl), payloadJson = portablePayload(it.payloadJson)) },
     readingProgress = readingProgress?.map { it.copy(coverUrl = portableImage(it.coverUrl)) },
 )
+
+fun Gson.encodeBackup(document: LocalBackupDocument): String =
+    toJson(document.checkedV1().projectPayloads().copy(preferences = document.preferences?.portablePreferences()))
+
+fun Gson.decodeBackup(json: String, requireVersion: Boolean): LocalBackupDocument {
+    val document = if (requireVersion) {
+        val tree = JsonParser.parseString(json).asJsonObject
+        require(tree.get("schemaVersion")?.asInt == LocalBackupDocument.CURRENT_SCHEMA_VERSION)
+        fromJson(tree, LocalBackupDocument::class.java)
+    } else fromJson(json, LocalBackupDocument::class.java)
+    return requireNotNull(document) { "empty_backup" }.checkedV1().projectPayloads()
+}
+
+// 扁平卡片在双端沿用相同兜底。旧版稍后再看的完整插画保留原始页槽，交由平台转换。
+fun StoredPayload.card(
+    gson: Gson,
+    fullIllust: ((JsonObject) -> BackupCard)? = null,
+): BackupCard? {
+    val raw = json ?: return null
+    val card = runCatching {
+        val tree = JsonParser.parseString(raw).asJsonObject
+        if (fullIllust != null && !tree.has("kind") &&
+            (tree.has("page_count") || tree.has("image_urls") || tree.has("illust_ai_type"))
+        ) fullIllust(tree) else gson.fromJson(tree, BackupCard::class.java)
+    }.getOrNull()?.portableCard() ?: return null
+    return card.copy(id = id, title = card.title ?: title, coverUrl = card.coverUrl ?: cover)
+}

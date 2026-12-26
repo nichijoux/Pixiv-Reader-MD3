@@ -3,6 +3,7 @@ package com.pixiv.reader.desktop.network
 import com.pixiv.api.network.PixivNetwork
 import com.pixiv.reader.core.network.search.sauceThumbnail
 import com.pixiv.reader.core.network.search.searchSources
+import com.pixiv.reader.core.network.search.sourceClient
 import com.pixiv.reader.core.network.search.sourceResponse
 import com.pixiv.reader.shared.SearchImage
 import com.pixiv.reader.shared.SourceResults
@@ -13,9 +14,7 @@ import java.util.concurrent.TimeUnit
 internal class SourceSearch(private val http: OkHttpClient) : AutoCloseable {
     constructor(network: PixivNetwork) : this(network.configure(OkHttpClient.Builder())
         .callTimeout(45, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .retryOnConnectionFailure(false)
-        .build())
+        .sourceClient())
 
     suspend fun thumbnail(url: String): ByteArray {
         val request = Request.Builder().url(requireNotNull(sauceThumbnail(url))).build()

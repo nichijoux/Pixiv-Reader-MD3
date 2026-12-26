@@ -64,3 +64,10 @@ class StorageReview<T : Any> {
         return candidates
     }
 }
+
+interface StorageStore {
+    suspend fun previewBytes(): Long
+    suspend fun storageUsage(): StorageUsage
+    suspend fun clearCache()
+    suspend fun cleanUnused(confirmed: StorageUsage): Long
+}

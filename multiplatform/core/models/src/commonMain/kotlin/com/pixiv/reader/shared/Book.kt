@@ -1,6 +1,8 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.novel.model.NovelDocument
+import kotlinx.coroutines.flow.Flow
 
 data class Book(
     val title: String,
@@ -22,3 +24,9 @@ data class ReadingPlace(
     val seriesId: Long = 0,
     val chapterOrder: Int = 0,
 )
+
+interface ReadingStore {
+    val recentBooks: Flow<List<ReadingPlace>>
+    suspend fun removePosition(id: Long, source: String): LocalResult?
+    suspend fun clearOnlinePositions(): LocalResult?
+}

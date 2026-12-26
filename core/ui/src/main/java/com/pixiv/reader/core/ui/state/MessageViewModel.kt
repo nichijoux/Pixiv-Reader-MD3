@@ -11,6 +11,7 @@ import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.feedbackFailure
 import com.pixiv.reader.core.ui.component.feedback.messageId
+import com.pixiv.reader.core.ui.component.feedback.LibraryEdits
 import com.pixiv.reader.shared.design.androidResourceId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -41,6 +42,22 @@ abstract class MessageViewModel : ViewModel() {
             ?: kind.messageId()?.let { UiMessage(it.androidResourceId(), type = MessageType.ERROR) }
             ?: UiMessage(CoreR.string.core_msg_action_failed, listOf(failure.message.orEmpty()), MessageType.ERROR)
         sendMessage(message)
+    }
+
+    protected val libraryEdits by lazy {
+        LibraryEdits(launch = { action ->
+            viewModelScope.launch {
+                try {
+                    action()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    notifyFailure(e)
+                }
+            }
+        }) { message, args, undo ->
+            sendMessage(UiMessage(message.androidResourceId(), args, actionRes = CoreR.string.core_action_undo, onAction = undo))
+        }
     }
 
     protected fun runActionNotified(

@@ -5,7 +5,7 @@ import com.pixiv.api.Pageable
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.TrendingTag
-import com.pixiv.api.network.AppApi
+import com.pixiv.reader.core.network.AppRequests
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.snapshotRows
 import com.pixiv.reader.core.common.config.MangaContentType
@@ -44,10 +44,11 @@ fun FeedFilter.accepts(book: Novel): Boolean = accepts(
 ) { it.displayName } && language.matchesNovel(book.language, book.title, book.caption)
 
 class FeedRepository internal constructor(
-    private val api: () -> AppApi,
+    private val current: () -> AppRequests,
     private val snapshots: FeedSnapshotStore,
 ) : HomeFeedSource {
-    @Inject constructor(client: PixivRepository, snapshots: FeedSnapshotStore) : this({ client.api }, snapshots)
+    @Inject constructor(client: PixivRepository, snapshots: FeedSnapshotStore) : this({ client.request }, snapshots)
+    private val request get() = current()
 
     private val illustType = object : TypeToken<List<Illust>>() {}.type
     private val novelType = object : TypeToken<List<Novel>>() {}.type
@@ -61,13 +62,13 @@ class FeedRepository internal constructor(
         snapshots.save(feed.key, visible, illustType, nextUrl, rules)
     }
 
-    override suspend fun home(feed: HomeFeed, cursor: String?) = api().homePage(feed, cursor)
+    override suspend fun home(feed: HomeFeed, cursor: String?) = request { homePage(feed, cursor) }
 
     override suspend fun restoreTags() = snapshots.restore<TrendingTag>(FeedSnapshotStore.KEY_HOME_TAGS, tagType)
         ?.first?.homeTags()
 
     override suspend fun trendingTags(): List<TrendingTag> {
-        val tags = api().homeTags()
+        val tags = request { homeTags() }
         snapshots.save(FeedSnapshotStore.KEY_HOME_TAGS, tags, tagType)
         return tags
     }
@@ -80,10 +81,10 @@ class FeedRepository internal constructor(
     }
 
     suspend fun novels(channel: NovelChannel, cursor: String? = null, includePrivate: Boolean = false) =
-        api().novelPage(channel, cursor, includePrivate)
-    suspend fun artwork(type: MangaContentType, cursor: String? = null) = api().artworkPage(type, cursor)
+        request { novelPage(channel, cursor, includePrivate) }
+    suspend fun artwork(type: MangaContentType, cursor: String? = null) = request { artworkPage(type, cursor) }
 
-    suspend fun novelWatchlist() = api().watchPage(novels = true)
-    suspend fun mangaWatchlist() = api().watchPage(novels = false)
-    suspend fun nextWatchlist(novels: Boolean, url: String) = api().watchPage(novels, url)
+    suspend fun novelWatchlist() = request { watchPage(novels = true) }
+    suspend fun mangaWatchlist() = request { watchPage(novels = false) }
+    suspend fun nextWatchlist(novels: Boolean, url: String) = request { watchPage(novels, url) }
 }

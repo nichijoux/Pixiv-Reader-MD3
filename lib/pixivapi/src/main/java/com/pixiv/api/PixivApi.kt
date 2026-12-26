@@ -57,7 +57,7 @@ class PixivApi(
                 oauthClient = bundle.oauthClient,
                 refresher = bundle.refresher,
                 imageClient = bundle.imageClient,
-                cancelRequests = bundle.cancelRequests,
+                cancelRequests = bundle::close,
             )
         }
     }

@@ -30,8 +30,9 @@ import com.pixiv.reader.core.network.feed.novelSeriesPage
 import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.data.toDetailInfo
-import com.pixiv.reader.core.data.authorInfo
+import com.pixiv.reader.core.data.muteList
 import com.pixiv.reader.core.data.submitUserBlock
+import com.pixiv.reader.core.data.readUserBlock
 import com.pixiv.reader.core.network.feed.HomeFeed
 import com.pixiv.reader.core.network.feed.articlePage
 import com.pixiv.reader.core.network.feed.artworkDetail
@@ -197,36 +198,27 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun searchOptions() = request { api.searchChoices() }
 
-    override suspend fun bookmarkDetails(work: Work): BookmarkDetails = request {
-        val detail = requireNotNull(api.readBookmark(work.id, work.isNovel))
+    override suspend fun bookmarkDetails(work: Work): BookmarkDetails {
+        val detail = requireNotNull(connection().app.readBookmark(work.id, work.isNovel))
         val draft = detail.draft()
-        BookmarkDetails(draft.privateOnly, draft.tags, detail.is_bookmarked)
+        return BookmarkDetails(draft.privateOnly, draft.tags, detail.is_bookmarked)
     }
 
     override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) =
-        request { api.bookmarkTagNames(uid, novel, privateOnly) }
+        connection().let { it.app.bookmarkTagNames(it.uid, novel, privateOnly) }
 
-    override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) = request {
+    override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
         require(work.isImage || work.isNovel)
-        api.changeBookmark(work.id, work.isNovel, value, BookmarkDraft(privateOnly, tags))
+        connection().app.changeBookmark(work.id, work.isNovel, value, BookmarkDraft(privateOnly, tags))
     }
 
     override suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean) =
-        request { api.changeFollow(id, value, privateOnly) }
+        connection().app.changeFollow(id, value, privateOnly)
 
-    override suspend fun mutedHistory(): MutedHistory {
-        val rows = request { api.getMutedHistory() }
-        return MutedHistory(
-            rows.mute_users.orEmpty().map { it.user?.authorInfo() },
-            rows.mute_tags.orEmpty().map { it.translated_name ?: it.tag_name.orEmpty() },
-        )
-    }
+    override suspend fun mutedHistory(): MutedHistory = request { api.getMutedHistory().muteList() }
 
     override suspend fun isUserBlocked(id: Long): Boolean? = request {
-        web.request {
-            if (webSessionToken(cookie).isNullOrBlank()) null
-            else api.getWebUserDetail(id).takeIf { it.error == false }?.body?.isBlocking
-        }
+        web.request { api.readUserBlock(webSessionToken(cookie), id) }
     }
 
     override suspend fun changeUserBlock(id: Long, blocked: Boolean): Unit = request {
@@ -245,7 +237,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     }
 
     override suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean) =
-        request { api.changeWatch(seriesId, novel, add) }
+        connection().app.changeWatch(seriesId, novel, add)
 
     override suspend fun comments(work: Work, cursor: String?, parentId: Long?): Page<Comment> = request {
         val data = api.workComments(work.isNovel, work.id, cursor?.let { trustedCursor(it) }, parentId)

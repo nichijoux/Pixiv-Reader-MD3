@@ -1,37 +1,22 @@
 package com.pixiv.reader.core.network.fanbox
 
 import android.webkit.CookieManager
-import com.pixiv.api.PixivConstants
-import java.io.IOException
+import com.pixiv.reader.core.network.SiteEndpoint
 import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
  * FANBOX OkHttp 请求头拦截器（无屏 WebView 走 [FanboxWebBridge]）：缺 `Origin` 必 400；
  * Cookie 独立于 pixiv OAuth，每请求从 WebView [CookieManager] 现取不存副本；UA 固定
- * [PixivConstants.WEB_USER_AGENT]（WebView 侧须保持默认 UA，避免指纹不符触发 CF 风控）。
+ * 站点浏览器标识（WebView 侧须保持默认 UA，避免指纹不符触发 CF 风控）。
  */
 class FanboxHeaderInterceptor : Interceptor {
 
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        val url = request.url
-        if (!url.isHttps || url.host != FANBOX_API_HOST || url.port != 443 ||
-            url.username.isNotEmpty() || url.password.isNotEmpty()
-        ) throw IOException("FANBOX 地址无效")
-        val builder = request.newBuilder()
-            .removeHeader("Authorization")
-            .removeHeader("Cookie")
-            .header("Origin", FANBOX_ORIGIN)
-            .header("Referer", "$FANBOX_ORIGIN/")
-            .header("Accept", "application/json")
-            .header("User-Agent", PixivConstants.WEB_USER_AGENT)
-        currentCookie()?.takeIf { it.isNotEmpty() }?.let { builder.header("Cookie", it) }
-        return chain.proceed(builder.build())
-    }
+    override fun intercept(chain: Interceptor.Chain): Response =
+        chain.proceed(SiteEndpoint.FANBOX.prepare(chain.request(), cookie = ::currentCookie))
 
     companion object {
-        const val FANBOX_ORIGIN = "https://www.fanbox.cc"
+        const val FANBOX_ORIGIN = com.pixiv.reader.core.network.FANBOX_ORIGIN
 
         const val FANBOX_URL = FANBOX_WEB_URL
 

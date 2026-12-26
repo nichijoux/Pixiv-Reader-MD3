@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.network.session
 
 import com.pixiv.reader.core.common.media.ImageRequests
+import com.pixiv.reader.core.network.AppRequests
 import com.pixiv.reader.core.network.download.PixivImages
 import com.pixiv.reader.shared.MediaSource
 import com.pixiv.reader.core.interaction.InteractionVersion
@@ -37,23 +38,33 @@ class PixivRepository @Inject constructor(
     private val settingsKey = "pixiv_network_v1"
     private val gson = Gson()
     private val sites = SiteSessions()
-    private inner class Connection(
-        val revision: SessionVersion,
-        val settings: NetworkSettings,
+    internal class Connection(
+        val owner: ConnectionOwner,
         val api: PixivApi,
         val images: OkHttpClient,
-    ) {
-        val media = PixivImages(images) { active.revision == revision }
-        val proxy by lazy { settings.build().proxy }
+    ) : AutoCloseable {
+        val requests = AppRequests(api.api, owner)
+        val media = PixivImages(images, owner::isCurrent)
+
+        override fun close() {
+            owner.close()
+            api.cancelRequests()
+        }
     }
 
     @Volatile
-    private var active: Connection = connect(
-        runCatching {
-            gson.fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)?.normalized()?.also { it.build() }
-        }.getOrNull() ?: NetworkSettings(),
-        SessionVersion(session.snapshot().generation),
-    )
+    var settings = runCatching {
+        gson.fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)?.normalized()?.also { it.build() }
+    }.getOrNull() ?: NetworkSettings()
+        private set
+
+    private var translator: TextTranslator? = null
+    internal val connections = SessionConnections(session, this, settings.build(), ::connect) { active, change ->
+        translator?.cancelRequests()
+        if (change != SessionChange.NETWORK) translator = null
+        if (change == SessionChange.INVALIDATED) sessionEvents.notifyInvalidated(active.owner.revision.generation)
+    }
+    private val active get() = connections.active.value
 
     // 旧键只归升级时已登录的账号。没有归属时保留原值，后续登录不继承未知密钥。
     private val translationKey = "pixiv_translation_v1"
@@ -61,8 +72,6 @@ class PixivRepository @Inject constructor(
         if (stored >= 0L || !mmkv.containsKey(translationKey)) stored
         else session.loggedInUid.also { check(mmkv.encode("${translationKey}_owner", it)) }
     }
-    private var translator: TextTranslator? = null
-
     @Synchronized
     internal fun translator(): TextTranslator {
         translator?.let { return it }
@@ -79,61 +88,52 @@ class PixivRepository @Inject constructor(
                     if (uid > 0) check(mmkv.encode(key, TranslationSettings.toJson(settings)))
                 }
             },
-            resolveProxy = { active.proxy },
+            resolveProxy = { active.owner.network.proxy },
             baseClient = TextTranslator.httpClient(::current),
             nowMs = System::currentTimeMillis,
             connection = { revision.connection.takeIf { current() } },
         ).also { translator = it }
     }
 
-    internal val revision get() = active.revision
-    val settings get() = active.settings
+    internal val revision get() = active.owner.revision
     val pixivApi get() = active.api
     val imageClient get() = active.images
     val media: MediaSource get() = active.media
 
-    private fun connect(settings: NetworkSettings, revision: SessionVersion): Connection {
-        val owner = PinnedSession(session, revision, this, { active.revision == revision })
+    private fun connect(owner: ConnectionOwner): Connection {
         val api = PixivApi.create(
             session = session,
-            requestSession = owner,
+            requestSession = owner.pinned(),
             verifierStore = verifierStore,
-            network = settings.build(),
-            onInvalidRefreshToken = {
-                accountChanged()
-                sessionEvents.notifyInvalidated()
-            },
+            network = owner.network,
+            onInvalidRefreshToken = owner.invalidated,
         )
-        return Connection(revision, settings, api, authenticatedImages(api.imageClient))
+        return Connection(owner, api, authenticatedImages(api.imageClient))
     }
 
-    @Synchronized
-    internal fun accountChanged() {
-        val generation = session.snapshot().generation
-        if (revision.generation != generation) replace(connect(settings, revision.reconnect(generation)))
-    }
+    internal fun accountChanged() = connections.accountChanged()
 
     @Synchronized
     fun applyNetwork(value: NetworkSettings) {
         val normalized = value.normalized()
         if (normalized == settings) return
-        val next = if (normalized.form().changedFrom(settings.form())) {
-            connect(normalized, revision.reconnect(session.snapshot().generation))
-        } else {
-            Connection(revision, normalized, active.api, active.images)
+        connections.configure(normalized.build()) {
+            check(mmkv.encode(settingsKey, gson.toJson(normalized)))
+            settings = normalized
         }
-        check(mmkv.encode(settingsKey, gson.toJson(normalized)))
-        if (next.api === active.api) active = next else replace(next)
     }
 
-    private fun replace(next: Connection) {
-        val previous = active
-        active = next
-        translator?.cancelRequests()
-        if (previous.revision.generation != next.revision.generation) translator = null
-        previous.api.cancelRequests()
-        previous.images.dispatcher.cancelAll()
-        previous.images.connectionPool.evictAll()
+    val request get() = active.requests
+
+    suspend fun <T> webRequest(block: suspend PixivWebApi.(String?) -> T): T {
+        val current = active
+        val cookie = session.cookie()
+        val version = siteVersion(WebSite.PIXIV, cookie)
+        return current.owner.request {
+            val value = current.api.webApi.block(webSessionToken(cookie))
+            if (version != siteVersion(WebSite.PIXIV, session.cookie())) throw CancellationException("Web session changed")
+            value
+        }
     }
 
     val imageRequests = ImageRequests()
@@ -141,11 +141,10 @@ class PixivRepository @Inject constructor(
 
     fun interactionVersion(): InteractionVersion {
         val current = active
-        return InteractionVersion(current.revision.generation, current.api)
+        return InteractionVersion(current.owner.revision.generation, current.api)
     }
 
     val api: AppApi get() = pixivApi.api
-    val webApi: PixivWebApi get() = pixivApi.webApi
 
     private fun authenticatedImages(client: OkHttpClient) = client.newBuilder()
         .addNetworkInterceptor { chain ->
@@ -169,7 +168,4 @@ class PixivRepository @Inject constructor(
         val version = siteVersion(WebSite.PIXIV, session.cookie())
         return { owner == revision && version == siteVersion(WebSite.PIXIV, session.cookie()) }
     }
-
-    /** pixiv 网页写操作要求 x-csrf-token 头；无会话或 Cookie 中无该键返回 null。 */
-    fun csrfToken(): String? = webSessionToken(pixivApi.session.cookie())
 }

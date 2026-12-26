@@ -1,7 +1,22 @@
 package com.pixiv.api.auth
 
+import ceui.pixiv.login.PixivOAuthResult
+import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import com.pixiv.api.model.AccountResponse
 import com.pixiv.api.model.User
+
+private val accountJson = Gson()
+
+// 登录和桌面密钥库需要完整凭据。Android 单账号旧存档仍按原规则读取。
+fun AccountResponse?.hasLoginCredentials() =
+    this != null && (user?.id ?: 0L) > 0L && !access_token.isNullOrBlank() && !refresh_token.isNullOrBlank()
+
+internal fun PixivOAuthResult.Success.account(): AccountResponse? = try {
+    accountJson.fromJson(rawBody, AccountResponse::class.java)?.takeIf { it.hasLoginCredentials() }
+} catch (_: JsonParseException) {
+    null
+}
 
 class SessionSnapshot internal constructor(val account: AccountResponse?, val generation: Long) {
     val bearer: String get() = account?.access_token?.let { "Bearer $it" }.orEmpty()

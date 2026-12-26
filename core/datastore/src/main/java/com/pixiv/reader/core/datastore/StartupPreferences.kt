@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ImageCacheLimit
@@ -43,23 +42,42 @@ internal val KEY_IMAGE_CACHE_LIMIT = intPreferencesKey("image_cache_limit")
 internal fun Preferences.appFontFollowsSystem(): Boolean =
     this[KEY_APP_FONT_FOLLOW_SYSTEM] ?: !contains(KEY_APP_FONT_SCALE)
 
-/** 冷启动首帧同步偏好快照：避免首帧先渲染默认主题/底栏再异步闪切。 */
-data class StartupPrefs(
-    val appLanguage: String = AppLanguage.SYSTEM,
-    val disclaimerAcceptedVersion: Int = 0,
-    /** null 表示尚未完成首次老用户归类，避免在无会话上下文的冷启动读取期提前固化为 false。 */
-    val appearanceSetupComplete: Boolean? = null,
-    val onboardingComplete: Boolean = false,
-    val themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
-    val dynamicColor: Boolean = true,
-    val colorStyleEnabled: Boolean = false,
-    val bottomNavBarStyle: BottomNavBarStyle = BottomNavBarStyle.DOCKED,
-    val illustCompactCard: Boolean = false,
-    val appFontScale: Float = 1f,
-    val appFontFollowsSystem: Boolean = true,
+data class DeviceSettings(
+    val values: SettingsSnapshot = SettingsSnapshot(),
     val appLockEnabled: Boolean = false,
     val privacyScreenEnabled: Boolean = false,
-    val imageCacheLimit: ImageCacheLimit = ImageCacheLimit.MB_256,
+    val novelExportDir: String = "",
+)
+
+data class StartupPrefs(
+    val device: DeviceSettings,
+    val disclaimerAcceptedVersion: Int,
+    // 尚未区分新老用户时保留空值，等会话就绪再决定是否显示向导。
+    val appearanceSetupComplete: Boolean?,
+    val onboardingComplete: Boolean,
+)
+
+internal fun Preferences.appearance() = PreferencesBackupSnapshot(
+    appLanguage = this[KEY_APP_LANGUAGE],
+    themeMode = this[KEY_THEME_MODE],
+    dynamicColor = this[KEY_DYNAMIC_COLOR],
+    colorStyleEnabled = this[KEY_COLOR_STYLE],
+    bottomNavBarStyle = this[KEY_BOTTOM_NAV_BAR_STYLE],
+    illustCompactCard = this[KEY_ILLUST_COMPACT_CARD],
+    appFontScale = this[KEY_APP_FONT_SCALE],
+    appFontFollowsSystem = appFontFollowsSystem(),
+    imageCacheLimit = this[KEY_IMAGE_CACHE_LIMIT],
+)
+
+internal fun Preferences.startup() = StartupPrefs(
+    device = DeviceSettings(
+        values = SettingsSnapshot(appearance()),
+        appLockEnabled = this[KEY_APP_LOCK_ENABLED] ?: false,
+        privacyScreenEnabled = this[KEY_PRIVACY_SCREEN_ENABLED] ?: false,
+    ),
+    disclaimerAcceptedVersion = this[KEY_DISCLAIMER_ACCEPTED_VERSION] ?: 0,
+    appearanceSetupComplete = this[KEY_APPEARANCE_SETUP_COMPLETE],
+    onboardingComplete = this[KEY_ONBOARDING_COMPLETE] ?: false,
 )
 
 private const val STARTUP_MMKV_ID = "pixiv_startup_prefs"
@@ -73,21 +91,22 @@ internal fun openStartupMmkv(context: Context): MMKV? = runCatching {
     MMKV.mmkvWithID(STARTUP_MMKV_ID)
 }.getOrNull()
 
-private fun writeStartupSnapshotToMmkv(kv: MMKV, s: StartupPrefs) {
-    kv.encode(KEY_APP_LANGUAGE.name, s.appLanguage)
+internal fun writeStartupSnapshotToMmkv(kv: MMKV, s: StartupPrefs) {
+    val settings = s.device.values
+    kv.encode(KEY_APP_LANGUAGE.name, settings.language)
     kv.encode(KEY_DISCLAIMER_ACCEPTED_VERSION.name, s.disclaimerAcceptedVersion)
     s.appearanceSetupComplete?.let { kv.encode(KEY_APPEARANCE_SETUP_COMPLETE.name, it) }
     kv.encode(KEY_ONBOARDING_COMPLETE.name, s.onboardingComplete)
-    kv.encode(KEY_THEME_MODE.name, s.themeMode.value)
-    kv.encode(KEY_DYNAMIC_COLOR.name, s.dynamicColor)
-    kv.encode(KEY_COLOR_STYLE.name, s.colorStyleEnabled)
-    kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, s.bottomNavBarStyle.value)
-    kv.encode(KEY_ILLUST_COMPACT_CARD.name, s.illustCompactCard)
-    kv.encode(KEY_APP_FONT_SCALE.name, s.appFontScale)
-    kv.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, s.appFontFollowsSystem)
-    kv.encode(KEY_APP_LOCK_ENABLED.name, s.appLockEnabled)
-    kv.encode(KEY_PRIVACY_SCREEN_ENABLED.name, s.privacyScreenEnabled)
-    kv.encode(KEY_IMAGE_CACHE_LIMIT.name, s.imageCacheLimit.value)
+    kv.encode(KEY_THEME_MODE.name, settings.theme.value)
+    kv.encode(KEY_DYNAMIC_COLOR.name, settings.dynamicColor)
+    kv.encode(KEY_COLOR_STYLE.name, settings.colorful)
+    kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, settings.navigation.value)
+    kv.encode(KEY_ILLUST_COMPACT_CARD.name, settings.display.compactCard)
+    kv.encode(KEY_APP_FONT_SCALE.name, settings.fontScale)
+    kv.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, settings.followSystem)
+    kv.encode(KEY_APP_LOCK_ENABLED.name, s.device.appLockEnabled)
+    kv.encode(KEY_PRIVACY_SCREEN_ENABLED.name, s.device.privacyScreenEnabled)
+    kv.encode(KEY_IMAGE_CACHE_LIMIT.name, settings.cacheLimit.value)
     kv.encode(MK_MIGRATED, true)
 }
 
@@ -96,7 +115,21 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
     val kv = openStartupMmkv(context)
     if (kv != null && kv.decodeBool(MK_MIGRATED, false)) {
         return StartupPrefs(
-            appLanguage = AppLanguage.from(kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM)),
+            device = DeviceSettings(
+                values = SettingsSnapshot(PreferencesBackupSnapshot(
+                    appLanguage = kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM),
+                    themeMode = kv.decodeInt(KEY_THEME_MODE.name, ThemeMode.FOLLOW_SYSTEM.value),
+                    dynamicColor = kv.decodeBool(KEY_DYNAMIC_COLOR.name, true),
+                    colorStyleEnabled = kv.decodeBool(KEY_COLOR_STYLE.name, false),
+                    bottomNavBarStyle = kv.decodeInt(KEY_BOTTOM_NAV_BAR_STYLE.name, BottomNavBarStyle.DOCKED.value),
+                    illustCompactCard = kv.decodeBool(KEY_ILLUST_COMPACT_CARD.name, false),
+                    appFontScale = kv.decodeFloat(KEY_APP_FONT_SCALE.name, 1f),
+                    appFontFollowsSystem = kv.decodeBool(KEY_APP_FONT_FOLLOW_SYSTEM.name, true),
+                    imageCacheLimit = kv.decodeInt(KEY_IMAGE_CACHE_LIMIT.name, ImageCacheLimit.MB_256.value),
+                )),
+                appLockEnabled = kv.decodeBool(KEY_APP_LOCK_ENABLED.name, false),
+                privacyScreenEnabled = kv.decodeBool(KEY_PRIVACY_SCREEN_ENABLED.name, false),
+            ),
             disclaimerAcceptedVersion = kv.decodeInt(KEY_DISCLAIMER_ACCEPTED_VERSION.name, 0),
             appearanceSetupComplete = if (kv.containsKey(KEY_APPEARANCE_SETUP_COMPLETE.name)) {
                 kv.decodeBool(KEY_APPEARANCE_SETUP_COMPLETE.name, false)
@@ -104,35 +137,9 @@ fun readStartupPrefsSync(context: Context): StartupPrefs {
                 null
             },
             onboardingComplete = kv.decodeBool(KEY_ONBOARDING_COMPLETE.name, false),
-            themeMode = ThemeMode.from(kv.decodeInt(KEY_THEME_MODE.name, ThemeMode.FOLLOW_SYSTEM.value)),
-            dynamicColor = kv.decodeBool(KEY_DYNAMIC_COLOR.name, true),
-            colorStyleEnabled = kv.decodeBool(KEY_COLOR_STYLE.name, false),
-            bottomNavBarStyle = BottomNavBarStyle.from(kv.decodeInt(KEY_BOTTOM_NAV_BAR_STYLE.name, BottomNavBarStyle.DOCKED.value)),
-            illustCompactCard = kv.decodeBool(KEY_ILLUST_COMPACT_CARD.name, false),
-            appFontScale = AppFontScale.display(kv.decodeFloat(KEY_APP_FONT_SCALE.name, 1f)),
-            appFontFollowsSystem = kv.decodeBool(KEY_APP_FONT_FOLLOW_SYSTEM.name, true),
-            appLockEnabled = kv.decodeBool(KEY_APP_LOCK_ENABLED.name, false),
-            privacyScreenEnabled = kv.decodeBool(KEY_PRIVACY_SCREEN_ENABLED.name, false),
-            imageCacheLimit = ImageCacheLimit.from(kv.decodeInt(KEY_IMAGE_CACHE_LIMIT.name, ImageCacheLimit.MB_256.value)),
         )
     }
-    val prefs = runBlocking { context.dataStore.data.first() }
-    val snapshot = StartupPrefs(
-        appLanguage = AppLanguage.from(prefs[KEY_APP_LANGUAGE]),
-        disclaimerAcceptedVersion = prefs[KEY_DISCLAIMER_ACCEPTED_VERSION] ?: 0,
-        appearanceSetupComplete = prefs[KEY_APPEARANCE_SETUP_COMPLETE],
-        onboardingComplete = prefs[KEY_ONBOARDING_COMPLETE] ?: false,
-        themeMode = ThemeMode.from(prefs[KEY_THEME_MODE] ?: ThemeMode.FOLLOW_SYSTEM.value),
-        dynamicColor = prefs[KEY_DYNAMIC_COLOR] ?: true,
-        colorStyleEnabled = prefs[KEY_COLOR_STYLE] ?: false,
-        bottomNavBarStyle = BottomNavBarStyle.from(prefs[KEY_BOTTOM_NAV_BAR_STYLE] ?: BottomNavBarStyle.DOCKED.value),
-        illustCompactCard = prefs[KEY_ILLUST_COMPACT_CARD] ?: false,
-        appFontScale = AppFontScale.display(prefs[KEY_APP_FONT_SCALE] ?: 1f),
-        appFontFollowsSystem = prefs.appFontFollowsSystem(),
-        appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
-        privacyScreenEnabled = prefs[KEY_PRIVACY_SCREEN_ENABLED] ?: false,
-        imageCacheLimit = ImageCacheLimit.from(prefs[KEY_IMAGE_CACHE_LIMIT] ?: ImageCacheLimit.MB_256.value),
-    )
+    val snapshot = runBlocking { context.dataStore.data.first() }.startup()
     kv?.let { writeStartupSnapshotToMmkv(it, snapshot) }
     return snapshot
 }
@@ -143,5 +150,5 @@ fun readAppLanguageSync(context: Context): String {
     if (kv != null && kv.decodeBool(MK_MIGRATED, false)) {
         return AppLanguage.from(kv.decodeString(KEY_APP_LANGUAGE.name, AppLanguage.SYSTEM))
     }
-    return readStartupPrefsSync(context).appLanguage
+    return readStartupPrefsSync(context).device.values.language
 }

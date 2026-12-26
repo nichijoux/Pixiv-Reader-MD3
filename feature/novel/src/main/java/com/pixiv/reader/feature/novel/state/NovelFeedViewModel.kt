@@ -11,7 +11,7 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.data.NovelRepository
-import com.pixiv.reader.core.database.entity.ReadingProgressEntity
+import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -19,7 +19,6 @@ import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.data.accepts
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.data.SeriesRepository
-import com.pixiv.reader.feature.novel.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import com.pixiv.reader.core.common.model.FeedRequests
@@ -29,7 +28,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,7 +38,8 @@ class NovelFeedViewModel @Inject constructor(
     private val userPreferences: UserPreferences,
     private val series: SeriesRepository,
     private val favoriteActions: FavoriteActions,
-    private val novels: NovelRepository,
+    novels: NovelRepository,
+    actions: LocalActions,
 ) : MessageViewModel() {
 
     private var rules: FeedFilter? = null
@@ -49,11 +48,7 @@ class NovelFeedViewModel @Inject constructor(
     private val requests = FeedRequests<NovelChannel>()
     val refreshing = requests.refreshing
     val feed = PagedState<Novel>(accepts = { rules?.accepts(it) == true }, keySelector = Novel::id)
-    val recentReading = novels.recentReading()
-        .combine(userPreferences.blockedTargets) { entries, blocked ->
-            entries.filterNot { "novel:${it.novelId}" in blocked }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val reading = ReadingShelf(viewModelScope, novels, actions, libraryEdits, userPreferences.blockedTargets)
 
     val follow = PagedState<Novel>(accepts = { followRules?.accepts(it) == true }, keySelector = Novel::id)
 
@@ -137,42 +132,6 @@ class NovelFeedViewModel @Inject constructor(
 
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */
     suspend fun loadDefaultTab() = NovelChannel.initial(userPreferences.novelDefaultTab.first().value)
-
-    /** 移除单条继续阅读记录；仅在线系列按 seriesId 清理，本地按格式与分册单独处理。 */
-    fun removeContinueReading(entry: ReadingProgressEntity) {
-        viewModelScope.launch {
-            val snapshot = novels.removeReading(entry)
-            if (snapshot.isEmpty()) return@launch
-            sendMessage(
-                UiMessage(
-                    res = R.string.novel_continue_reading_removed,
-                    type = MessageType.INFO,
-                    actionRes = CoreR.string.core_action_undo,
-                    onAction = {
-                        viewModelScope.launch { runCatching { novels.undoRemoval(snapshot) } }
-                    },
-                ),
-            )
-        }
-    }
-
-    /** 清除全部在线小说阅读进度（不影响本地 TXT/EPUB/MD 文件进度），支持短时撤销写回。 */
-    fun clearContinueReading() {
-        viewModelScope.launch {
-            val snapshot = runCatching { novels.clearReading() }.getOrDefault(emptyList())
-            if (snapshot.isEmpty()) return@launch
-            sendMessage(
-                UiMessage(
-                    res = R.string.novel_continue_reading_cleared,
-                    type = MessageType.INFO,
-                    actionRes = CoreR.string.core_action_undo,
-                    onAction = {
-                        viewModelScope.launch { runCatching { novels.undoRemoval(snapshot) } }
-                    },
-                ),
-            )
-        }
-    }
 
     fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) {
         if (!pendingFavorites.add(novelId)) return

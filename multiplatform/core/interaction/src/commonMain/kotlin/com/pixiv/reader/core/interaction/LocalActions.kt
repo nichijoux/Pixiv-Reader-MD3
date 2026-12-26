@@ -13,13 +13,13 @@ class LocalActions(
     private val edit: suspend ((LocalFilters) -> LocalFilters) -> Unit,
 ) {
     private val lock = Mutex()
-    private val history = UndoHistory<String>(version)
+    private val history = UndoHistory<Any>(version)
 
-    fun refreshFilters() = history.invalidateWhere { it.startsWith("filter:") }
+    fun refreshFilters() = history.invalidateWhere { it is String && it.startsWith("filter:") }
 
     suspend fun clearStored(type: String, later: Boolean, apply: suspend () -> LocalResult?): LocalResult? =
         change("clear:$later:$type") {
-            if (later) history.invalidateWhere { it.startsWith("later:$type:") }
+            if (later) history.invalidateWhere { it is String && it.startsWith("later:$type:") }
             apply()
         }
 
@@ -36,7 +36,7 @@ class LocalActions(
         }
     }
 
-    suspend fun change(key: String, apply: suspend () -> LocalResult?): LocalResult? = withOwner { source ->
+    suspend fun change(key: Any, apply: suspend () -> LocalResult?): LocalResult? = withOwner { source ->
         val current = history.issue(key)
         val result = apply() ?: return@withOwner null
         LocalResult(result.count) {
@@ -53,7 +53,7 @@ class LocalActions(
             if (source != version()) return@edit before
             val after = before.withFilter(target, enabled)
             if (after != before) {
-                if (target == FilterTarget.AllTags) history.invalidateWhere { it.startsWith("filter:tag:") }
+                if (target == FilterTarget.AllTags) history.invalidateWhere { it is String && it.startsWith("filter:tag:") }
                 val count = if (target == FilterTarget.AllTags) before.tags.size else 1
                 result = LocalResult(count) {
                     edit { latest ->

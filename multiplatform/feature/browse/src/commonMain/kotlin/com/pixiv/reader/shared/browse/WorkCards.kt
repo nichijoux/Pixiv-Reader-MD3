@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.chooseCover
+import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.ui.component.card.*
 import com.pixiv.reader.core.ui.component.card.DownloadBadge
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
@@ -126,7 +127,8 @@ internal fun WorkCard(
         if (author.id > 0) app.navigate(Destination.Detail(Work(author.id, Kind.USER, author.name, author, author.avatar)))
     }
     val search = { tag: String ->
-        app.navigate(Destination.Listing(Query(if (work.isNovel) Feed.SEARCH_NOVELS else Feed.SEARCH, tag)))
+        val type = if (work.isNovel) TagType.NOVEL else TagType.ILLUST
+        app.navigate(Destination.Listing(Query(type.search.feed, tag)))
     }
     val gestures = modifier.contextMenu(!selecting && actions != null, showMenu)
     if (work.isImage) {

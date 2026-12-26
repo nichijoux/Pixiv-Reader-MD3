@@ -20,7 +20,7 @@ class UserRankingViewModel @Inject constructor(
 
     private val query = RankingBoard.USERS.request()
     val users = FeedChannel(PageController<UserPreview>(keyOf = { it.user?.id })) {
-        pixivRepository.api.creatorRanking(query, it).pageBatch()
+        pixivRepository.request { creatorRanking(query, it) }.pageBatch()
     }
 
     fun toggleFollow(userId: Long, nowFollowed: Boolean) {

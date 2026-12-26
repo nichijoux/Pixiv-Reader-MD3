@@ -7,8 +7,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import com.pixiv.reader.core.common.model.ReadingSource
 import com.pixiv.reader.core.common.model.newerRecords
+import com.pixiv.reader.core.common.model.missingRecords
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -114,22 +114,25 @@ interface ReadingProgressDao {
         return listOf(snapshot)
     }
 
-    /** 本地只移除该格式、该分册的进度；不删除文件或其它同 ID 的来源。 */
+    // 删除前在同一事务重读归属。在线按系列清除，本地只移除当前格式和分册。
     @Transaction
-    suspend fun takeReadingProgress(entry: ReadingProgressEntity): List<ReadingProgressEntity> {
-        if (ReadingSource.from(entry.sourceKey) == ReadingSource.ONLINE) return takeOnlineProgress(entry)
-        val current = getByNovel(entry.novelId, entry.sourceKey) ?: return emptyList()
+    suspend fun takeReadingProgress(id: Long, source: String): List<ReadingProgressEntity> {
+        val current = getByNovel(id, source) ?: return emptyList()
+        if (source.isEmpty() && current.seriesId > 0L) return takeOnlineProgress(current)
         delete(current)
         return listOf(current)
     }
 
     @Transaction
     suspend fun restoreReadingProgress(entries: List<ReadingProgressEntity>) {
-        mergeOnlineProgress(entries)
+        // 撤销只填补空缺。即使时钟回拨或本次进度较小，也保留删除后重新写入的记录。
+        for (batch in entries.asSequence().filter { it.sourceKey.isEmpty() }.chunked(900)) {
+            val present = onlineTimestamps(batch.map { it.novelId }).map { it.novelId }
+            val missing = batch.missingRecords(present) { it.novelId }
+            if (missing.isNotEmpty()) upsertAll(missing)
+        }
         for (entry in entries) {
-            if (entry.sourceKey.isEmpty()) continue
-            val current = getByNovel(entry.novelId, entry.sourceKey)
-            if (current == null || current.updatedAt < entry.updatedAt) upsert(entry)
+            if (entry.sourceKey.isNotEmpty() && getByNovel(entry.novelId, entry.sourceKey) == null) upsert(entry)
         }
     }
 

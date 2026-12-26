@@ -4,7 +4,6 @@ import android.net.Uri
 import ceui.pixiv.login.PixivOAuthClient
 import ceui.pixiv.login.PixivOAuthResult
 import com.pixiv.api.model.AccountResponse
-import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -35,18 +34,8 @@ class PixivOAuth(
 
     private fun parseLogin(result: PixivOAuthResult): PixivAuthResult =
         when (result) {
-            is PixivOAuthResult.Success -> {
-                val account = runCatching {
-                    Gson().fromJson(result.rawBody, AccountResponse::class.java)
-                }.getOrNull()
-                if (account != null && !account.access_token.isNullOrBlank() &&
-                    !account.refresh_token.isNullOrBlank() && (account.user?.id ?: 0L) > 0L
-                ) {
-                    PixivAuthResult.Success(account)
-                } else {
-                    PixivAuthResult.Failure.ServerRejected(400, "parse rawBody failed", null)
-                }
-            }
+            is PixivOAuthResult.Success -> result.account()?.let { PixivAuthResult.Success(it) }
+                ?: PixivAuthResult.Failure.ServerRejected(400, "parse rawBody failed", null)
             is PixivOAuthResult.Failure -> when (result) {
                 is PixivOAuthResult.Failure.MissingCode ->
                     PixivAuthResult.Failure.MissingCode

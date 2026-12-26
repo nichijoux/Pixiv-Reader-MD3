@@ -40,7 +40,7 @@ fun MeRoute(
     reselectKey: Int = 0,
     viewModel: MeViewModel = hiltViewModel(),
 ) {
-    val user by viewModel.user.collectAsStateWithLifecycle()
+    val user = viewModel.user
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
@@ -66,7 +66,7 @@ fun MeRoute(
                 onSwitch = viewModel::switchAccount,
                 onAdd = onAddAccount,
                 profile = ProfileHeaderData(user),
-                onClickProfile = viewModel.ownUid?.let { uid -> { onOpenUser(uid) } },
+                onClickProfile = user?.id?.let { uid -> { onOpenUser(uid) } },
                 onLogout = requestLogout,
             )
         },
@@ -87,7 +87,23 @@ fun MeRoute(
                 onOpenAppearanceSetup = onOpenAppearanceSetup,
             )
         },
-        settingsSummary = { viewModel.settingsSummary(it) },
+        settingsSummary = { category ->
+            val device by viewModel.settings.collectAsStateWithLifecycle()
+            settingsSummary(
+                category, device.values, viewModel.versionName,
+                translation = { viewModel.translations.settings.collectAsStateWithLifecycle().value },
+                storage = {
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.storage.refreshPreview() }
+                    val bytes by viewModel.storage.cacheBytes.collectAsStateWithLifecycle()
+                    storageSummary(bytes, rememberExportDirName(device.novelExportDir))
+                },
+                wallpaperOff = {
+                    stringResource(R.string.me_settings_desktop_summary_widget, widgetSourceLabel(device.values.widgetSource))
+                },
+                appLock = device.appLockEnabled,
+                privacyScreen = device.privacyScreenEnabled,
+            )
+        },
         snackbarHost = {
             NotificationHost(
                 notificationHostState,
@@ -95,45 +111,4 @@ fun MeRoute(
             )
         },
     )
-}
-
-// 仅手机列表展示摘要，宽屏分类栏无需为此订阅所有偏好或扫描缓存。
-@Composable
-private fun MeViewModel.settingsSummary(category: MeSettingsCategory): String = when (category) {
-    MeSettingsCategory.APPEARANCE -> {
-        val mode by themeMode.collectAsStateWithLifecycle()
-        val language by appLanguage.collectAsStateWithLifecycle()
-        appearanceSummary(mode, language)
-    }
-    MeSettingsCategory.BROWSE -> {
-        val orientation by viewerOrientation.collectAsStateWithLifecycle()
-        val sort by followSortMode.collectAsStateWithLifecycle()
-        browseSummary(orientation, sort)
-    }
-    MeSettingsCategory.TRANSLATION -> translationSettingsSummary(translationSettings.collectAsStateWithLifecycle().value)
-    MeSettingsCategory.NETWORK -> stringResource(R.string.network_summary)
-    MeSettingsCategory.PRIVACY -> {
-        val r18 by hideR18.collectAsStateWithLifecycle()
-        val ai by hideAi.collectAsStateWithLifecycle()
-        val lock by appLockEnabled.collectAsStateWithLifecycle()
-        val privacy by privacyScreenEnabled.collectAsStateWithLifecycle()
-        privacySummary(r18, ai, lock, privacy)
-    }
-    MeSettingsCategory.DESKTOP_WALLPAPER -> {
-        val enabled by autoWallpaperEnabled.collectAsStateWithLifecycle()
-        if (enabled) {
-            val interval by autoWallpaperInterval.collectAsStateWithLifecycle()
-            wallpaperSummary(interval)
-        } else {
-            val source by widgetSource.collectAsStateWithLifecycle()
-            stringResource(R.string.me_settings_desktop_summary_widget, widgetSourceLabel(source))
-        }
-    }
-    MeSettingsCategory.STORAGE -> {
-        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshCacheSize() }
-        val size by cacheSize.collectAsStateWithLifecycle()
-        val directory by novelExportDir.collectAsStateWithLifecycle()
-        storageSummary(size, rememberExportDirName(directory))
-    }
-    MeSettingsCategory.ABOUT -> stringResource(R.string.me_settings_about_summary, versionName)
 }

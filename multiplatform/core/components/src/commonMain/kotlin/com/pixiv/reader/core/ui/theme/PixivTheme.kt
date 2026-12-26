@@ -11,7 +11,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.shared.design.LocalArtworkImage
+import com.pixiv.reader.shared.design.LocalReverseSearchMenu
 
 val LightColors = lightColorScheme(
     primary = Primary,
@@ -107,10 +111,16 @@ fun PixivTheme(
     darkTheme: Boolean,
     colorScheme: ColorScheme = if (darkTheme) DarkColors else LightColors,
     typography: MaterialTypography = Typography,
+    image: @Composable (String?, String?, Modifier, ContentScale, Boolean) -> Unit,
+    reverseSearch: @Composable (String?, () -> Unit, Boolean) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
-    CompositionLocalProvider(LocalExtendedColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalExtendedColors provides extendedColors,
+        LocalArtworkImage provides image,
+        LocalReverseSearchMenu provides reverseSearch,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),

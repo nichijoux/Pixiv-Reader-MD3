@@ -2,15 +2,12 @@ package com.pixiv.reader.core.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.font.FontFamily
 import com.pixiv.reader.shared.design.LocalTabletFonts
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.shared.design.PixivImage
-import com.pixiv.reader.shared.design.LocalArtworkImage
-import com.pixiv.reader.shared.design.LocalReverseSearchMenu
 
 // 正文字体设置独立于界面字阶，缺失中日文字形时才启用后备字体。
 val LocalCjkFallback = staticCompositionLocalOf<FontFamily?> { null }
@@ -41,17 +38,16 @@ fun PixivReaderTheme(
         )
     }
 
-    CompositionLocalProvider(
-        LocalArtworkImage provides { url, description, modifier, scale, progress ->
+    PixivTheme(
+        darkTheme = darkTheme,
+        typography = type,
+        image = { url, description, modifier, scale, progress ->
             PixivImage(
                 url = url, contentDescription = description, modifier = modifier,
                 contentScale = scale, showProgress = progress,
             )
         },
-        LocalReverseSearchMenu provides { url, dismiss, enabled ->
-            ReverseSearchMenuItems(url, dismiss, enabled)
-        },
-    ) {
-        PixivTheme(darkTheme, typography = type, content = content)
-    }
+        reverseSearch = { url, dismiss, enabled -> ReverseSearchMenuItems(url, dismiss, enabled) },
+        content = content,
+    )
 }

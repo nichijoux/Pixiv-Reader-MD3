@@ -15,6 +15,9 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
+import com.pixiv.reader.core.datastore.SettingsSnapshot
+import com.pixiv.reader.feature.user.state.SettingsEditor
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FollowSortMode
@@ -33,30 +36,7 @@ import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
 @Composable
-fun MeBrowseSection(
-    novelDefaultTab: NovelDefaultTab,
-    novelDefaultLanguage: NovelLanguageFilter,
-    viewerOrientation: ViewerOrientation,
-    viewerVolumeKeyPaging: Boolean,
-    viewerTapPaging: Boolean,
-    thumbImageQuality: ThumbImageQuality,
-    detailImageQuality: DetailImageQuality,
-    defaultBookmarkPrivate: Boolean,
-    doubleTapBookmark: Boolean,
-    followSortMode: FollowSortMode,
-    clipboardLinkPrompt: Boolean,
-    onSetNovelDefaultTab: (NovelDefaultTab) -> Unit,
-    onSetNovelDefaultLanguage: (NovelLanguageFilter) -> Unit,
-    onSetViewerOrientation: (ViewerOrientation) -> Unit,
-    onSetViewerVolumeKeyPaging: ((Boolean) -> Unit)?,
-    onSetViewerTapPaging: (Boolean) -> Unit,
-    onSetThumbImageQuality: (ThumbImageQuality) -> Unit,
-    onSetDetailImageQuality: (DetailImageQuality) -> Unit,
-    onSetDefaultBookmarkPrivate: (Boolean) -> Unit,
-    onSetDoubleTapBookmark: (Boolean) -> Unit,
-    onSetFollowSortMode: (FollowSortMode) -> Unit,
-    onSetClipboardLinkPrompt: ((Boolean) -> Unit)?,
-) {
+internal fun MeBrowseSection(settings: SettingsSnapshot, editor: SettingsEditor, supportsVolumePaging: Boolean) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(
             text = stringResource(Res.string.me_settings_group_viewer),
@@ -67,30 +47,30 @@ fun MeBrowseSection(
             MeSegmentedRow(
                 icon = Icons.Filled.ScreenRotation,
                 title = stringResource(Res.string.me_viewer_orientation),
-                selected = viewerOrientation,
+                selected = settings.orientation,
                 options = listOf(
                     ViewerOrientation.HORIZONTAL to Res.string.me_viewer_orientation_horizontal,
                     ViewerOrientation.VERTICAL to Res.string.me_viewer_orientation_vertical,
                     ViewerOrientation.SEAMLESS to Res.string.me_viewer_orientation_seamless,
                 ),
                 accent = SettingAccentBlue,
-                onSelect = onSetViewerOrientation,
+                onSelect = { editor.save(SettingsChange(viewerOrientation = it.value)) },
             )
-            if (onSetViewerVolumeKeyPaging != null) MeSwitchRow(
+            if (supportsVolumePaging) MeSwitchRow(
                 icon = Icons.AutoMirrored.Filled.VolumeUp,
                 title = stringResource(Res.string.me_viewer_volume_key_paging),
                 subtitle = stringResource(Res.string.me_viewer_volume_key_paging_desc),
-                checked = viewerVolumeKeyPaging,
+                checked = settings.volumePaging,
                 accent = SettingAccentBlue,
-                onCheckedChange = onSetViewerVolumeKeyPaging,
+                onCheckedChange = { editor.save(SettingsChange(viewerVolumeKeyPaging = it)) },
             )
             MeSwitchRow(
                 icon = Icons.Filled.TouchApp,
                 title = stringResource(Res.string.me_viewer_tap_paging),
                 subtitle = stringResource(Res.string.me_viewer_tap_paging_desc),
-                checked = viewerTapPaging,
+                checked = settings.tapPaging,
                 accent = SettingAccentBlue,
-                onCheckedChange = onSetViewerTapPaging,
+                onCheckedChange = { editor.save(SettingsChange(viewerTapPaging = it)) },
             )
         }
 
@@ -105,26 +85,26 @@ fun MeBrowseSection(
                 icon = Icons.Filled.Image,
                 title = stringResource(Res.string.me_thumb_image_quality),
                 subtitle = stringResource(Res.string.me_thumb_image_quality_desc),
-                selected = thumbImageQuality,
+                selected = settings.display.thumbQuality,
                 options = listOf(
                     ThumbImageQuality.MEDIUM to Res.string.me_thumb_quality_medium,
                     ThumbImageQuality.LARGE to Res.string.me_thumb_quality_large,
                 ),
                 accent = SettingAccentTeal,
-                onSelect = onSetThumbImageQuality,
+                onSelect = { editor.save(SettingsChange(thumbImageQuality = it.value)) },
             )
             MeSegmentedRow(
                 icon = Icons.Filled.HighQuality,
                 title = stringResource(Res.string.me_detail_image_quality),
                 subtitle = stringResource(Res.string.me_detail_image_quality_desc),
-                selected = detailImageQuality,
+                selected = settings.display.detailQuality,
                 options = listOf(
                     DetailImageQuality.LARGE to Res.string.me_detail_quality_large,
                     DetailImageQuality.ORIGINAL_WIFI to Res.string.me_detail_quality_original_wifi,
                     DetailImageQuality.ORIGINAL to Res.string.me_detail_quality_original,
                 ),
                 accent = SettingAccentBlue,
-                onSelect = onSetDetailImageQuality,
+                onSelect = { editor.save(SettingsChange(detailImageQuality = it.value)) },
             )
         }
 
@@ -138,26 +118,26 @@ fun MeBrowseSection(
             MeSegmentedRow(
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 title = stringResource(Res.string.me_novel_default_tab),
-                selected = novelDefaultTab,
+                selected = settings.novelTab,
                 options = listOf(
                     NovelDefaultTab.RECOMMEND to Res.string.me_novel_default_recommend,
                     NovelDefaultTab.FOLLOW to Res.string.me_novel_default_follow,
                 ),
                 accent = SettingAccentViolet,
-                onSelect = onSetNovelDefaultTab,
+                onSelect = { editor.save(SettingsChange(novelDefaultTab = it.value)) },
             )
             MeSegmentedRow(
                 icon = Icons.Filled.Translate,
                 title = stringResource(Res.string.me_novel_default_language),
                 subtitle = stringResource(Res.string.me_novel_default_language_desc),
-                selected = novelDefaultLanguage,
+                selected = settings.novelLanguage,
                 options = listOf(
                     NovelLanguageFilter.ALL to Res.string.user_label_all,
                     NovelLanguageFilter.CHINESE to Res.string.me_novel_language_chinese,
                     NovelLanguageFilter.JAPANESE to Res.string.me_novel_language_japanese,
                 ),
                 accent = SettingAccentTeal,
-                onSelect = onSetNovelDefaultLanguage,
+                onSelect = { editor.save(SettingsChange(novelDefaultLanguage = it.value)) },
             )
         }
 
@@ -177,34 +157,34 @@ fun MeBrowseSection(
             MeDropdownRow(
                 icon = Icons.AutoMirrored.Filled.Sort,
                 title = stringResource(Res.string.me_follow_sort),
-                currentValue = stringResource(sortOptions.first { it.first == followSortMode }.second),
+                currentValue = stringResource(sortOptions.first { it.first == settings.followSort }.second),
                 options = sortOptions,
                 accent = SettingAccentTeal,
-                onSelect = onSetFollowSortMode,
+                onSelect = { editor.save(SettingsChange(followSortMode = it.value)) },
             )
             MeSwitchRow(
                 icon = Icons.Filled.Favorite,
                 title = stringResource(Res.string.me_default_bookmark_private),
                 subtitle = stringResource(Res.string.me_default_bookmark_private_desc),
-                checked = defaultBookmarkPrivate,
+                checked = settings.privateBookmarks,
                 accent = SettingAccentPink,
-                onCheckedChange = onSetDefaultBookmarkPrivate,
+                onCheckedChange = { editor.save(SettingsChange(defaultBookmarkPrivate = it)) },
             )
             MeSwitchRow(
                 icon = Icons.Filled.TouchApp,
                 title = stringResource(Res.string.me_double_tap_bookmark),
                 subtitle = stringResource(Res.string.me_double_tap_bookmark_desc),
-                checked = doubleTapBookmark,
+                checked = settings.display.doubleTapBookmark,
                 accent = SettingAccentPink,
-                onCheckedChange = onSetDoubleTapBookmark,
+                onCheckedChange = { editor.save(SettingsChange(doubleTapBookmark = it)) },
             )
-            if (onSetClipboardLinkPrompt != null) MeSwitchRow(
+            MeSwitchRow(
                 icon = Icons.Filled.ContentPaste,
                 title = stringResource(Res.string.me_clipboard_link_prompt),
                 subtitle = stringResource(Res.string.me_clipboard_link_prompt_desc),
-                checked = clipboardLinkPrompt,
+                checked = settings.clipboardPrompt,
                 accent = SettingAccentGreen,
-                onCheckedChange = onSetClipboardLinkPrompt,
+                onCheckedChange = { editor.save(SettingsChange(clipboardLinkPrompt = it)) },
             )
         }
     }

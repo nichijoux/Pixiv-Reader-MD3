@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.datastore
 
+import com.pixiv.reader.feature.discover.state.ALL_SEARCH_TARGETS
+import com.pixiv.reader.feature.discover.state.AiFilter
+import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.core.common.config.LocalFilters
 import com.pixiv.reader.core.common.model.mergeBackup
 import com.pixiv.reader.core.common.model.mergeSavedSearches
@@ -13,27 +16,20 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
 import com.pixiv.reader.core.common.config.AutoWallpaperTarget
-import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.DetailImageQuality
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.model.WallpaperPlan
-import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.NovelDefaultTab
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
-import com.pixiv.reader.core.common.config.ReaderDualPageMode
-import com.pixiv.reader.core.common.config.ReaderPageMode
-import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.common.config.ReaderPrefsState
-import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.UpdateChannel
@@ -48,6 +44,8 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -89,29 +87,32 @@ class UserPreferences @Inject constructor(
     private suspend fun <T> setPref(key: Preferences.Key<T>, value: T) {
         context.dataStore.edit { it[key] = value }
     }
-    private suspend fun <T> setStartupPref(key: Preferences.Key<T>, value: T) {
-        setPref(key, value)
-        openStartupMmkv(context)?.let { kv ->
-            when (value) {
-                is Boolean -> kv.encode(key.name, value)
-                is Int -> kv.encode(key.name, value)
-                is Float -> kv.encode(key.name, value)
-                is String -> kv.encode(key.name, value)
-            }
+    private val startupLock = Mutex()
+
+    // 多个控件可能连续提交。按 DataStore 的提交顺序更新首帧镜像，写失败时不覆盖旧值。
+    private suspend fun editStartup(change: (MutablePreferences) -> Unit) {
+        startupLock.withLock {
+            val after = context.dataStore.edit { change(it) }
+            openStartupMmkv(context)?.let { writeStartupSnapshotToMmkv(it, after.startup()) }
         }
     }
+
     suspend fun editFilters(change: (LocalFilters) -> LocalFilters) {
         context.dataStore.edit { it.applyLocalFilters(change) }
     }
 
+    private fun Preferences.localFilters() = LocalFilters(
+        works = this[KEY_BLOCKED_TARGETS].orEmpty(),
+        users = blockedNames(this[KEY_BLOCKED_USERS].orEmpty()),
+        tags = this[KEY_MUTED_TAGS].orEmpty().lines().filter(String::isNotBlank),
+        commentRules = this[KEY_COMMENT_FILTER_RULES].orEmpty().lines().filter(String::isNotBlank),
+    )
+
+    val localFilters = data.map { it.localFilters() }.distinctUntilChanged()
+
     private fun MutablePreferences.applyLocalFilters(change: (LocalFilters) -> LocalFilters) {
         val entries = this[KEY_BLOCKED_USERS].orEmpty()
-        val before = LocalFilters(
-            works = this[KEY_BLOCKED_TARGETS].orEmpty(),
-            users = blockedNames(entries),
-            tags = this[KEY_MUTED_TAGS].orEmpty().lines().filter(String::isNotBlank),
-            commentRules = this[KEY_COMMENT_FILTER_RULES].orEmpty().lines().filter(String::isNotBlank),
-        )
+        val before = localFilters()
         val after = change(before)
         if (after.works != before.works) this[KEY_BLOCKED_TARGETS] = after.works
         if (after.users != before.users) {
@@ -130,45 +131,80 @@ class UserPreferences @Inject constructor(
         }
     }
 
-    private fun Preferences.readerSettings() = ReaderPrefsState(
-        fontSize = this[KEY_FONT_SIZE] ?: ReaderTypography.SIZE.toFloat(),
-        lineHeight = ReaderTypography.lineSpacing(this[KEY_LINE_HEIGHT] ?: ReaderTypography.LINE, legacyMultiplier = true),
-        fontFamily = this[KEY_FONT_FAMILY] ?: ReaderTypography.FAMILY,
-        readerTheme = ReaderThemeMode.from(this[KEY_READER_THEME] ?: ReaderThemeMode.PAPER.value),
-        pageMode = ReaderPageMode.from(this[KEY_PAGE_MODE] ?: ReaderPageMode.SCROLL.value),
-        dualPageMode = ReaderDualPageMode.from(this[KEY_DUAL_PAGE] ?: ReaderDualPageMode.LANDSCAPE_OR_TABLET.value),
-        brightness = this[KEY_BRIGHTNESS] ?: 1f,
-        followSystem = this[KEY_FOLLOW_SYSTEM] ?: false,
-        customFontPath = this[KEY_CUSTOM_FONT_PATH].orEmpty(),
-        fontWeight = this[KEY_FONT_WEIGHT] ?: ReaderTypography.WEIGHT,
-        paragraphIndent = this[KEY_PARAGRAPH_INDENT] ?: ReaderTypography.INDENT,
-        paragraphSpacing = this[KEY_PARAGRAPH_SPACING] ?: ReaderTypography.PARAGRAPH,
-        letterSpacing = this[KEY_LETTER_SPACING] ?: ReaderTypography.LETTER,
-        chineseConvert = this[KEY_CHINESE_CONVERT] ?: 0,
-        appLanguage = AppLanguage.from(this[KEY_APP_LANGUAGE]),
-        volumeKeyPaging = this[KEY_VIEWER_VOLUME_KEY_PAGING] ?: false,
+    private fun Preferences.readerFields(base: PreferencesBackupSnapshot = PreferencesBackupSnapshot()) = base.copy(
+        readerFontSize = this[KEY_FONT_SIZE],
+        readerLineSpacing = this[KEY_LINE_HEIGHT],
+        readerFontFamily = this[KEY_FONT_FAMILY],
+        readerTheme = this[KEY_READER_THEME],
+        readerPageMode = this[KEY_PAGE_MODE],
+        readerDualPageMode = this[KEY_DUAL_PAGE],
+        readerFontWeight = this[KEY_FONT_WEIGHT],
+        readerChineseConvert = this[KEY_CHINESE_CONVERT],
+        readerParagraphIndent = this[KEY_PARAGRAPH_INDENT],
+        readerParagraphSpacing = this[KEY_PARAGRAPH_SPACING],
+        readerLetterSpacing = this[KEY_LETTER_SPACING],
+        appLanguage = this[KEY_APP_LANGUAGE],
+        viewerVolumeKeyPaging = this[KEY_VIEWER_VOLUME_KEY_PAGING],
     )
 
-    val readerSettings = data.map { it.readerSettings() }.distinctUntilChanged()
+    private fun Preferences.readReaderSettings(): ReaderPrefsState = readerFields().readerSettings(
+        brightness = this[KEY_BRIGHTNESS] ?: 1f,
+        followSystem = this[KEY_FOLLOW_SYSTEM] ?: false,
+        fontPath = this[KEY_CUSTOM_FONT_PATH].orEmpty(),
+        legacyLineHeight = true,
+    )
+
+    val readerSettings = data.map { it.readReaderSettings() }.distinctUntilChanged()
     val readerFontSize = readerSettings.map { it.fontSize }.distinctUntilChanged()
 
-    val dynamicColor: Flow<Boolean> = pref(KEY_DYNAMIC_COLOR, true)
-    val colorStyleEnabled: Flow<Boolean> = pref(KEY_COLOR_STYLE, false)
-    val bottomNavBarStyle: Flow<BottomNavBarStyle> =
-        enumPref(KEY_BOTTOM_NAV_BAR_STYLE, BottomNavBarStyle.DOCKED.value, BottomNavBarStyle::from)
-    val themeMode: Flow<ThemeMode> = enumPref(KEY_THEME_MODE, ThemeMode.FOLLOW_SYSTEM.value, ThemeMode::from)
-    val appFontScale: Flow<Float> = pref(KEY_APP_FONT_SCALE, 1f).map { AppFontScale.display(it) }
-    val appFontFollowsSystem: Flow<Boolean> = data.map { it.appFontFollowsSystem() }
-    val appFontScaleOverride: Flow<Float?> = data.map { prefs ->
-        AppFontScale.overrideOrNull(prefs[KEY_APP_FONT_SCALE] ?: 1f, prefs.appFontFollowsSystem())
-    }
+    private fun Preferences.settings() = appearance().copy(
+        waterfallColumnsPortrait = this[KEY_WATERFALL_COLUMNS_PORTRAIT],
+        waterfallColumnsLandscape = this[KEY_WATERFALL_COLUMNS_LANDSCAPE],
+        thumbImageQuality = this[KEY_THUMB_IMAGE_QUALITY],
+        detailImageQuality = this[KEY_DETAIL_IMAGE_QUALITY],
+        hideR18 = this[KEY_HIDE_R18],
+        hideAi = this[KEY_HIDE_AI],
+        defaultBookmarkPrivate = this[KEY_DEFAULT_BOOKMARK_PRIVATE],
+        doubleTapBookmark = this[KEY_DOUBLE_TAP_BOOKMARK],
+        viewerOrientation = this[KEY_VIEWER_ORIENTATION],
+        viewerVolumeKeyPaging = this[KEY_VIEWER_VOLUME_KEY_PAGING],
+        viewerTapPaging = this[KEY_VIEWER_TAP_PAGING],
+        followSortMode = this[KEY_FOLLOW_SORT_MODE],
+        clipboardLinkPrompt = this[KEY_CLIPBOARD_LINK_PROMPT],
+        novelDefaultTab = this[KEY_NOVEL_DEFAULT_TAB],
+        novelDefaultLanguage = this[KEY_NOVEL_DEFAULT_LANGUAGE],
+        autoUpdate = this[KEY_AUTO_UPDATE],
+        updateChannel = this[KEY_UPDATE_CHANNEL],
+        illustFolderByAuthor = this[KEY_ILLUST_FOLDER_BY_AUTHOR],
+        illustFileNameTemplate = this[KEY_ILLUST_FILE_NAME_TEMPLATE],
+        novelFileNameTemplate = this[KEY_NOVEL_FILE_NAME_TEMPLATE],
+        novelFileNameTemplateSeries = this[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES],
+        widgetSource = this[KEY_WIDGET_SOURCE],
+        widgetShowInfo = this[KEY_WIDGET_SHOW_INFO],
+        autoWallpaperEnabled = this[KEY_AUTO_WALLPAPER_ENABLED],
+        autoWallpaperSource = this[KEY_AUTO_WALLPAPER_SOURCE],
+        autoWallpaperTarget = this[KEY_AUTO_WALLPAPER_TARGET],
+        autoWallpaperInterval = this[KEY_AUTO_WALLPAPER_INTERVAL],
+        autoWallpaperWifiOnly = this[KEY_AUTO_WALLPAPER_WIFI_ONLY],
+    )
+
+    val deviceSettings = data.map { prefs ->
+        DeviceSettings(
+            values = SettingsSnapshot(prefs.settings()),
+            appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
+            privacyScreenEnabled = prefs[KEY_PRIVACY_SCREEN_ENABLED] ?: false,
+            novelExportDir = prefs[KEY_NOVEL_EXPORT_DIR].orEmpty(),
+        )
+    }.distinctUntilChanged()
+
     val savedSearches: Flow<String?> = data.map { it[KEY_SAVED_SEARCHES] }
 
-    suspend fun updateSavedSearches(update: (String?) -> String) {
-        context.dataStore.edit { it[KEY_SAVED_SEARCHES] = update(it[KEY_SAVED_SEARCHES]) }
+    suspend fun updateSavedSearches(update: (String?) -> String?) {
+        context.dataStore.edit { prefs ->
+            update(prefs[KEY_SAVED_SEARCHES])?.let { prefs[KEY_SAVED_SEARCHES] = it }
+        }
     }
 
-    val appLanguage: Flow<String> = data.map { AppLanguage.from(it[KEY_APP_LANGUAGE]) }.distinctUntilChanged()
     val disclaimerAcceptedVersion: Flow<Int> = pref(KEY_DISCLAIMER_ACCEPTED_VERSION, 0)
     val appearanceSetupComplete: Flow<Boolean?> = data.map { it[KEY_APPEARANCE_SETUP_COMPLETE] }.distinctUntilChanged()
     fun tours(uid: Long): Flow<Set<String>> = flow {
@@ -177,7 +213,6 @@ class UserPreferences @Inject constructor(
         }
         emitAll(data.map { it.seenTours(uid) }.distinctUntilChanged())
     }
-    val clipboardLinkPrompt: Flow<Boolean> = pref(KEY_CLIPBOARD_LINK_PROMPT, true)
     val autoUpdate: Flow<Boolean> = pref(KEY_AUTO_UPDATE, true)
     val updateChannel: Flow<UpdateChannel> =
         enumPref(KEY_UPDATE_CHANNEL, UpdateChannel.STABLE.value, UpdateChannel::from)
@@ -210,18 +245,30 @@ class UserPreferences @Inject constructor(
 
     val blockedUserIds: Flow<Set<Long>> = blockedUsers.map { it.keys }
 
-    val appLockEnabled: Flow<Boolean> = pref(KEY_APP_LOCK_ENABLED, false)
-    val privacyScreenEnabled: Flow<Boolean> = pref(KEY_PRIVACY_SCREEN_ENABLED, false)
     val filterSpamComments: Flow<Boolean> = pref(KEY_FILTER_SPAM_COMMENTS, false)
     val commentFilterRules: Flow<List<String>> = lineListPref(KEY_COMMENT_FILTER_RULES)
 
-    val searchFilterSort: Flow<String> = pref(KEY_SEARCH_SORT, "popular_desc")
-    val searchFilterTarget: Flow<String> = pref(KEY_SEARCH_TARGET, "partial_match_for_tags")
-    val searchFilterBookmarkMin: Flow<Int> = pref(KEY_SEARCH_BOOKMARK_MIN, 0)
-    /** `Xusers入り` 关键字后缀档（0 = 不限）。 */
-    val searchFilterKeywordUsers: Flow<Int> = pref(KEY_SEARCH_KEYWORD_USERS, 0)
-    /** 0 全部 / 1 仅人绘 / 2 仅 AI。 */
-    val searchFilterAiType: Flow<Int> = pref(KEY_SEARCH_AI_TYPE, 0)
+    suspend fun searchFilters(): SearchFilters {
+        val prefs = data.first()
+        val defaults = SearchFilters()
+        return SearchFilters(
+            sort = prefs[KEY_SEARCH_SORT] ?: defaults.sort,
+            searchTarget = prefs[KEY_SEARCH_TARGET]?.takeIf { it in ALL_SEARCH_TARGETS } ?: defaults.searchTarget,
+            bookmarkNumMin = prefs[KEY_SEARCH_BOOKMARK_MIN]?.takeIf { it > 0 },
+            keywordUsersBucket = prefs[KEY_SEARCH_KEYWORD_USERS]?.takeIf { it > 0 },
+            aiType = AiFilter.fromWire(prefs[KEY_SEARCH_AI_TYPE] ?: 0),
+        )
+    }
+
+    suspend fun saveSearchFilters(value: SearchFilters) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_SEARCH_SORT] = value.sort
+            prefs[KEY_SEARCH_TARGET] = value.searchTarget
+            prefs[KEY_SEARCH_BOOKMARK_MIN] = value.bookmarkNumMin ?: 0
+            prefs[KEY_SEARCH_KEYWORD_USERS] = value.keywordUsersBucket ?: 0
+            prefs[KEY_SEARCH_AI_TYPE] = value.aiType.wire
+        }
+    }
 
     /** SAF tree URI；空串表示回退应用私有目录 `filesDir/Downloads/novels`。 */
     val novelExportDir: Flow<String> = pref(KEY_NOVEL_EXPORT_DIR, "")
@@ -229,7 +276,6 @@ class UserPreferences @Inject constructor(
     val novelFileNameTemplateSeries: Flow<String> =
         pref(KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES, NovelFileNameTemplate.DEFAULT_SERIES)
 
-    val hideR18: Flow<Boolean> = pref(KEY_HIDE_R18, false)
     val hideAi: Flow<Boolean> = pref(KEY_HIDE_AI, false)
     // 一次备份导入可同时改变多项过滤偏好，不能用不同批次的值拼出临时快照键。
     val feedFilter: Flow<FeedFilter> = data.map { filters(it) }.distinctUntilChanged()
@@ -263,10 +309,6 @@ class UserPreferences @Inject constructor(
         enumPref(KEY_WIDGET_SOURCE, WidgetSource.DAILY_RANKING.value, WidgetSource::from)
     val widgetShowInfo: Flow<Boolean> = pref(KEY_WIDGET_SHOW_INFO, true)
     val autoWallpaperEnabled: Flow<Boolean> = pref(KEY_AUTO_WALLPAPER_ENABLED, false)
-    val autoWallpaperSource: Flow<AutoWallpaperSource> =
-        enumPref(KEY_AUTO_WALLPAPER_SOURCE, AutoWallpaperSource.DAILY_RANKING.value, AutoWallpaperSource::from)
-    val autoWallpaperTarget: Flow<AutoWallpaperTarget> =
-        enumPref(KEY_AUTO_WALLPAPER_TARGET, AutoWallpaperTarget.BOTH.value, AutoWallpaperTarget::from)
     val autoWallpaperInterval: Flow<AutoWallpaperInterval> =
         enumPref(KEY_AUTO_WALLPAPER_INTERVAL, AutoWallpaperInterval.HOURS_24.value, AutoWallpaperInterval::from)
     val autoWallpaperWifiOnly: Flow<Boolean> = pref(KEY_AUTO_WALLPAPER_WIFI_ONLY, true)
@@ -274,8 +316,6 @@ class UserPreferences @Inject constructor(
     val illustFileNameTemplate: Flow<String> = pref(KEY_ILLUST_FILE_NAME_TEMPLATE, IllustFileNameTemplate.DEFAULT)
     val notificationPermissionPrompted: Flow<Boolean> = pref(KEY_NOTIFICATION_PERMISSION_PROMPTED, false)
     val illustDisplay: Flow<IllustDisplayConfig> = data.map { it.imageDisplay() }.distinctUntilChanged()
-    val imageCacheLimit: Flow<ImageCacheLimit> =
-        enumPref(KEY_IMAGE_CACHE_LIMIT, ImageCacheLimit.MB_256.value, ImageCacheLimit::from)
 
     suspend fun setReaderFontSize(value: Float) = setPref(KEY_FONT_SIZE, value)
     suspend fun setReaderCustomFontPath(value: String) = setPref(KEY_CUSTOM_FONT_PATH, value)
@@ -294,265 +334,131 @@ class UserPreferences @Inject constructor(
                 return@edit
             }
             // 在同一事务中重放单次编辑，未修改的旧行距、字体路径等原值按原样保留。
-            val old = prefs.readerSettings()
+            val old = prefs.readReaderSettings()
             val next = change.apply(old)
-            if (old.fontSize != next.fontSize) prefs[KEY_FONT_SIZE] = next.fontSize
-            if (old.lineHeight != next.lineHeight) prefs[KEY_LINE_HEIGHT] = next.lineHeight
-            if (old.fontFamily != next.fontFamily) prefs[KEY_FONT_FAMILY] = next.fontFamily
-            if (old.readerTheme != next.readerTheme) prefs[KEY_READER_THEME] = next.readerTheme.value
-            if (old.pageMode != next.pageMode) prefs[KEY_PAGE_MODE] = next.pageMode.value
-            if (old.dualPageMode != next.dualPageMode) prefs[KEY_DUAL_PAGE] = next.dualPageMode.value
+            prefs.applyReaderPatch(next.changesFrom(old))
             if (old.brightness != next.brightness) prefs[KEY_BRIGHTNESS] = next.brightness
             if (old.followSystem != next.followSystem) prefs[KEY_FOLLOW_SYSTEM] = next.followSystem
-            if (old.fontWeight != next.fontWeight) prefs[KEY_FONT_WEIGHT] = next.fontWeight
-            if (old.chineseConvert != next.chineseConvert) prefs[KEY_CHINESE_CONVERT] = next.chineseConvert
-            if (old.paragraphIndent != next.paragraphIndent) prefs[KEY_PARAGRAPH_INDENT] = next.paragraphIndent
-            if (old.paragraphSpacing != next.paragraphSpacing) prefs[KEY_PARAGRAPH_SPACING] = next.paragraphSpacing
-            if (old.letterSpacing != next.letterSpacing) prefs[KEY_LETTER_SPACING] = next.letterSpacing
             if (old.volumeKeyPaging != next.volumeKeyPaging) prefs[KEY_VIEWER_VOLUME_KEY_PAGING] = next.volumeKeyPaging
         }
     }
 
-    suspend fun setDynamicColor(value: Boolean) = setStartupPref(KEY_DYNAMIC_COLOR, value)
-    suspend fun setColorStyleEnabled(value: Boolean) = setStartupPref(KEY_COLOR_STYLE, value)
-    suspend fun setBottomNavBarStyle(value: BottomNavBarStyle) = setStartupPref(KEY_BOTTOM_NAV_BAR_STYLE, value.value)
-    suspend fun setThemeMode(value: ThemeMode) = setStartupPref(KEY_THEME_MODE, value.value)
-    suspend fun setAppFontScale(value: Float) = setStartupPref(KEY_APP_FONT_SCALE, AppFontScale.display(value))
-    suspend fun setAppFontFollowsSystem(value: Boolean) = setStartupPref(KEY_APP_FONT_FOLLOW_SYSTEM, value)
-    suspend fun setAutoUpdate(value: Boolean) = setPref(KEY_AUTO_UPDATE, value)
-    suspend fun setNovelDefaultTab(value: NovelDefaultTab) = setPref(KEY_NOVEL_DEFAULT_TAB, value.value)
-    suspend fun setNovelDefaultLanguage(value: NovelLanguageFilter) = setPref(KEY_NOVEL_DEFAULT_LANGUAGE, value.value)
+    private fun MutablePreferences.applyReaderPatch(patch: PreferencesBackupSnapshot) {
+        patch.readerFontSize?.let { this[KEY_FONT_SIZE] = it }
+        patch.readerLineSpacing?.let { this[KEY_LINE_HEIGHT] = it }
+        patch.readerFontFamily?.let { this[KEY_FONT_FAMILY] = it }
+        patch.readerTheme?.let { this[KEY_READER_THEME] = it }
+        patch.readerPageMode?.let { this[KEY_PAGE_MODE] = it }
+        patch.readerDualPageMode?.let { this[KEY_DUAL_PAGE] = it }
+        patch.readerFontWeight?.let { this[KEY_FONT_WEIGHT] = it }
+        patch.readerChineseConvert?.let { this[KEY_CHINESE_CONVERT] = it }
+        patch.readerParagraphIndent?.let { this[KEY_PARAGRAPH_INDENT] = it }
+        patch.readerParagraphSpacing?.let { this[KEY_PARAGRAPH_SPACING] = it }
+        patch.readerLetterSpacing?.let { this[KEY_LETTER_SPACING] = it }
+    }
+
     suspend fun setViewerOrientation(value: ViewerOrientation) = setPref(KEY_VIEWER_ORIENTATION, value.value)
     suspend fun setViewerVolumeKeyPaging(value: Boolean) = setPref(KEY_VIEWER_VOLUME_KEY_PAGING, value)
     suspend fun setViewerTapPaging(value: Boolean) = setPref(KEY_VIEWER_TAP_PAGING, value)
-    suspend fun setFollowSortMode(value: FollowSortMode) = setPref(KEY_FOLLOW_SORT_MODE, value.value)
-    suspend fun setAppLanguage(value: String) = setStartupPref(KEY_APP_LANGUAGE, AppLanguage.from(value))
-    suspend fun setDisclaimerAcceptedVersion(value: Int) = setStartupPref(KEY_DISCLAIMER_ACCEPTED_VERSION, value)
-    suspend fun setAppearanceSetupComplete(value: Boolean) = setStartupPref(KEY_APPEARANCE_SETUP_COMPLETE, value)
+    suspend fun setDisclaimerAcceptedVersion(value: Int) = editStartup { it[KEY_DISCLAIMER_ACCEPTED_VERSION] = value }
+    suspend fun setAppearanceSetupComplete(value: Boolean) = editStartup { it[KEY_APPEARANCE_SETUP_COMPLETE] = value }
 
-    // 首次向导不展示其余选项，不能将尚未读到的列数等偏好写回默认值。
-    suspend fun completeInitialAppearanceSetup(appLanguage: String, themeMode: ThemeMode) {
-        context.dataStore.edit { prefs ->
-            prefs[KEY_APP_LANGUAGE] = AppLanguage.from(appLanguage)
-            prefs[KEY_THEME_MODE] = themeMode.value
-            prefs[KEY_APPEARANCE_SETUP_COMPLETE] = true
-        }
-        openStartupMmkv(context)?.let { kv ->
-            kv.encode(KEY_APP_LANGUAGE.name, AppLanguage.from(appLanguage))
-            kv.encode(KEY_THEME_MODE.name, themeMode.value)
-            kv.encode(KEY_APPEARANCE_SETUP_COMPLETE.name, true)
-        }
-    }
-
-    suspend fun applyAppearanceSetup(
-        appLanguage: String,
-        themeMode: ThemeMode,
-        dynamicColor: Boolean,
-        colorStyleEnabled: Boolean,
-        bottomNavBarStyle: BottomNavBarStyle,
-        illustCompactCard: Boolean,
-        waterfallColumnsPortrait: Int,
-        waterfallColumnsLandscape: Int,
-    ) {
-        val safePortrait = IllustDisplayConfig.columnsOrAuto(waterfallColumnsPortrait)
-        val safeLandscape = IllustDisplayConfig.columnsOrAuto(waterfallColumnsLandscape)
-        context.dataStore.edit { prefs ->
-            prefs[KEY_APP_LANGUAGE] = AppLanguage.from(appLanguage)
-            prefs[KEY_THEME_MODE] = themeMode.value
-            prefs[KEY_DYNAMIC_COLOR] = dynamicColor
-            prefs[KEY_COLOR_STYLE] = colorStyleEnabled
-            prefs[KEY_BOTTOM_NAV_BAR_STYLE] = bottomNavBarStyle.value
-            prefs[KEY_ILLUST_COMPACT_CARD] = illustCompactCard
-            prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = safePortrait
-            prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = safeLandscape
-        }
-        openStartupMmkv(context)?.let { kv ->
-            kv.encode(KEY_APP_LANGUAGE.name, AppLanguage.from(appLanguage))
-            kv.encode(KEY_THEME_MODE.name, themeMode.value)
-            kv.encode(KEY_DYNAMIC_COLOR.name, dynamicColor)
-            kv.encode(KEY_COLOR_STYLE.name, colorStyleEnabled)
-            kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, bottomNavBarStyle.value)
-            kv.encode(KEY_ILLUST_COMPACT_CARD.name, illustCompactCard)
-        }
+    // 首次向导只填写语言和主题，跳过时也不触碰任何已有设置。
+    suspend fun finishAppearance(language: String?, theme: ThemeMode?) = editStartup { prefs ->
+        if (language != null) prefs[KEY_APP_LANGUAGE] = AppLanguage.from(language)
+        if (theme != null) prefs[KEY_THEME_MODE] = theme.value
+        prefs[KEY_APPEARANCE_SETUP_COMPLETE] = true
     }
 
     suspend fun updateTours(uid: Long, change: (Set<String>) -> Set<String>) {
         if (uid <= 0L) return
-        val updated = context.dataStore.edit { it.editTours(uid, change) }
-        if (updated[legacyTourOwner] == uid) {
-            openStartupMmkv(context)?.encode(KEY_ONBOARDING_COMPLETE.name, updated[KEY_ONBOARDING_COMPLETE] == true)
-        }
+        editStartup { it.editTours(uid, change) }
     }
 
-    suspend fun setClipboardLinkPrompt(value: Boolean) = setPref(KEY_CLIPBOARD_LINK_PROMPT, value)
-    suspend fun setUpdateChannel(value: UpdateChannel) = setPref(KEY_UPDATE_CHANNEL, value.value)
     suspend fun setHotTags(value: List<String>) = setPref(KEY_HOT_TAGS, value.joinToString("\n"))
     suspend fun setHotTagsUpdatedAt(value: Long) = setPref(KEY_HOT_TAGS_AT, value)
-    suspend fun setAppLockEnabled(value: Boolean) = setStartupPref(KEY_APP_LOCK_ENABLED, value)
-    suspend fun setPrivacyScreenEnabled(value: Boolean) = setStartupPref(KEY_PRIVACY_SCREEN_ENABLED, value)
+    suspend fun setAppLockEnabled(value: Boolean) = editStartup { it[KEY_APP_LOCK_ENABLED] = value }
+    suspend fun setPrivacyScreenEnabled(value: Boolean) = editStartup { it[KEY_PRIVACY_SCREEN_ENABLED] = value }
     suspend fun setFilterSpamComments(value: Boolean) = setPref(KEY_FILTER_SPAM_COMMENTS, value)
-    suspend fun setSearchFilterSort(value: String) = setPref(KEY_SEARCH_SORT, value)
-    suspend fun setSearchFilterTarget(value: String) = setPref(KEY_SEARCH_TARGET, value)
-    suspend fun setSearchFilterBookmarkMin(value: Int) = setPref(KEY_SEARCH_BOOKMARK_MIN, value)
-    suspend fun setSearchFilterKeywordUsers(value: Int) = setPref(KEY_SEARCH_KEYWORD_USERS, value)
-    suspend fun setSearchFilterAiType(value: Int) = setPref(KEY_SEARCH_AI_TYPE, value)
     suspend fun setNovelExportDir(value: String) = setPref(KEY_NOVEL_EXPORT_DIR, value)
-    suspend fun setNovelFileNameTemplate(value: String) = setPref(KEY_NOVEL_FILE_NAME_TEMPLATE, value)
-    suspend fun setNovelFileNameTemplateSeries(value: String) = setPref(KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES, value)
-    suspend fun setHideR18(value: Boolean) = setPref(KEY_HIDE_R18, value)
     suspend fun setHideAi(value: Boolean) = setPref(KEY_HIDE_AI, value)
-    suspend fun setDefaultBookmarkPrivate(value: Boolean) = setPref(KEY_DEFAULT_BOOKMARK_PRIVATE, value)
-    suspend fun setDoubleTapBookmark(value: Boolean) = setPref(KEY_DOUBLE_TAP_BOOKMARK, value)
     suspend fun setSaucenaoApiKey(value: String) = setPref(KEY_SAUCENAO_API_KEY, value)
-    suspend fun setWidgetSource(value: WidgetSource) = setPref(KEY_WIDGET_SOURCE, value.value)
-    suspend fun setWidgetShowInfo(value: Boolean) = setPref(KEY_WIDGET_SHOW_INFO, value)
-    suspend fun setAutoWallpaperEnabled(value: Boolean) = setPref(KEY_AUTO_WALLPAPER_ENABLED, value)
-    suspend fun setAutoWallpaperSource(value: AutoWallpaperSource) = setPref(KEY_AUTO_WALLPAPER_SOURCE, value.value)
-    suspend fun setAutoWallpaperTarget(value: AutoWallpaperTarget) = setPref(KEY_AUTO_WALLPAPER_TARGET, value.value)
-    suspend fun setAutoWallpaperInterval(value: AutoWallpaperInterval) = setPref(KEY_AUTO_WALLPAPER_INTERVAL, value.value)
-    suspend fun setAutoWallpaperWifiOnly(value: Boolean) = setPref(KEY_AUTO_WALLPAPER_WIFI_ONLY, value)
 
     /** 导出可跨设备迁移的偏好快照（排除登录凭证、设备本地路径与生物识别锁）。 */
     suspend fun exportBackupSnapshot(): PreferencesBackupSnapshot {
         val prefs = context.dataStore.data.first()
-        return PreferencesBackupSnapshot(
-            themeMode = prefs[KEY_THEME_MODE],
-            dynamicColor = prefs[KEY_DYNAMIC_COLOR],
-            colorStyleEnabled = prefs[KEY_COLOR_STYLE],
-            bottomNavBarStyle = prefs[KEY_BOTTOM_NAV_BAR_STYLE],
-            appFontScale = prefs[KEY_APP_FONT_SCALE],
-            appFontFollowsSystem = prefs.appFontFollowsSystem(),
-            appLanguage = prefs[KEY_APP_LANGUAGE],
-            waterfallColumnsPortrait = prefs[KEY_WATERFALL_COLUMNS_PORTRAIT],
-            waterfallColumnsLandscape = prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE],
-            illustCompactCard = prefs[KEY_ILLUST_COMPACT_CARD],
-            thumbImageQuality = prefs[KEY_THUMB_IMAGE_QUALITY],
-            detailImageQuality = prefs[KEY_DETAIL_IMAGE_QUALITY],
-            imageCacheLimit = prefs[KEY_IMAGE_CACHE_LIMIT],
-            hideR18 = prefs[KEY_HIDE_R18],
-            hideAi = prefs[KEY_HIDE_AI],
-            defaultBookmarkPrivate = prefs[KEY_DEFAULT_BOOKMARK_PRIVATE],
-            doubleTapBookmark = prefs[KEY_DOUBLE_TAP_BOOKMARK],
-            viewerOrientation = prefs[KEY_VIEWER_ORIENTATION],
-            viewerVolumeKeyPaging = prefs[KEY_VIEWER_VOLUME_KEY_PAGING],
-            viewerTapPaging = prefs[KEY_VIEWER_TAP_PAGING],
-            followSortMode = prefs[KEY_FOLLOW_SORT_MODE],
-            clipboardLinkPrompt = prefs[KEY_CLIPBOARD_LINK_PROMPT],
-            novelDefaultTab = prefs[KEY_NOVEL_DEFAULT_TAB],
-            novelDefaultLanguage = prefs[KEY_NOVEL_DEFAULT_LANGUAGE],
-            autoUpdate = prefs[KEY_AUTO_UPDATE],
-            updateChannel = prefs[KEY_UPDATE_CHANNEL],
-            illustFolderByAuthor = prefs[KEY_ILLUST_FOLDER_BY_AUTHOR],
-            illustFileNameTemplate = prefs[KEY_ILLUST_FILE_NAME_TEMPLATE],
-            novelFileNameTemplate = prefs[KEY_NOVEL_FILE_NAME_TEMPLATE],
-            novelFileNameTemplateSeries = prefs[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES],
+        return prefs.readerFields(prefs.settings()).copy(
             filterSpamComments = prefs[KEY_FILTER_SPAM_COMMENTS],
             commentFilterRules = prefs[KEY_COMMENT_FILTER_RULES]?.split("\n")?.filter(String::isNotBlank).orEmpty(),
             mutedTags = prefs[KEY_MUTED_TAGS]?.split("\n")?.filter(String::isNotBlank).orEmpty(),
             blockedTargets = prefs[KEY_BLOCKED_TARGETS]?.toList().orEmpty(),
             blockedUsers = prefs[KEY_BLOCKED_USERS]?.toList().orEmpty(),
             savedSearchesJson = prefs[KEY_SAVED_SEARCHES],
-            widgetSource = prefs[KEY_WIDGET_SOURCE],
-            widgetShowInfo = prefs[KEY_WIDGET_SHOW_INFO],
-            autoWallpaperEnabled = prefs[KEY_AUTO_WALLPAPER_ENABLED],
-            autoWallpaperSource = prefs[KEY_AUTO_WALLPAPER_SOURCE],
-            autoWallpaperTarget = prefs[KEY_AUTO_WALLPAPER_TARGET],
-            autoWallpaperInterval = prefs[KEY_AUTO_WALLPAPER_INTERVAL],
-            autoWallpaperWifiOnly = prefs[KEY_AUTO_WALLPAPER_WIFI_ONLY],
-            readerFontSize = prefs[KEY_FONT_SIZE],
-            readerLineSpacing = prefs[KEY_LINE_HEIGHT],
-            readerFontFamily = prefs[KEY_FONT_FAMILY],
-            readerTheme = prefs[KEY_READER_THEME],
-            readerPageMode = prefs[KEY_PAGE_MODE],
-            readerDualPageMode = prefs[KEY_DUAL_PAGE],
-            readerFontWeight = prefs[KEY_FONT_WEIGHT],
-            readerChineseConvert = prefs[KEY_CHINESE_CONVERT],
-            readerParagraphIndent = prefs[KEY_PARAGRAPH_INDENT],
-            readerParagraphSpacing = prefs[KEY_PARAGRAPH_SPACING],
-            readerLetterSpacing = prefs[KEY_LETTER_SPACING],
         )
     }
 
-    /** 恢复偏好快照：普通开关按非空覆盖，屏蔽/过滤清单按并集合并防误丢现有规则。 */
-    suspend fun importBackupSnapshot(snapshot: PreferencesBackupSnapshot) {
-        val updated = context.dataStore.edit { prefs ->
-            snapshot.themeMode?.let { prefs[KEY_THEME_MODE] = ThemeMode.from(it).value }
-            snapshot.dynamicColor?.let { prefs[KEY_DYNAMIC_COLOR] = it }
-            snapshot.colorStyleEnabled?.let { prefs[KEY_COLOR_STYLE] = it }
-            snapshot.bottomNavBarStyle?.let { prefs[KEY_BOTTOM_NAV_BAR_STYLE] = BottomNavBarStyle.from(it).value }
-            snapshot.appFontScale?.takeIf { it in PreferencesBackupSnapshot.APP_FONT_SCALE }?.let { prefs[KEY_APP_FONT_SCALE] = it }
-            snapshot.appFontFollowsSystem?.let { prefs[KEY_APP_FONT_FOLLOW_SYSTEM] = it }
-            snapshot.appLanguage?.takeIf { it.isNotBlank() }?.let { prefs[KEY_APP_LANGUAGE] = it }
-            snapshot.waterfallColumnsPortrait?.takeIf { IllustDisplayConfig.columnsOrAuto(it) == it }?.let { prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = it }
-            snapshot.waterfallColumnsLandscape?.takeIf { IllustDisplayConfig.columnsOrAuto(it) == it }?.let { prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = it }
-            snapshot.illustCompactCard?.let { prefs[KEY_ILLUST_COMPACT_CARD] = it }
-            snapshot.thumbImageQuality?.let { prefs[KEY_THUMB_IMAGE_QUALITY] = ThumbImageQuality.from(it).value }
-            snapshot.detailImageQuality?.let { prefs[KEY_DETAIL_IMAGE_QUALITY] = DetailImageQuality.from(it).value }
-            snapshot.imageCacheLimit?.let { prefs[KEY_IMAGE_CACHE_LIMIT] = ImageCacheLimit.from(it).value }
-            snapshot.hideR18?.let { prefs[KEY_HIDE_R18] = it }
-            snapshot.hideAi?.let { prefs[KEY_HIDE_AI] = it }
-            snapshot.defaultBookmarkPrivate?.let { prefs[KEY_DEFAULT_BOOKMARK_PRIVATE] = it }
-            snapshot.doubleTapBookmark?.let { prefs[KEY_DOUBLE_TAP_BOOKMARK] = it }
-            snapshot.viewerOrientation?.let { prefs[KEY_VIEWER_ORIENTATION] = ViewerOrientation.from(it).value }
-            snapshot.viewerVolumeKeyPaging?.let { prefs[KEY_VIEWER_VOLUME_KEY_PAGING] = it }
-            snapshot.viewerTapPaging?.let { prefs[KEY_VIEWER_TAP_PAGING] = it }
-            snapshot.followSortMode?.let { prefs[KEY_FOLLOW_SORT_MODE] = FollowSortMode.from(it).value }
-            snapshot.clipboardLinkPrompt?.let { prefs[KEY_CLIPBOARD_LINK_PROMPT] = it }
-            snapshot.novelDefaultTab?.let { prefs[KEY_NOVEL_DEFAULT_TAB] = NovelDefaultTab.from(it).value }
-            snapshot.novelDefaultLanguage?.let { prefs[KEY_NOVEL_DEFAULT_LANGUAGE] = NovelLanguageFilter.from(it).value }
-            snapshot.autoUpdate?.let { prefs[KEY_AUTO_UPDATE] = it }
-            snapshot.updateChannel?.let { prefs[KEY_UPDATE_CHANNEL] = UpdateChannel.from(it).value }
-            snapshot.illustFolderByAuthor?.let { prefs[KEY_ILLUST_FOLDER_BY_AUTHOR] = it }
-            snapshot.illustFileNameTemplate?.takeIf { it.isNotBlank() }?.let { prefs[KEY_ILLUST_FILE_NAME_TEMPLATE] = it }
-            snapshot.novelFileNameTemplate?.takeIf { it.isNotBlank() }?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE] = it }
-            snapshot.novelFileNameTemplateSeries?.takeIf { it.isNotBlank() }?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES] = it }
-            snapshot.filterSpamComments?.let { prefs[KEY_FILTER_SPAM_COMMENTS] = it }
-            prefs.applyLocalFilters { it.mergeBackup(snapshot) }
-            snapshot.savedSearchesJson?.let { incoming ->
-                mergeSavedSearches(prefs[KEY_SAVED_SEARCHES], incoming)?.let { prefs[KEY_SAVED_SEARCHES] = it }
+    suspend fun saveSettings(change: PreferencesBackupSnapshot) = applySettings(change, restoring = false)
+
+    suspend fun importBackupSnapshot(snapshot: PreferencesBackupSnapshot) = applySettings(snapshot, restoring = true)
+
+    private suspend fun applySettings(change: PreferencesBackupSnapshot, restoring: Boolean) {
+        val patch = change.validated()
+        val apply: (MutablePreferences) -> Unit = { prefs ->
+            patch.themeMode?.let { prefs[KEY_THEME_MODE] = it }
+            patch.dynamicColor?.let { prefs[KEY_DYNAMIC_COLOR] = it }
+            patch.colorStyleEnabled?.let { prefs[KEY_COLOR_STYLE] = it }
+            patch.bottomNavBarStyle?.let { prefs[KEY_BOTTOM_NAV_BAR_STYLE] = it }
+            patch.appFontScale?.let { prefs[KEY_APP_FONT_SCALE] = it }
+            patch.appFontFollowsSystem?.let { prefs[KEY_APP_FONT_FOLLOW_SYSTEM] = it }
+            patch.appLanguage?.let { prefs[KEY_APP_LANGUAGE] = it }
+            patch.waterfallColumnsPortrait?.let { prefs[KEY_WATERFALL_COLUMNS_PORTRAIT] = it }
+            patch.waterfallColumnsLandscape?.let { prefs[KEY_WATERFALL_COLUMNS_LANDSCAPE] = it }
+            patch.illustCompactCard?.let { prefs[KEY_ILLUST_COMPACT_CARD] = it }
+            patch.thumbImageQuality?.let { prefs[KEY_THUMB_IMAGE_QUALITY] = it }
+            patch.detailImageQuality?.let { prefs[KEY_DETAIL_IMAGE_QUALITY] = it }
+            patch.imageCacheLimit?.let { prefs[KEY_IMAGE_CACHE_LIMIT] = it }
+            patch.hideR18?.let { prefs[KEY_HIDE_R18] = it }
+            patch.hideAi?.let { prefs[KEY_HIDE_AI] = it }
+            patch.defaultBookmarkPrivate?.let { prefs[KEY_DEFAULT_BOOKMARK_PRIVATE] = it }
+            patch.doubleTapBookmark?.let { prefs[KEY_DOUBLE_TAP_BOOKMARK] = it }
+            patch.viewerOrientation?.let { prefs[KEY_VIEWER_ORIENTATION] = it }
+            patch.viewerVolumeKeyPaging?.let { prefs[KEY_VIEWER_VOLUME_KEY_PAGING] = it }
+            patch.viewerTapPaging?.let { prefs[KEY_VIEWER_TAP_PAGING] = it }
+            patch.followSortMode?.let { prefs[KEY_FOLLOW_SORT_MODE] = it }
+            patch.clipboardLinkPrompt?.let { prefs[KEY_CLIPBOARD_LINK_PROMPT] = it }
+            patch.novelDefaultTab?.let { prefs[KEY_NOVEL_DEFAULT_TAB] = it }
+            patch.novelDefaultLanguage?.let { prefs[KEY_NOVEL_DEFAULT_LANGUAGE] = it }
+            patch.autoUpdate?.let { prefs[KEY_AUTO_UPDATE] = it }
+            patch.updateChannel?.let { prefs[KEY_UPDATE_CHANNEL] = it }
+            patch.illustFolderByAuthor?.let { prefs[KEY_ILLUST_FOLDER_BY_AUTHOR] = it }
+            patch.illustFileNameTemplate?.let { prefs[KEY_ILLUST_FILE_NAME_TEMPLATE] = it }
+            patch.novelFileNameTemplate?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE] = it }
+            patch.novelFileNameTemplateSeries?.let { prefs[KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES] = it }
+            patch.filterSpamComments?.let { prefs[KEY_FILTER_SPAM_COMMENTS] = it }
+            patch.widgetSource?.let { prefs[KEY_WIDGET_SOURCE] = it }
+            patch.widgetShowInfo?.let { prefs[KEY_WIDGET_SHOW_INFO] = it }
+            patch.autoWallpaperEnabled?.let { prefs[KEY_AUTO_WALLPAPER_ENABLED] = it }
+            patch.autoWallpaperSource?.let { prefs[KEY_AUTO_WALLPAPER_SOURCE] = it }
+            patch.autoWallpaperTarget?.let { prefs[KEY_AUTO_WALLPAPER_TARGET] = it }
+            patch.autoWallpaperInterval?.let { prefs[KEY_AUTO_WALLPAPER_INTERVAL] = it }
+            patch.autoWallpaperWifiOnly?.let { prefs[KEY_AUTO_WALLPAPER_WIFI_ONLY] = it }
+            prefs.applyReaderPatch(patch)
+            if (restoring) {
+                prefs.applyLocalFilters { it.mergeBackup(patch) }
+                patch.savedSearchesJson?.let { incoming ->
+                    mergeSavedSearches(prefs[KEY_SAVED_SEARCHES], incoming)?.let { prefs[KEY_SAVED_SEARCHES] = it }
+                }
+                // 旧版可能携带搜图密钥。仅恢复，绝不从当前设置投影到备份。
+                patch.saucenaoApiKey?.takeIf(String::isNotBlank)?.let { prefs[KEY_SAUCENAO_API_KEY] = it }
             }
-            snapshot.saucenaoApiKey?.takeIf { it.isNotBlank() }?.let { prefs[KEY_SAUCENAO_API_KEY] = it }
-            snapshot.widgetSource?.let { prefs[KEY_WIDGET_SOURCE] = WidgetSource.from(it).value }
-            snapshot.widgetShowInfo?.let { prefs[KEY_WIDGET_SHOW_INFO] = it }
-            snapshot.autoWallpaperEnabled?.let { prefs[KEY_AUTO_WALLPAPER_ENABLED] = it }
-            snapshot.autoWallpaperSource?.let { prefs[KEY_AUTO_WALLPAPER_SOURCE] = AutoWallpaperSource.from(it).value }
-            snapshot.autoWallpaperTarget?.let { prefs[KEY_AUTO_WALLPAPER_TARGET] = AutoWallpaperTarget.from(it).value }
-            snapshot.autoWallpaperInterval?.let { prefs[KEY_AUTO_WALLPAPER_INTERVAL] = AutoWallpaperInterval.from(it).value }
-            snapshot.autoWallpaperWifiOnly?.let { prefs[KEY_AUTO_WALLPAPER_WIFI_ONLY] = it }
-            snapshot.readerFontSize?.takeIf { it in PreferencesBackupSnapshot.READER_FONT_SIZE }?.let { prefs[KEY_FONT_SIZE] = it }
-            snapshot.readerLineSpacing?.takeIf { it in PreferencesBackupSnapshot.READER_LINE_SPACING }?.let { prefs[KEY_LINE_HEIGHT] = it }
-            snapshot.readerFontFamily?.takeIf { it.isNotBlank() }?.let { prefs[KEY_FONT_FAMILY] = it }
-            snapshot.readerTheme?.let { prefs[KEY_READER_THEME] = ReaderThemeMode.from(it).value }
-            snapshot.readerPageMode?.let { prefs[KEY_PAGE_MODE] = ReaderPageMode.from(it).value }
-            snapshot.readerDualPageMode?.let { prefs[KEY_DUAL_PAGE] = ReaderDualPageMode.from(it).value }
-            snapshot.readerFontWeight?.takeIf { it in 100..900 }?.let { prefs[KEY_FONT_WEIGHT] = it }
-            snapshot.readerChineseConvert?.takeIf { it in 0..2 }?.let { prefs[KEY_CHINESE_CONVERT] = it }
-            snapshot.readerParagraphIndent?.takeIf { it in 0..4 }?.let { prefs[KEY_PARAGRAPH_INDENT] = it }
-            snapshot.readerParagraphSpacing?.takeIf { it.isFinite() && it in 0f..2f }?.let { prefs[KEY_PARAGRAPH_SPACING] = it }
-            snapshot.readerLetterSpacing?.takeIf { it.isFinite() && it in -0.5f..0.5f }?.let { prefs[KEY_LETTER_SPACING] = it }
         }
-        // 启动缓存只接收 DataStore 已提交的值，编辑失败时保留原首帧设置。
-        openStartupMmkv(context)?.let { kv ->
-            updated[KEY_THEME_MODE]?.let { kv.encode(KEY_THEME_MODE.name, it) }
-            updated[KEY_DYNAMIC_COLOR]?.let { kv.encode(KEY_DYNAMIC_COLOR.name, it) }
-            updated[KEY_COLOR_STYLE]?.let { kv.encode(KEY_COLOR_STYLE.name, it) }
-            updated[KEY_BOTTOM_NAV_BAR_STYLE]?.let { kv.encode(KEY_BOTTOM_NAV_BAR_STYLE.name, it) }
-            updated[KEY_APP_FONT_SCALE]?.let { kv.encode(KEY_APP_FONT_SCALE.name, it) }
-            updated[KEY_APP_FONT_FOLLOW_SYSTEM]?.let { kv.encode(KEY_APP_FONT_FOLLOW_SYSTEM.name, it) }
-            updated[KEY_APP_LANGUAGE]?.let { kv.encode(KEY_APP_LANGUAGE.name, it) }
-            updated[KEY_ILLUST_COMPACT_CARD]?.let { kv.encode(KEY_ILLUST_COMPACT_CARD.name, it) }
-            updated[KEY_IMAGE_CACHE_LIMIT]?.let { kv.encode(KEY_IMAGE_CACHE_LIMIT.name, it) }
-        }
+        if (patch.themeMode != null || patch.dynamicColor != null || patch.colorStyleEnabled != null ||
+            patch.bottomNavBarStyle != null || patch.appFontScale != null || patch.appFontFollowsSystem != null ||
+            patch.appLanguage != null || patch.illustCompactCard != null || patch.imageCacheLimit != null
+        ) editStartup(apply) else context.dataStore.edit { apply(it) }
     }
-    suspend fun setIllustFolderByAuthor(value: Boolean) = setPref(KEY_ILLUST_FOLDER_BY_AUTHOR, value)
-    suspend fun setIllustFileNameTemplate(value: String) = setPref(KEY_ILLUST_FILE_NAME_TEMPLATE, value)
+
     suspend fun setNotificationPermissionPrompted(value: Boolean) = setPref(KEY_NOTIFICATION_PERMISSION_PROMPTED, value)
-    suspend fun setWaterfallColumnsPortrait(value: Int) = setPref(KEY_WATERFALL_COLUMNS_PORTRAIT, IllustDisplayConfig.columnsOrAuto(value))
-    suspend fun setWaterfallColumnsLandscape(value: Int) = setPref(KEY_WATERFALL_COLUMNS_LANDSCAPE, IllustDisplayConfig.columnsOrAuto(value))
-    suspend fun setIllustCompactCard(value: Boolean) = setStartupPref(KEY_ILLUST_COMPACT_CARD, value)
-    suspend fun setThumbImageQuality(value: ThumbImageQuality) = setPref(KEY_THUMB_IMAGE_QUALITY, value.value)
-    suspend fun setDetailImageQuality(value: DetailImageQuality) = setPref(KEY_DETAIL_IMAGE_QUALITY, value.value)
-    suspend fun setImageCacheLimit(value: ImageCacheLimit) = setStartupPref(KEY_IMAGE_CACHE_LIMIT, value.value)
 
     private companion object {
         val KEY_FONT_SIZE = floatPreferencesKey("reader_font_size")

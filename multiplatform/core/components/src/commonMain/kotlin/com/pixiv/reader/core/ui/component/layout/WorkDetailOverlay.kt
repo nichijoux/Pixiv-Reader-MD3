@@ -141,23 +141,30 @@ fun WorkDetailOverlay(
     modifier: Modifier = Modifier,
     listContent: @Composable (openIllust: (Long) -> Unit, openNovel: (Long) -> Unit) -> Unit,
 ) {
-    val selected = state.selected
+    state.Overlay(modifier, detailPane) { enabled ->
+        listContent(
+            { state.open(it, false, enabled, onOpenIllust) },
+            { state.open(it, true, enabled, onOpenNovel) },
+        )
+    }
+}
+
+@Composable
+fun <T : Any> PaneSelection<T>.Overlay(
+    modifier: Modifier,
+    detail: @Composable (T) -> Unit,
+    list: @Composable (paneEnabled: Boolean) -> Unit,
+) {
     ListDetailOverlay(
         selected = selected,
-        onClose = state::close,
+        onClose = ::close,
         modifier = modifier,
-        listContent = { listMax, paneEnabled ->
+        listContent = { listMax, enabled ->
             AdaptiveContentBox(maxWidth = listMax) {
-                CompositionLocalProvider(LocalWorkDetailState provides if (paneEnabled) state else null) {
-                    listContent(
-                        { state.open(it, false, paneEnabled, onOpenIllust) },
-                        { state.open(it, true, paneEnabled, onOpenNovel) },
-                    )
-                }
+                val highlight = if (enabled) this@Overlay as? WorkDetailState else null
+                CompositionLocalProvider(LocalWorkDetailState provides highlight) { list(enabled) }
             }
         },
-        detailPane = {
-            state.Content(detailPane)
-        },
+        detailPane = { Content(detail) },
     )
 }

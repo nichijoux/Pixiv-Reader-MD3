@@ -18,12 +18,12 @@ internal object DesktopAppearance : AppearanceHost {
     @Composable
     override fun window(): AppearanceWindow {
         val size = LocalWindowInfo.current.containerSize
-        return AppearanceWindow((size.width / LocalDensity.current.density).toInt(), size.width > size.height, false)
+        return AppearanceWindow.measure(size.width, size.height, LocalDensity.current.density)
     }
 
     @Composable
     override fun Language(language: String, content: @Composable () -> Unit) {
-        val selected = if (language == AppLanguage.SYSTEM) LocalSystemLanguage.current else language
+        val selected = AppLanguage.explicitTag(language) ?: LocalSystemLanguage.current
         CompositionLocalProvider(LocalPreviewLanguage provides selected, content = content)
     }
 

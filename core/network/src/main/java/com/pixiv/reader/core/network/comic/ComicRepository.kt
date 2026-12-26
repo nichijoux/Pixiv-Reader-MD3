@@ -3,11 +3,11 @@ package com.pixiv.reader.core.network.comic
 import android.util.Log
 import com.pixiv.api.model.ComicReadEpisode
 import com.pixiv.api.network.ComicApi
+import com.pixiv.reader.core.network.SiteCalls
 import java.io.IOException
 import java.security.MessageDigest
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,17 +16,18 @@ import okhttp3.Request
 
 /** COMIC 数据仓库：提供只读 JSON 接口与阅读两步流（取 viewer salt → 签名调 read_v4）。 */
 @Singleton
-class ComicRepository @Inject constructor(
+class ComicRepository(
     private val comicApi: ComicApi,
     private val okHttpClient: OkHttpClient,
+    private val calls: SiteCalls = SiteCalls.Direct,
 ) {
-    val catalog = ComicCatalog(comicApi)
+    val catalog = ComicCatalog(comicApi, calls)
 
     /**
      * 阅读两步流：拉 viewer HTML 解析随机 salt，再以 `X-Client-Hash = SHA256(time+salt)` 调 read_v4。
      * viewer 不可达、salt 解析失败或响应为空抛 [IOException]；被 WAF 拒签抛 [retrofit2.HttpException]。
      */
-    suspend fun fetchReadEpisode(episodeId: Long): ComicReadEpisode {
+    suspend fun fetchReadEpisode(episodeId: Long): ComicReadEpisode = calls.request {
         val html = fetchViewerHtml(episodeId)
             ?: throw IOException("viewer page unavailable, episodeId=$episodeId")
         val salt = ComicViewerSaltParser.parse(html)
@@ -35,7 +36,7 @@ class ComicRepository @Inject constructor(
         // 服务端按时刻差校验，RFC3339 带本地时区偏移即可通过
         val time = rfc3339Now()
         val hash = sha256Hex(time + salt)
-        return comicApi.readEpisode(episodeId, time, hash).data?.readingEpisode
+        comicApi.readEpisode(episodeId, time, hash).data?.readingEpisode
             ?: throw IOException("empty reading episode, episodeId=$episodeId")
     }
 

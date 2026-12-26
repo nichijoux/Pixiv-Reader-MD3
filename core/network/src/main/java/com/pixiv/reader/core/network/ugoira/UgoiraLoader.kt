@@ -73,7 +73,7 @@ class UgoiraLoader @Inject constructor(
 
         // 元数据获取失败/缺帧列表：无本地现场可清理，直接返回
         val (frames, zipUrl) = runCatching {
-            val meta = pixivRepository.api.getUgoiraMetadata(illustId)
+            val meta = pixivRepository.request { getUgoiraMetadata(illustId) }
             val metadata = meta.ugoira_metadata ?: return@runCatching null
             val zipUrl = metadata.archiveUrl(highQuality = false) ?: return@runCatching null
             val frames = metadata.frames.orEmpty()

@@ -33,3 +33,6 @@ sealed class FilterTarget(val key: String) {
 }
 
 class LocalResult(val count: Int = 1, val undo: suspend () -> Unit)
+
+fun <T> List<T>.removal(restore: suspend (List<T>) -> Unit): LocalResult? =
+    if (isEmpty()) null else LocalResult(size) { restore(this) }

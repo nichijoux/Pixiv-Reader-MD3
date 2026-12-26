@@ -3,15 +3,7 @@ package com.pixiv.reader.desktop.data
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.pixiv.reader.core.common.config.AppFontScale
-import com.pixiv.reader.core.common.config.AppLanguage
-import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.common.config.FollowSortMode
-import com.pixiv.reader.core.common.config.IllustDisplayConfig
-import com.pixiv.reader.core.common.config.NovelDefaultTab
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
-import com.pixiv.reader.core.common.config.ThumbImageQuality
-import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.snapshotName
@@ -26,18 +18,26 @@ import com.pixiv.reader.core.common.model.StorageUsage
 import com.pixiv.reader.core.common.model.StoredCategory
 import com.pixiv.reader.core.common.model.mergeSavedSearches
 import com.pixiv.reader.core.common.model.missingRecords
-import com.pixiv.reader.core.common.model.newerRecords
+import com.pixiv.reader.core.common.model.StoredPayload
+import com.pixiv.reader.core.common.model.storedKey
+import com.pixiv.reader.core.common.model.latestStoredTimes
 import com.pixiv.reader.core.common.model.searchTerm
 import com.pixiv.reader.core.common.model.latestReading
 import com.pixiv.reader.core.common.model.recentReadings
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.feature.discover.state.SavedSearch
+import com.pixiv.reader.feature.discover.state.RecentSearch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.decodeSearchHistory
 import com.pixiv.reader.feature.discover.state.durationRange
 import com.pixiv.reader.feature.discover.state.savedSearch
-import com.pixiv.reader.feature.discover.state.withSavedSearch
 import com.pixiv.reader.shared.*
+import com.pixiv.reader.core.interaction.LocalResult
+import com.pixiv.reader.core.interaction.removal
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -117,59 +117,63 @@ private inline fun Float?.keepOriginal(
     display: (Float) -> Float,
 ) = this?.takeIf { it in range && it != displayed && display(it) == displayed }
 
-internal fun Preferences.normalized() = copy(
-    seenTours = seenTours.orEmpty(),
-    language = AppLanguage.from(language),
-    theme = themeMode.preferenceName,
-    columns = IllustDisplayConfig.columnsOrAuto(columns),
-    portraitColumns = portraitColumns?.let { IllustDisplayConfig.columnsOrAuto(it) },
-    bottomNavBarStyle = BottomNavBarStyle.from(bottomNavBarStyle).value,
-    thumbQuality = ThumbImageQuality.from(thumbQuality).value,
-    originalWifiOnly = !originalQuality && originalWifiOnly,
-    viewerOrientation = ViewerOrientation.from(viewerOrientation).value,
-    novelDefaultTab = NovelDefaultTab.from(novelDefaultTab).value,
-    novelDefaultLanguage = NovelLanguageFilter.from(novelDefaultLanguage).value,
-    followSortMode = FollowSortMode.from(followSortMode).value,
-    imageCacheLimit = ImageCacheLimit.from(imageCacheLimit).value,
-    fileTemplate = fileTemplate.orEmpty(),
-    novelFileTemplate = novelFileTemplate.orEmpty().ifBlank { NovelFileNameTemplate.DEFAULT_SINGLE },
-    seriesFileTemplate = seriesFileTemplate.orEmpty().ifBlank { NovelFileNameTemplate.DEFAULT_SERIES },
-    readerSize = readerSize.desktopReaderSize(),
-    readerTheme = readerTheme.coerceIn(0, 3),
-    readerMode = readerMode.coerceIn(0, 2),
-    readerDualMode = readerDualMode?.takeIf { it in 0..3 },
-    readerWeight = readerWeight.coerceIn(100, 900),
-    readerIndent = readerIndent.coerceIn(0, 4),
-    paragraphSpacing = ReaderTypography.paragraphSpacing(paragraphSpacing),
-    readerBrightness = ReaderTypography.brightness(readerBrightness),
-    readerManualBrightness = ReaderTypography.manualBrightness(readerManualBrightness),
-    lineSpacing = lineSpacing.desktopLineSpacing(),
-    letterSpacing = ReaderTypography.letterSpacing(letterSpacing),
-    convert = convert.coerceIn(0, 2),
-    scale = scale.desktopScale(),
-    importedScale = importedScale.keepOriginal(PreferencesBackupSnapshot.APP_FONT_SCALE, scale.desktopScale(), Float::desktopScale),
-    importedReaderSize = importedReaderSize.keepOriginal(PreferencesBackupSnapshot.READER_FONT_SIZE, readerSize.desktopReaderSize().toFloat()) {
-        it.toInt().desktopReaderSize().toFloat()
-    },
-    importedLineSpacing = importedLineSpacing.keepOriginal(
-        PreferencesBackupSnapshot.READER_LINE_SPACING, lineSpacing.desktopLineSpacing(), Float::desktopLineSpacing,
-    ),
-    fontFamily = ReaderTypography.family(fontFamily, customAvailable = true),
-    mirror = mirror.orEmpty().trim().lowercase(), proxyHost = proxyHost.orEmpty().trim(),
-    outputFolder = outputFolder.orEmpty(),
-    mutedTags = mutedTags.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),
-    commentFilterRules = commentFilterRules.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),
-    blockedNames = buildMap {
-        val names: Map<out Long?, String?>? = blockedNames
-        for ((id, name) in names.orEmpty()) {
-            if (id != null && id > 0 && id in blockedUsers.orEmpty()) put(id, name.orEmpty())
-        }
-    },
-    blockedUsers = blockedUsers.orEmpty().filterNotNull().filter { it > 0 }.distinct(),
-    blockedWorks = blockedWorks.orEmpty().filterNotNull().filterTo(mutableSetOf()) { value ->
-        value.substringBefore(':') in setOf("illust", "novel") && (value.substringAfter(':').toLongOrNull() ?: 0) > 0
-    },
-)
+internal fun Preferences.normalized(): Preferences {
+    val view = settings
+    val reader = readerPreferences().forDisplay(customAvailable = true)
+    return copy(
+        seenTours = seenTours.orEmpty(),
+        language = view.language,
+        theme = view.theme.preferenceName,
+        columns = view.display.landscapeColumns,
+        portraitColumns = portraitColumns?.let { view.display.portraitColumns },
+        bottomNavBarStyle = view.navigation.value,
+        thumbQuality = view.display.thumbQuality.value,
+        originalWifiOnly = !originalQuality && originalWifiOnly,
+        viewerOrientation = view.orientation.value,
+        novelDefaultTab = view.novelTab.value,
+        novelDefaultLanguage = view.novelLanguage.value,
+        followSortMode = view.followSort.value,
+        imageCacheLimit = view.cacheLimit.value,
+        fileTemplate = fileTemplate.orEmpty(),
+        novelFileTemplate = novelFileTemplate.orEmpty().ifBlank { NovelFileNameTemplate.DEFAULT_SINGLE },
+        seriesFileTemplate = seriesFileTemplate.orEmpty().ifBlank { NovelFileNameTemplate.DEFAULT_SERIES },
+        readerSize = reader.fontSize.toInt(),
+        readerTheme = readerTheme.coerceIn(0, 3),
+        readerMode = readerMode.coerceIn(0, 2),
+        readerDualMode = readerDualMode?.takeIf { it in 0..3 },
+        readerWeight = reader.fontWeight,
+        readerIndent = reader.paragraphIndent,
+        paragraphSpacing = reader.paragraphSpacing,
+        readerBrightness = reader.brightness,
+        readerManualBrightness = reader.manualBrightness,
+        lineSpacing = reader.lineHeight,
+        letterSpacing = reader.letterSpacing,
+        convert = reader.chineseConvert,
+        scale = scale.desktopScale(),
+        importedScale = importedScale.keepOriginal(PreferencesBackupSnapshot.APP_FONT_SCALE, scale.desktopScale(), Float::desktopScale),
+        importedReaderSize = importedReaderSize.keepOriginal(PreferencesBackupSnapshot.READER_FONT_SIZE, readerSize.desktopReaderSize().toFloat()) {
+            it.toInt().desktopReaderSize().toFloat()
+        },
+        importedLineSpacing = importedLineSpacing.keepOriginal(
+            PreferencesBackupSnapshot.READER_LINE_SPACING, lineSpacing.desktopLineSpacing(), Float::desktopLineSpacing,
+        ),
+        fontFamily = reader.fontFamily,
+        mirror = mirror.orEmpty().trim().lowercase(), proxyHost = proxyHost.orEmpty().trim(),
+        outputFolder = outputFolder.orEmpty(),
+        mutedTags = mutedTags.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),
+        commentFilterRules = commentFilterRules.orEmpty().filterNotNull().map(String::trim).filter(String::isNotBlank).distinct(),
+        blockedNames = buildMap {
+            val names: Map<out Long?, String?>? = blockedNames
+            for ((id, name) in names.orEmpty()) {
+                if (id != null && id > 0 && id in blockedUsers.orEmpty()) put(id, name.orEmpty())
+            }
+        },
+        blockedUsers = blockedUsers.orEmpty().filterNotNull().filter { it > 0 }.distinct(),
+        blockedWorks = blockedWorks.orEmpty().filterNotNull().filterTo(mutableSetOf()) { value ->
+            value.substringBefore(':') in setOf("illust", "novel") && (value.substringAfter(':').toLongOrNull() ?: 0) > 0
+        },
+    )
+}
 
 /** 每个账号独立文件。单连接串行提交，切换账号后旧库即使还有回调也无法写入新库。 */
 class DesktopLibrary internal constructor(
@@ -192,6 +196,7 @@ class DesktopLibrary internal constructor(
     private val setup = MutableStateFlow(false)
     override val appearanceReady = setup.asStateFlow()
     private val revision = MutableStateFlow(0L)
+    private val readingVersion = MutableStateFlow(0L)
     override val preferences get() = prefs.asStateFlow()
     override val changed = revision.asStateFlow()
 
@@ -309,9 +314,10 @@ class DesktopLibrary internal constructor(
         }
     }
 
-    override suspend fun cleanUnused(confirmed: StorageUsage?): Long {
-        val usage = confirmed ?: storageUsage()
-        val snapshot = access { cleanup.take(usage) } ?: return 0L
+    suspend fun cleanUnused() = cleanUnused(storageUsage())
+
+    override suspend fun cleanUnused(confirmed: StorageUsage): Long {
+        val snapshot = access { cleanup.take(confirmed) } ?: return 0L
         return previews.clear(onlyExpired = true, confirmed = snapshot)
     }
 
@@ -344,7 +350,7 @@ class DesktopLibrary internal constructor(
 
     private data class StoredRow(val kind: String, val id: Long, val stamp: Long, val payload: String)
 
-    override suspend fun clearStored(query: Query): RemovedCards {
+    override suspend fun clearStored(query: Query): LocalResult {
         require(query.feed == Feed.HISTORY || query.feed == Feed.LATER)
         require(query.contentType.isNotBlank())
         val where = "later=?" + query.storedTypeClause()
@@ -358,7 +364,7 @@ class DesktopLibrary internal constructor(
                 previous
             }.also { revision.value++ }
         }
-        return RemovedCards(removed.size) {
+        return LocalResult(removed.size) {
             access {
                 transaction {
                     val present = query("SELECT id FROM cards WHERE $where", later) { it.getLong(1) }
@@ -447,19 +453,44 @@ class DesktopLibrary internal constructor(
             work.id) { true }.isNotEmpty()
     }
 
+    private val termsVersion = MutableStateFlow(0L)
+    private val savedVersion = MutableStateFlow(0L)
+
+    private fun Connection.searchRows(limit: Int) = query(
+        "SELECT term, stamp, rowid FROM searches ORDER BY stamp DESC, rowid DESC LIMIT ?", limit,
+    ) { RecentSearch(it.getString(1), it.getLong(2), it.getLong(3)) }
+
+    override val recentTerms = termsVersion.map { access { searchRows(60) } }
+    override val savedConditions = savedVersion.map { access { searchBookmarks() } }
+
     override suspend fun markSearch(word: String) = access {
         searchTerm(word)?.let { term ->
             update("INSERT OR REPLACE INTO searches VALUES(?,?)", term, System.currentTimeMillis())
+            termsVersion.value++
         }
         Unit
     }
 
-    override suspend fun recentSearches() = access {
-        query("SELECT term FROM searches ORDER BY stamp DESC, rowid DESC LIMIT 60") { it.getString(1) }
+    override suspend fun removeSearch(row: RecentSearch) = access {
+        val count = update("DELETE FROM searches WHERE term=? AND stamp=? AND rowid=?", row.keyword, row.searchedAt, row.id)
+        if (count == 0) emptyList() else listOf(row).also { termsVersion.value++ }
     }
 
-    override suspend fun removeSearch(word: String) = access {
-        update("DELETE FROM searches WHERE term=?", word.trim())
+    override suspend fun clearSearches() = access {
+        transaction {
+            val rows = searchRows(-1)
+            update("DELETE FROM searches")
+            rows
+        }.also { termsVersion.value++ }
+    }
+
+    override suspend fun restoreSearches(rows: List<RecentSearch>) = access {
+        transaction {
+            for (row in rows.asReversed()) {
+                update("INSERT OR IGNORE INTO searches VALUES(?,?)", row.keyword, row.searchedAt)
+            }
+        }
+        termsVersion.value++
         Unit
     }
 
@@ -469,19 +500,25 @@ class DesktopLibrary internal constructor(
 
     private fun SavedSearch.asQuery() = Query(type.feed, keyword, filters = filters)
 
-    override suspend fun savedSearches() = access { searchBookmarks().map { it.asQuery() } }
+    override suspend fun editSaved(change: (List<SavedSearch>) -> List<SavedSearch>) = access {
+        val changed = transaction {
+            val before = searchBookmarks()
+            val after = change(before)
+            if (after != before) set("savedSearches", gson.toJson(after.map { it.asQuery() }))
+            after != before
+        }
+        if (changed) savedVersion.value++
+    }
 
-    override suspend fun setSearchSaved(query: Query, saved: Boolean) = access {
+    suspend fun recentSearches() = recentTerms.first().map { it.keyword }
+
+    suspend fun savedSearches() = savedConditions.first().map { it.asQuery() }
+
+    suspend fun setSearchSaved(query: Query, saved: Boolean) {
         val type = requireNotNull(query.feed.searchTypeOrNull())
         val filters = query.filters ?: SearchFilters()
         val item = savedSearch(requireNotNull(searchTerm(query.text)), type, filters, durationRange(filters.durationBucket) != null)
-        val updated = searchBookmarks().withSavedSearch(item, saved)
-        set("savedSearches", gson.toJson(updated.map { it.asQuery() }))
-    }
-
-    override suspend fun clearSearches() = access {
-        update("DELETE FROM searches")
-        Unit
+        setSearchSaved(item, saved)
     }
 
     override fun savePosition(place: ReadingPlace) {
@@ -570,6 +607,7 @@ class DesktopLibrary internal constructor(
         synchronized(pending) {
             current.forEach { (key, row) -> if (pending[key] === row) pending.remove(key) }
         }
+        if (current.values.any { ReadingSource.from(it.place.sourceKey) != ReadingSource.IMAGE }) readingVersion.value++
     }
 
     override suspend fun flushPositions() = access(flush = true) { }
@@ -586,7 +624,18 @@ class DesktopLibrary internal constructor(
         }
     }
 
-    override suspend fun recentReading(): List<ReadingPlace> = withContext(Dispatchers.IO) {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override val recentBooks = readingVersion.mapLatest {
+        try {
+            recentReading()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun recentReading(): List<ReadingPlace> = withContext(Dispatchers.IO) {
         var stamp = Long.MAX_VALUE
         var rowId = Long.MAX_VALUE
         flushPositions()
@@ -616,20 +665,56 @@ class DesktopLibrary internal constructor(
         )
     }
 
-    override suspend fun removePosition(id: Long, source: String) {
+    override suspend fun removePosition(id: Long, source: String): LocalResult? {
         val modified = modifiedTime(source)
-        access(flush = true) {
+        return access(flush = true) {
             val keys = positionKeys(id, source, modified)
-            update("DELETE FROM positions WHERE source=? AND id IN (?,?) AND stamp>=?",
-                source, keys.id, keys.alias, keys.since)
-            revision.value++
+            val where = "source=? AND id IN (?,?) AND stamp>=?"
+            val rows = transaction {
+                val removed = query("SELECT * FROM positions WHERE $where ORDER BY stamp, rowid", source, keys.id, keys.alias, keys.since) {
+                    SavedPosition(place(it), it.getLong("stamp"))
+                }
+                if (removed.isNotEmpty()) update("DELETE FROM positions WHERE $where", source, keys.id, keys.alias, keys.since)
+                removed
+            }
+            if (rows.isNotEmpty()) readingVersion.value++
+            rows.removal { snapshot ->
+                // 重新检查路径、下载归属及两个旧键。撤销不能让已替换的文件继承先前的进度。
+                if (modifiedTime(source) != modified) return@removal
+                access(flush = true) {
+                    val current = positionKeys(keys.id, source, modified)
+                    if (current.id == keys.id && current.alias == keys.alias) {
+                        transaction {
+                            val occupied = query("SELECT id FROM positions WHERE source=? AND id IN (?,?)",
+                                source, keys.id, keys.alias) { it.getLong(1) }
+                            if (occupied.isEmpty()) snapshot.forEach { writePosition(it) }
+                        }
+                        readingVersion.value++
+                    }
+                }
+            }
         }
     }
 
-    override suspend fun clearOnlinePositions() = access(flush = true) {
-        update("DELETE FROM positions WHERE source=''")
-        revision.value++
-        Unit
+    override suspend fun clearOnlinePositions(): LocalResult? = access(flush = true) {
+        val rows = transaction {
+            val removed = query("SELECT * FROM positions WHERE source='' ORDER BY stamp DESC, rowid DESC") {
+                SavedPosition(place(it), it.getLong("stamp"))
+            }
+            if (removed.isNotEmpty()) update("DELETE FROM positions WHERE source=''")
+            removed
+        }
+        if (rows.isNotEmpty()) readingVersion.value++
+        rows.removal { snapshot ->
+            access(flush = true) {
+                transaction {
+                    val present = query("SELECT id FROM positions WHERE source=''") { it.getLong(1) }
+                    snapshot.missingRecords(present) { it.place.novelId }.forEach { writePosition(it) }
+                }
+                readingVersion.value++
+                Unit
+            }
+        }
     }
 
     override suspend fun clearHistory() = access {
@@ -682,14 +767,20 @@ class DesktopLibrary internal constructor(
         update("""INSERT INTO downloads VALUES(?,?,?,?,?,?) ON CONFLICT(type,id,format,scope)
             DO UPDATE SET payload=excluded.payload""",
             key.type, key.id, key.format, key.scope, owner, gson.toJson(download))
-        if (key.type == "novel" || key.type == "series") downloadedBooks = null
+        if (key.type == "novel" || key.type == "series") {
+            downloadedBooks = null
+            if (download.state == "done") readingVersion.value++
+        }
         Unit
     }
 
     override suspend fun remove(key: DownloadKey) = access {
         update("DELETE FROM downloads WHERE type=? AND id=? AND format=? AND scope=? AND owner=?",
             key.type, key.id, key.format, key.scope, owner)
-        if (key.type == "novel" || key.type == "series") downloadedBooks = null
+        if (key.type == "novel" || key.type == "series") {
+            downloadedBooks = null
+            readingVersion.value++
+        }
         Unit
     }
 
@@ -697,42 +788,60 @@ class DesktopLibrary internal constructor(
         DesktopBackup(gson).encode(this, prefs.value, searchBookmarks())
     }
 
+    private fun Connection.storedTimes(later: Boolean) = query(
+        "SELECT kind, id, MAX(stamp) FROM cards WHERE later=? GROUP BY kind, id", later,
+    ) { row ->
+        row.getString(1).lowercase().storedKey(row.getLong(2)) to row.getLong(3)
+    }.latestStoredTimes({ it.first }, { it.second })
+
+    private fun Connection.importCard(later: Boolean, work: Work, stamp: Long) {
+        if (work.isImage) update("DELETE FROM cards WHERE later=? AND kind IN $imageKinds AND id=?", later, work.id)
+        update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)", later, work.recordKind, work.id, stamp, gson.toJson(work))
+    }
+
     suspend fun importJson(json: String) = access(flush = true) {
-        val result = DesktopBackup(gson).decode(json, prefs.value)
+        val backup = DesktopBackup(gson)
+        val plan = backup.decode(json)
+        val next = plan.preferences?.let { with(backup) { prefs.value.merge(it) } }
         transaction {
-            result.settings?.let { set("preferences", gson.toJson(it)) }
-            result.savedSearches?.let { raw ->
+            next?.let { set("preferences", gson.toJson(it)) }
+            plan.preferences?.savedSearchesJson?.let { raw ->
                 val merged = mergeSavedSearches(searchBookmarks(), raw)
                 if (merged.isNotEmpty()) set("savedSearches", gson.toJson(merged.map { it.asQuery() }))
             }
-            for ((group, cards) in result.cards.groupBy { it.second to requireNotNull(it.first.category) }) {
-                val (later, category) = group
-                val kinds = kindGroups.getValue(category)
-                val local = query("SELECT id, MAX(stamp) FROM cards WHERE later=? AND kind IN $kinds GROUP BY id", later) {
-                    it.getLong(1) to it.getLong(2)
-                }.toMap()
-                for ((work, _, stamp) in cards.newerRecords(local, { it.first.id }, { it.third })) {
-                    if (work.id in local && work.isImage) {
-                        update("DELETE FROM cards WHERE later=? AND kind IN $kinds AND id=?", later, work.id)
-                    }
-                    update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)", later, work.recordKind, work.id, stamp, gson.toJson(work))
+            if (plan.history.isNotEmpty()) {
+                for (row in plan.historySince(storedTimes(false))) {
+                    val payload = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson)
+                    backup.card(row.targetType, payload)?.let { importCard(false, it, row.viewedAt) }
                 }
             }
-            if (result.searches.isNotEmpty()) {
+            if (plan.later.isNotEmpty()) {
+                for (row in plan.laterSince(storedTimes(true))) {
+                    val payload = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson)
+                    backup.card(row.targetType, payload)?.let { importCard(true, it, row.addedAt) }
+                }
+            }
+            if (plan.searches.isNotEmpty()) {
                 val local = query("SELECT term, stamp FROM searches") { it.getString(1) to it.getLong(2) }.toMap()
-                for ((term, stamp) in result.searches.newerRecords(local, { it.first }, { it.second })) {
-                    update("INSERT OR REPLACE INTO searches VALUES(?,?)", term, stamp)
+                for (row in plan.searchesSince(local)) {
+                    update("INSERT OR REPLACE INTO searches VALUES(?,?)", row.keyword, row.searchedAt)
                 }
             }
-            if (result.positions.isNotEmpty()) {
+            if (plan.positions.isNotEmpty()) {
                 val local = query("SELECT id, stamp FROM positions WHERE source=''") { it.getLong(1) to it.getLong(2) }.toMap()
-                result.positions.newerRecords(local, { it.place.novelId }, { it.stamp }, replaceOnEqual = true)
-                    .forEach { writePosition(it) }
+                for (row in plan.positionsSince(local)) {
+                    val entry = ReadingPlace(row.novelId, "", row.charOffset, row.title.orEmpty(),
+                        row.percentage, row.coverUrl, row.seriesId, row.chapterOrder)
+                    writePosition(SavedPosition(entry, row.updatedAt))
+                }
             }
         }
-        result.settings?.let {
-            previews.resize(ImageCacheLimit.from(it.imageCacheLimit).bytes)
-            prefs.value = it
+        if (plan.positions.isNotEmpty()) readingVersion.value++
+        if (plan.searches.isNotEmpty()) termsVersion.value++
+        if (plan.preferences?.savedSearchesJson != null) savedVersion.value++
+        if (next != null) {
+            previews.resize(ImageCacheLimit.from(next.imageCacheLimit).bytes)
+            prefs.value = next
         }
         revision.value++
         Unit

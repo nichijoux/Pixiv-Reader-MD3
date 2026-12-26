@@ -14,7 +14,17 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-internal class PreviewScan(val bytes: Long, val expired: Long, val cutoff: Long, val version: Long, val generation: Long)
+internal class PreviewScan(
+    val bytes: Long,
+    val expired: Long,
+    val cutoff: Long,
+    val version: Long,
+    val generation: Long,
+    val replacements: Long,
+) {
+    fun permits(next: PreviewScan) = version == next.version && generation == next.generation &&
+        replacements == next.replacements && next.expired <= expired && next.cutoff <= cutoff
+}
 
 /** 只保存本账号已解码成功的静态预览。下载、原图、带签名的链接及其他站点不入库。 */
 class DesktopPreviews internal constructor(
@@ -27,6 +37,7 @@ class DesktopPreviews internal constructor(
     private var quota = 0L
     private var payloadBytes: Long? = null
     private var dataVersion = -1L
+    private var replacements = 0L
 
     @Volatile
     var generation = 0L
@@ -85,14 +96,17 @@ class DesktopPreviews internal constructor(
             optional {
                 if (expectedGeneration == generation && bytes.size <= quota) {
                     // 先在同一快照中扣掉旧值，事务提交成功后再公布新总量。
+                    var replaced = 0L
                     payloadBytes = transaction {
-                        val replaced = query("SELECT length(payload) FROM preview WHERE id=?", id) {
+                        replaced = query("SELECT length(payload) FROM preview WHERE id=?", id) {
                             it.getLong(1)
                         }.firstOrNull() ?: 0L
                         val total = totalBytes() - replaced + bytes.size
                         update("INSERT OR REPLACE INTO preview VALUES(?,?,?)", id, bytes, now())
                         trim(total)
                     }
+                    // SQLite data_version 只反映外部提交，同连接等长替换也需要使旧确认失效。
+                    if (replaced > 0L) replacements++
                 }
             }
         }
@@ -141,13 +155,13 @@ class DesktopPreviews internal constructor(
         val version = version()
         return query("""SELECT coalesce(sum(length(payload)),0),
             coalesce(sum(CASE WHEN used < ? THEN length(payload) ELSE 0 END),0) FROM preview""",
-            cutoff) { PreviewScan(it.getLong(1), it.getLong(2), cutoff, version, generation) }.single()
+            cutoff) { PreviewScan(it.getLong(1), it.getLong(2), cutoff, version, generation, replacements) }.single()
     }
 
     @Synchronized
     internal fun inspect(): PreviewScan {
         val cutoff = now() - MAX_AGE
-        if (db == null && !Files.exists(file)) return PreviewScan(0, 0, cutoff, -1, generation)
+        if (db == null && !Files.exists(file)) return PreviewScan(0, 0, cutoff, -1, generation, replacements)
         return database().transaction { measure(cutoff) }
     }
 
@@ -165,8 +179,7 @@ class DesktopPreviews internal constructor(
                 val cutoff = minOf(now() - MAX_AGE, confirmed?.cutoff ?: Long.MAX_VALUE)
                 val before = measure(cutoff)
                 caller.ensureActive()
-                if (confirmed != null && (confirmed.version != before.version ||
-                    confirmed.generation != generation || before.expired > confirmed.expired)) return@transaction 0L
+                if (confirmed != null && !confirmed.permits(before)) return@transaction 0L
                 if (onlyExpired) update("DELETE FROM preview WHERE used < ?", cutoff)
                 else update("DELETE FROM preview")
                 val after = measure(cutoff)

@@ -13,7 +13,6 @@ import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.common.model.toCardData
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -53,7 +52,7 @@ fun NovelRoute(
     onOpenCover: (String) -> Unit,
     viewModel: NovelFeedViewModel = hiltViewModel(),
 ) {
-    val recentReading by viewModel.recentReading.collectAsStateWithLifecycle()
+    val recentReading by viewModel.reading.entries.collectAsStateWithLifecycle()
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onOpenDocument(uri.toString())
     }
@@ -101,18 +100,12 @@ fun NovelRoute(
         },
         recent = {
             ContinueReadingLayout(
-                entries = remember(recentReading) {
-                    recentReading.map { entry ->
-                        ResumeCard(entry, entry.novelId, entry.sourceKey, entry.title, entry.coverUrl,
-                            entry.percentage, entry.chapterOrder)
-                    }
-                },
+                shelf = viewModel.reading,
+                entries = recentReading,
                 onOpenReader = { entry ->
                     if (entry.sourceKey.isEmpty()) onOpenReader(entry.novelId)
                     else onResumeLocal(entry.novelId, entry.sourceKey)
                 },
-                onRemoveEntry = viewModel::removeContinueReading,
-                onClearAll = viewModel::clearContinueReading,
             )
         },
         detail = {

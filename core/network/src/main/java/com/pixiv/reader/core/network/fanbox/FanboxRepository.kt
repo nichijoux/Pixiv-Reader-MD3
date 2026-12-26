@@ -35,7 +35,9 @@ class FanboxRepository @Inject constructor(
 
     override suspend fun <T> request(block: suspend () -> T): T {
         val owner = sessionVersion()
-        return SiteCalls.Direct.request(block).also { if (owner != sessionVersion()) throw FanboxLoginRequired() }
+        return pixiv.connections.request {
+            block().also { if (owner != sessionVersion()) throw FanboxLoginRequired() }
+        }
     }
 
     /** 检查本地 FANBOXSESSID；存在不代表未过期，401 由调用方引导重登。 */

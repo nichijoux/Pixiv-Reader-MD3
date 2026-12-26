@@ -1,5 +1,18 @@
 package com.pixiv.reader.core.common.config
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+
+interface StartupHost {
+    val accepted: Flow<Boolean>
+
+    suspend fun acceptsBackgroundWork() = accepted.first()
+
+    suspend fun awaitBackgroundWork() {
+        accepted.first { it }
+    }
+}
+
 const val CURRENT_DISCLAIMER_VERSION = 1
 
 enum class StartupStage {

@@ -26,7 +26,6 @@ class BookmarkEditorFactory @Inject constructor(
         restrict: () -> String = { PixivConstants.RESTRICT_PUBLIC },
     ) = BookmarkEditor(
         scope = scope,
-        currentApi = { client.api },
         favorites = favorites,
         targetType = type,
         targetId = targetId,

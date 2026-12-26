@@ -21,8 +21,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.image.PixivImage
-import com.pixiv.reader.shared.design.LocalArtworkImage
-import com.pixiv.reader.shared.design.LocalReverseSearchMenu
 
 private data class SystemBars(val darkIcons: Boolean, val visible: Boolean?)
 
@@ -84,17 +82,16 @@ fun PixivReaderTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    CompositionLocalProvider(
-        LocalArtworkImage provides { url, description, modifier, scale, progress ->
+    PixivTheme(
+        darkTheme = darkTheme,
+        colorScheme = colorScheme,
+        image = { url, description, modifier, scale, progress ->
             PixivImage(
                 url = url, contentDescription = description, modifier = modifier,
                 contentScale = scale, showProgress = progress,
             )
         },
-        LocalReverseSearchMenu provides { url, dismiss, enabled ->
-            ReverseSearchMenuItems(url, dismiss, enabled)
-        },
-    ) {
-        PixivTheme(darkTheme, colorScheme = colorScheme, content = content)
-    }
+        reverseSearch = { url, dismiss, enabled -> ReverseSearchMenuItems(url, dismiss, enabled) },
+        content = content,
+    )
 }

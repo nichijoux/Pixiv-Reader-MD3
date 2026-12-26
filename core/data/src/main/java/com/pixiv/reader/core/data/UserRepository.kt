@@ -3,7 +3,6 @@ package com.pixiv.reader.core.data
 import com.pixiv.reader.core.network.feed.userEntries
 import com.pixiv.reader.shared.Work
 import com.pixiv.api.model.Illust
-import kotlinx.coroutines.CancellationException
 import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.network.feed.userArtwork
 import com.pixiv.reader.core.network.feed.userBooks
@@ -21,13 +20,9 @@ class UserRepository @Inject constructor(
     val accountId = client.pixivApi.session.loggedInUid
 
     suspend fun profile(userId: Long) = detail(userId).profileWork()
-    suspend fun detail(userId: Long) = client.api.userProfile(userId)
+    suspend fun detail(userId: Long) = client.request { userProfile(userId) }
     suspend fun followed(userId: Long) = detail(userId).user?.is_followed
-    suspend fun blocked(userId: Long): Boolean? {
-        if (client.csrfToken().isNullOrBlank()) return null
-        val response = withWebSession { client.webApi.getWebUserDetail(userId) }
-        return response.takeIf { it.error == false }?.body?.isBlocking
-    }
+    suspend fun blocked(userId: Long) = client.webRequest { readUserBlock(it, userId) }
 
     suspend fun recordVisit(user: Work) = history.replaceTop(
         BrowseHistoryEntity(
@@ -39,18 +34,11 @@ class UserRepository @Inject constructor(
     )
 
     suspend fun setBlocked(userId: Long, blocked: Boolean): Result<Unit> =
-        withWebSession { submitUserBlock(client.csrfToken(), userId, blocked, client.webApi::saveBlock) }
+        client.webRequest { submitUserBlock(it, userId, blocked, ::saveBlock) }
 
-    private suspend fun <T> withWebSession(call: suspend () -> T): T {
-        val current = client.webSessionGuard()
-        val result = call()
-        if (!current()) throw CancellationException("Web session changed")
-        return result
-    }
-
-    suspend fun artwork(request: UserListRequest, cursor: String?) = client.api.userArtwork(request, cursor)
-    suspend fun books(request: UserListRequest, cursor: String?) = client.api.userBooks(request, cursor)
-    suspend fun people(request: UserListRequest, cursor: String?) = client.api.userPeople(request, cursor)
+    suspend fun artwork(request: UserListRequest, cursor: String?) = client.request { userArtwork(request, cursor) }
+    suspend fun books(request: UserListRequest, cursor: String?) = client.request { userBooks(request, cursor) }
+    suspend fun people(request: UserListRequest, cursor: String?) = client.request { userPeople(request, cursor) }
     suspend fun <T : Any> entries(request: UserListRequest, cursor: String?, row: (Work, Illust?) -> T) =
-        client.api.userEntries(request, cursor, row)
+        client.request { userEntries(request, cursor, row) }
 }

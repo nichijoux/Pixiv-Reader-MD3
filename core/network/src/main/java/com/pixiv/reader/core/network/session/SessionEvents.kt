@@ -14,15 +14,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 @Singleton
 class SessionEvents @Inject constructor() {
 
-    private val _invalidations = MutableSharedFlow<Unit>(
+    private val _invalidations = MutableSharedFlow<Long>(
         replay = 0,
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
-    val invalidations: SharedFlow<Unit> = _invalidations.asSharedFlow()
+    val invalidations: SharedFlow<Long> = _invalidations.asSharedFlow()
 
-    fun notifyInvalidated() {
-        _invalidations.tryEmit(Unit)
+    fun notifyInvalidated(generation: Long) {
+        _invalidations.tryEmit(generation)
     }
 }

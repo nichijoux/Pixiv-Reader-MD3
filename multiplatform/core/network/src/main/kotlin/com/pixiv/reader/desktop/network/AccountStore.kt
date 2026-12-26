@@ -2,6 +2,7 @@ package com.pixiv.reader.desktop.network
 
 import com.google.gson.Gson
 import com.pixiv.api.auth.SessionStore
+import com.pixiv.api.auth.hasLoginCredentials
 import com.pixiv.reader.core.network.session.LoginAttempts
 import com.pixiv.reader.core.network.session.PendingLogin
 import com.pixiv.api.model.AccountResponse
@@ -30,8 +31,7 @@ internal class AccountStore(
     private var book = try {
         val bytes = if (Files.exists(invalid)) null else backend?.read()
         bytes?.let { gson.fromJson(it.toString(Charsets.UTF_8), Book::class.java) }?.also { state ->
-            require(state.saved.all { (it.user?.id ?: 0) > 0 && !it.refresh_token.isNullOrBlank() &&
-                !it.access_token.isNullOrBlank() })
+            require(state.saved.all { it.hasLoginCredentials() })
         } ?: Book()
     } catch (_: Exception) {
         backend = null
@@ -47,8 +47,8 @@ internal class AccountStore(
     @Synchronized fun fanboxCookie() = book.fanbox[book.active].orEmpty()
 
     @Synchronized override fun saveAccount(account: AccountResponse) {
+        require(account.hasLoginCredentials())
         val id = requireNotNull(account.user?.id)
-        require(id > 0 && !account.access_token.isNullOrBlank() && !account.refresh_token.isNullOrBlank())
         commit(book.copy(active = id, saved = listOf(account) + book.saved.filterNot { it.user?.id == id }))
     }
 

@@ -46,6 +46,10 @@ import androidx.compose.material3.Surface
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.pixiv.reader.core.common.config.LocalFilters
+import com.pixiv.reader.core.interaction.FilterTarget
+import com.pixiv.reader.feature.user.state.BlockedSession
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +67,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
@@ -90,30 +93,18 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BlockedLayout(
-    mutedUsers: List<AuthorInfo?>,
-    mutedTags: List<String>,
-    localTags: List<String>,
-    localBlockedWorks: Set<String>,
-    localBlockedUsers: Map<Long, String>,
+    session: BlockedSession,
+    local: LocalFilters,
     filterSpamComments: Boolean,
-    commentFilterRules: List<String>,
-    isLoading: Boolean,
-    serverError: Boolean,
     onBack: () -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenNovel: (Long) -> Unit,
-    onRemoveTag: (String) -> Unit,
-    onRemoveWork: (String) -> Unit,
-    onRemoveUser: (Long) -> Unit,
-    onSetSpamFilter: (Boolean) -> Unit,
-    onRemoveRule: (String) -> Unit,
-    onRetry: () -> Unit,
-    onClearTags: () -> Unit,
-    onAddTag: (String) -> Unit,
-    onAddRule: (String) -> Unit,
     snackbarHost: @Composable () -> Unit = {},
 ) {
+    val server by session.server.collectAsState()
+    val mutedTags = server.history.tags
+    val mutedUsers = server.history.users
     val serverTags = remember(mutedTags) {
         mutedTags.map(String::trim).filter(String::isNotEmpty).distinctBy { it.lowercase() }
     }
@@ -161,7 +152,7 @@ fun BlockedLayout(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                         ) {
-                            if (localTags.isNotEmpty()) {
+                            if (local.tags.isNotEmpty()) {
                                 val clearInteraction = remember { MutableInteractionSource() }
                                 TextButton(
                                     onClick = {
@@ -188,12 +179,12 @@ fun BlockedLayout(
                     MeGroupCard {
                         BlockedSectionBody(
                             descRes = Res.string.blocked_local_tags_desc,
-                            isEmpty = localTags.isEmpty(),
+                            isEmpty = local.tags.isEmpty(),
                             emptyRes = Res.string.blocked_local_tags_empty,
                         ) {
                             BlockedTagFlowRow {
-                                localTags.forEach { tag ->
-                                    TagPill(text = tag, onRemove = { onRemoveTag(tag) })
+                                local.tags.forEach { tag ->
+                                    TagPill(text = tag, onRemove = { session.remove(FilterTarget.Tag(tag)) })
                                 }
                             }
                         }
@@ -211,11 +202,11 @@ fun BlockedLayout(
                     MeGroupCard {
                         BlockedSectionBody(
                             descRes = Res.string.blocked_local_works_desc,
-                            isEmpty = localBlockedWorks.isEmpty(),
+                            isEmpty = local.works.isEmpty(),
                             emptyRes = Res.string.blocked_local_works_empty,
                             contentTopSpace = Spacing.smPlus,
                         ) {
-                            val sortedWorks = remember(localBlockedWorks) { localBlockedWorks.sorted() }
+                            val sortedWorks = remember(local.works) { local.works.sorted() }
                             val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                             val badgeAlpha = if (dark) 0.18f else 0.12f
                             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -273,7 +264,7 @@ fun BlockedLayout(
                                                 .padding(start = Spacing.md)
                                                 .weight(1f),
                                         )
-                                        UnblockTextButton(onClick = { onRemoveWork(key) })
+                                        UnblockTextButton(onClick = { session.remove(FilterTarget.Work(key)) })
                                     }
                                 }
                             }
@@ -292,12 +283,12 @@ fun BlockedLayout(
                     MeGroupCard {
                         BlockedSectionBody(
                             descRes = Res.string.blocked_local_users_desc,
-                            isEmpty = localBlockedUsers.isEmpty(),
+                            isEmpty = local.users.isEmpty(),
                             emptyRes = Res.string.blocked_local_users_empty,
                             contentTopSpace = Spacing.smPlus,
                         ) {
-                            val sortedUsers = remember(localBlockedUsers) {
-                                localBlockedUsers.entries.sortedBy { it.key }
+                            val sortedUsers = remember(local.users) {
+                                local.users.entries.sortedBy { it.key }
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                 sortedUsers.forEach { (uid, name) ->
@@ -343,7 +334,7 @@ fun BlockedLayout(
                                                 )
                                             }
                                         }
-                                        UnblockTextButton(onClick = { onRemoveUser(uid) })
+                                        UnblockTextButton(onClick = { session.remove(FilterTarget.Author(uid)) })
                                     }
                                 }
                             }
@@ -373,20 +364,20 @@ fun BlockedLayout(
                             subtitle = stringResource(Res.string.blocked_comment_spam_desc),
                             checked = filterSpamComments,
                             accent = SettingAccentTeal,
-                            onCheckedChange = onSetSpamFilter,
+                            onCheckedChange = session::spam,
                         )
                         BlockedSectionBody(
                             descRes = Res.string.blocked_comment_rules_desc,
-                            isEmpty = commentFilterRules.isEmpty(),
+                            isEmpty = local.commentRules.isEmpty(),
                             emptyRes = Res.string.blocked_comment_rules_empty,
                             topPadding = Spacing.xs,
                         ) {
                             BlockedTagFlowRow {
-                                commentFilterRules.forEach { rule ->
+                                local.commentRules.forEach { rule ->
                                     TagPill(
                                         text = rule,
                                         prefix = "",
-                                        onRemove = { onRemoveRule(rule) },
+                                        onRemove = { session.remove(FilterTarget.Comment(rule)) },
                                     )
                                 }
                             }
@@ -404,7 +395,7 @@ fun BlockedLayout(
                     )
                     MeGroupCard {
                         when {
-                            isLoading && serverTags.isEmpty() && serverUsers.isEmpty() -> {
+                            server.loading && serverTags.isEmpty() && serverUsers.isEmpty() -> {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -414,7 +405,7 @@ fun BlockedLayout(
                                     LoadingIndicator()
                                 }
                             }
-                            serverError && serverTags.isEmpty() && serverUsers.isEmpty() -> {
+                            server.failed && serverTags.isEmpty() && serverUsers.isEmpty() -> {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -428,7 +419,7 @@ fun BlockedLayout(
                                         color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    TextButton(onClick = onRetry, shape = AppShapes.pill) {
+                                    TextButton(onClick = session::load, shape = AppShapes.pill) {
                                         Text(stringResource(Res.string.retry))
                                     }
                                 }
@@ -506,7 +497,7 @@ fun BlockedLayout(
             variant = ConfirmDialogVariant.DANGER,
             onConfirm = {
                 showClearTagsConfirm = false
-                onClearTags()
+                session.remove(FilterTarget.AllTags)
             },
             onDismiss = { showClearTagsConfirm = false },
         )
@@ -519,7 +510,7 @@ fun BlockedLayout(
             icon = Icons.Filled.Tag,
             showClearButton = true,
             onAdd = { tag ->
-                onAddTag(tag)
+                session.add(FilterTarget.Tag(tag))
                 showAddTagDialog = false
             },
             onDismiss = { showAddTagDialog = false },
@@ -533,7 +524,7 @@ fun BlockedLayout(
             icon = Icons.Filled.FilterAlt,
             showClearButton = false,
             onAdd = { rule ->
-                onAddRule(rule)
+                session.add(FilterTarget.Comment(rule))
                 showAddCommentRuleDialog = false
             },
             onDismiss = { showAddCommentRuleDialog = false },

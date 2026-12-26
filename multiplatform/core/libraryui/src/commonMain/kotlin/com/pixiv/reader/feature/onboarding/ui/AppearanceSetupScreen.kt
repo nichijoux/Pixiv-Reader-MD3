@@ -130,6 +130,10 @@ import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
+import com.pixiv.reader.core.datastore.SettingsSnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
@@ -208,6 +212,69 @@ data class AppearanceSetupDraft(
     val waterfallColumnsLandscape: Int = 0,
 ) {
     fun hasChangesComparedTo(initial: AppearanceSetupDraft): Boolean = this != initial
+}
+
+fun SettingsSnapshot.appearanceDraft() = AppearanceSetupDraft(
+    appLanguage = language,
+    themeMode = theme,
+    dynamicColor = dynamicColor,
+    colorStyleEnabled = colorful,
+    bottomNavBarStyle = navigation,
+    illustCompactCard = display.compactCard,
+    waterfallColumnsPortrait = display.portraitColumns,
+    waterfallColumnsLandscape = display.landscapeColumns,
+)
+
+fun AppearanceSetupDraft.changes() = PreferencesBackupSnapshot(
+    appLanguage = appLanguage,
+    themeMode = themeMode.value,
+    dynamicColor = dynamicColor,
+    colorStyleEnabled = colorStyleEnabled,
+    bottomNavBarStyle = bottomNavBarStyle.value,
+    illustCompactCard = illustCompactCard,
+    waterfallColumnsPortrait = IllustDisplayConfig.columnsOrAuto(waterfallColumnsPortrait),
+    waterfallColumnsLandscape = IllustDisplayConfig.columnsOrAuto(waterfallColumnsLandscape),
+)
+
+@Composable
+fun AppearanceWizard(
+    mode: AppearanceSetupMode,
+    host: AppearanceHost,
+    initialDraft: AppearanceSetupDraft,
+    homeContentWidthPx: Int = 0,
+    scope: CoroutineScope = rememberCoroutineScope(),
+    onExit: () -> Unit = {},
+    commit: suspend (AppearanceSetupDraft?) -> Unit,
+) {
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    fun save(draft: AppearanceSetupDraft?) {
+        if (saving) return
+        saving = true
+        failed = false
+        scope.launch {
+            try {
+                commit(draft)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                saving = false
+            }
+        }
+    }
+    AppearanceSetupScreen(
+        host = host,
+        mode = mode,
+        initialDraft = initialDraft,
+        homeContentWidthPx = homeContentWidthPx,
+        saving = saving,
+        errorMessageRes = if (failed) Res.string.appearance_setup_save_failed else null,
+        onApply = ::save,
+        onSkip = { save(null) },
+        onBack = onExit,
+    )
 }
 
 internal fun restoreAppearanceSetupDraft(list: List<Any?>): AppearanceSetupDraft {

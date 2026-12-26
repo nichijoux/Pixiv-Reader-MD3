@@ -22,10 +22,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.pixiv.reader.core.common.LoadState
-import com.pixiv.reader.core.common.config.ImageCacheLimit
+import com.pixiv.reader.core.datastore.SettingsSnapshot
+import com.pixiv.reader.feature.user.state.SettingsEditor
+import com.pixiv.reader.feature.user.state.StorageSession
 import com.pixiv.reader.feature.user.R
-import com.pixiv.reader.feature.user.data.StorageUsage
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -54,23 +54,11 @@ internal fun rememberExportDirName(novelExportDir: String): String {
 @Composable
 internal fun MeSystemSection(
     novelExportDir: String,
-    storage: LoadState<StorageUsage>,
-    storageRefreshing: Boolean,
-    cacheSize: String,
-    imageCacheLimit: ImageCacheLimit,
-    illustFolderByAuthor: Boolean,
-    illustFileNameTemplate: String,
-    novelFileNameTemplate: String,
+    storage: StorageSession,
+    settings: SettingsSnapshot,
+    editor: SettingsEditor,
     onPickExportDir: (Uri) -> Unit,
     onResetExportDir: () -> Unit,
-    onSetIllustFolderByAuthor: (Boolean) -> Unit,
-    onOpenIllustFileNameTemplate: () -> Unit,
-    onOpenFileNameTemplate: () -> Unit,
-    onRefreshStorage: () -> Unit,
-    onCleanUnused: (StorageUsage) -> Unit,
-    onSetImageCacheLimit: (ImageCacheLimit) -> Unit,
-    onClearCache: () -> Unit,
-    backupBusy: Boolean = false,
     onExportBackup: (Uri) -> Unit = {},
     onRequestImportBackup: (Uri) -> Unit = {},
 ) {
@@ -124,23 +112,11 @@ internal fun MeSystemSection(
         exportDirName = exportDirName,
         hasCustomDir = novelExportDir.isNotBlank(),
         storage = storage,
-        storageRefreshing = storageRefreshing,
-        cacheSize = cacheSize,
-        imageCacheLimit = imageCacheLimit,
-        illustFolderByAuthor = illustFolderByAuthor,
-        illustFileNameTemplate = illustFileNameTemplate,
-        novelFileNameTemplate = novelFileNameTemplate,
+        settings = settings,
+        editor = editor,
         // 避免从存储根进入时被系统「保护隐私」限制拦截。
         onPickExportDir = { exportDirLauncher.launch(DOWNLOAD_DOCUMENT_URI) },
         onResetExportDir = onResetExportDir,
-        onSetIllustFolderByAuthor = onSetIllustFolderByAuthor,
-        onOpenIllustFileNameTemplate = onOpenIllustFileNameTemplate,
-        onOpenFileNameTemplate = onOpenFileNameTemplate,
-        onRefreshStorage = onRefreshStorage,
-        onCleanUnused = onCleanUnused,
-        onSetImageCacheLimit = onSetImageCacheLimit,
-        onClearCache = onClearCache,
-        backupBusy = backupBusy,
         onExportBackup = {
             val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
             exportBackupLauncher.launch("pixiv_reader_backup_$stamp.json")

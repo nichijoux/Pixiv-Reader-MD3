@@ -2,13 +2,11 @@ package com.pixiv.reader.shared.browse
 
 import com.pixiv.reader.core.ui.component.input.PageSelection
 import com.pixiv.reader.feature.discover.ui.SearchResultList
+import com.pixiv.reader.feature.user.ui.StoredEmpty
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -117,9 +115,9 @@ internal fun FeedList(
         if (!page.hasContent) {
             when {
                 error != null -> ErrorBox(null, reload, Modifier.verticalScroll(rememberScrollState()))
-                state.hasPage && !state.busy && query.feed == Feed.LATER -> EmptyBox(
-                    stringResource(empty), hint = stringResource(Res.string.read_later_empty_hint),
-                    icon = if (images) Icons.Filled.Image else Icons.AutoMirrored.Filled.MenuBook, accent = SettingAccentOrange,
+                state.hasPage && !state.busy && local -> StoredEmpty(
+                    empty, query.feed == Feed.LATER, images,
+                    if (query.feed == Feed.HISTORY) Modifier.verticalScroll(rememberScrollState()) else Modifier,
                 )
                 state.hasPage && !state.busy -> EmptyBox(stringResource(empty),
                     Modifier.verticalScroll(rememberScrollState()))

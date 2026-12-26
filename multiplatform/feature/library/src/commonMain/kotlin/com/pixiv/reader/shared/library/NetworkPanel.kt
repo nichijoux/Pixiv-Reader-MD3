@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.ui.theme.*
-import com.pixiv.reader.feature.user.state.SettingsDrafts
-import com.pixiv.reader.feature.user.ui.MeNetworkLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.design.TabletText as Text
@@ -16,11 +13,9 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun NetworkPanel(
-    saved: Preferences,
     fromLogin: Boolean,
     onOffline: (() -> Unit)?,
-    draft: NetworkForm,
-    drafts: SettingsDrafts,
+    form: @Composable () -> Unit,
 ) {
     val app = LocalApp.current
     var callback by remember { mutableStateOf(false) }
@@ -37,16 +32,7 @@ internal fun NetworkPanel(
                 }
             }
         }
-        MeNetworkLayout(
-            initial = saved.networkForm(),
-            draft = draft,
-            onDraftChange = { drafts.editNetwork(it, saved.networkForm()) },
-            save = { value ->
-                app.changePreferences { it.withNetwork(value) }
-                drafts.networkSaved(value)
-            },
-            probe = { app.actions.probe(saved.withNetwork(it)) },
-        )
+        form()
         TextButton(onClick = {
             app.runTask {
                 app.message(if (app.actions.enableProtocol()) Res.string.desktop_registered else Res.string.desktop_manual)

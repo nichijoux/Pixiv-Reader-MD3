@@ -1,7 +1,6 @@
 package com.pixiv.reader.core.database.dao
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -48,8 +47,8 @@ interface SearchHistoryDao {
         upsert(entity.copy(keyword = keyword))
     }
 
-    @Delete
-    suspend fun delete(entity: SearchHistoryEntity)
+    @Query("DELETE FROM search_history WHERE id = :id AND keyword = :keyword AND searchedAt = :stamp")
+    suspend fun delete(id: Long, keyword: String, stamp: Long): Int
 
     @Transaction
     suspend fun takeAll(): List<SearchHistoryEntity> {

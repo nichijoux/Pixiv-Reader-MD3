@@ -5,7 +5,8 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.pixiv.reader.core.common.model.LocalBackupDocument
 import com.pixiv.reader.core.common.model.StoredCategory
-import com.pixiv.reader.core.common.model.newerRecords
+import com.pixiv.reader.core.common.model.BackupImport
+import com.pixiv.reader.core.common.model.latestStoredTimes
 import com.pixiv.reader.core.common.model.storedKey
 import com.pixiv.reader.core.database.PixivDatabase
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
@@ -39,16 +40,16 @@ data class BackupSummary(
     val totalRecords: Int get() = historyCount + readLaterCount + searchHistoryCount + readingProgressCount
 }
 
+private fun List<TargetTimestamp>.times() =
+    latestStoredTimes({ it.targetType.storedKey(it.targetId) }, { it.timestamp })
+
 private suspend fun <T> List<T>.mergeCards(
-    timestamps: List<TargetTimestamp>,
+    local: Map<Pair<String, Long>, Long>,
     key: (T) -> Pair<String, Long>,
-    stamp: (T) -> Long,
     delete: suspend (List<String>, List<Long>) -> Unit,
     insert: suspend (List<T>) -> Unit,
 ) {
-    val local = timestamps.groupingBy { it.targetType.storedKey(it.targetId) }
-        .fold(Long.MIN_VALUE) { latest, row -> maxOf(latest, row.timestamp) }
-    val changed = newerRecords(local, key, stamp)
+    val changed = this
     val existing = changed.map(key).filter { it in local }.groupBy({ it.first }, { it.second })
     for ((type, ids) in existing) {
         for (keys in ids.chunked(IMPORT_KEY_BATCH)) delete(StoredCategory.aliases(type), keys)
@@ -105,45 +106,47 @@ class LocalDataBackupManager @Inject constructor(
             val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
             } ?: error("open_input_failed")
-            val doc = BackupCodec.decode(raw)
-
-            val historyEntities = doc.browseHistory.orEmpty().mapNotNull { it.toEntityOrNull() }
-            val readLaterEntities = doc.readLater.orEmpty().mapNotNull { it.toEntityOrNull() }
-            val searchEntities = doc.searchHistory.orEmpty().mapNotNull { it.toEntityOrNull() }
-            val progressEntities = doc.readingProgress.orEmpty().mapNotNull { it.toEntityOrNull() }
-
+            val plan = BackupImport(BackupCodec.decode(raw))
             val caller = currentCoroutineContext()
             caller.ensureActive()
             // 提交偏好后不再响应取消，避免在 DataStore 写入和 Room 提交之间仅回滚数据库。
             withContext(NonCancellable) {
                 database.withTransaction {
-                    if (historyEntities.isNotEmpty()) historyEntities.mergeCards(
-                        browseHistoryDao.latestTimestamps(), { it.targetType.storedKey(it.targetId) }, { it.viewedAt },
-                        browseHistoryDao::deleteByTargets, browseHistoryDao::upsertAll,
-                    )
+                    if (plan.history.isNotEmpty()) {
+                        val local = browseHistoryDao.latestTimestamps().times()
+                        plan.historySince(local).mapNotNull { it.toEntityOrNull() }.mergeCards(
+                            local, { it.targetType.storedKey(it.targetId) },
+                            browseHistoryDao::deleteByTargets, browseHistoryDao::upsertAll,
+                        )
+                    }
                     caller.ensureActive()
-                    if (readLaterEntities.isNotEmpty()) readLaterEntities.mergeCards(
-                        readLaterDao.latestTimestamps(), { it.targetType.storedKey(it.targetId) }, { it.addedAt },
-                        readLaterDao::deleteByTargets, readLaterDao::upsertAll,
-                    )
-                    if (searchEntities.isNotEmpty()) {
+                    if (plan.later.isNotEmpty()) {
+                        val local = readLaterDao.latestTimestamps().times()
+                        plan.laterSince(local).mapNotNull { it.toEntityOrNull() }.mergeCards(
+                            local, { it.targetType.storedKey(it.targetId) },
+                            readLaterDao::deleteByTargets, readLaterDao::upsertAll,
+                        )
+                    }
+                    if (plan.searches.isNotEmpty()) {
                         val local = searchHistoryDao.latestTimestamps().associate { it.keyword to it.timestamp }
-                        val changed = searchEntities.newerRecords(local, { it.keyword }, { it.searchedAt })
+                        val changed = plan.searchesSince(local).mapNotNull { it.toEntityOrNull() }
                         val existing = changed.asSequence().map { it.keyword }.filter { it in local }
                         for (keys in existing.chunked(IMPORT_KEY_BATCH)) searchHistoryDao.deleteByKeywords(keys)
                         if (changed.isNotEmpty()) searchHistoryDao.upsertAll(changed)
                     }
-                    if (progressEntities.isNotEmpty()) readingProgressDao.mergeOnlineProgress(progressEntities)
+                    if (plan.positions.isNotEmpty()) {
+                        readingProgressDao.mergeOnlineProgress(plan.positionsSince(emptyMap()).mapNotNull { it.toEntityOrNull() })
+                    }
                     caller.ensureActive()
-                    doc.preferences?.let { userPreferences.importBackupSnapshot(it) }
+                    plan.preferences?.let { userPreferences.importBackupSnapshot(it) }
                 }
             }
 
             BackupSummary(
-                historyCount = historyEntities.size,
-                readLaterCount = readLaterEntities.size,
-                searchHistoryCount = searchEntities.size,
-                readingProgressCount = progressEntities.size,
+                historyCount = plan.history.size,
+                readLaterCount = plan.later.size,
+                searchHistoryCount = plan.searches.size,
+                readingProgressCount = plan.positions.size,
             )
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }

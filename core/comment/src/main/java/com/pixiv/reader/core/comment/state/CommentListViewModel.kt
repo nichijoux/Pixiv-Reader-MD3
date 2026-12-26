@@ -84,8 +84,10 @@ class CommentListViewModel @Inject constructor(
         if (newTargetId <= 0) return
         target = newTarget
         targetId = newTargetId
-        comments.select("${newTarget.apiValue}:$newTargetId", { pixivRepository.api.getStamps().stamps.orEmpty() }) { cursor, parent ->
-            val result = pixivRepository.api.workComments(newTarget == CommentTarget.NOVEL, newTargetId, cursor, parent)
+        comments.select("${newTarget.apiValue}:$newTargetId", { pixivRepository.request { getStamps().stamps.orEmpty() } }) { cursor, parent ->
+            val result = pixivRepository.request {
+                workComments(newTarget == CommentTarget.NOVEL, newTargetId, cursor, parent)
+            }
             CommentSlice(result.comments.orEmpty(), result.next_url)
         }
     }
@@ -97,7 +99,7 @@ class CommentListViewModel @Inject constructor(
         val id = targetId
         drafts.post(viewModelScope, comments.composer.target.value.work, parent, stamp, send = { text, reply, sticker ->
             if (!current()) throw CancellationException("Comment target changed")
-            pixivRepository.api.publishComment(type == CommentTarget.NOVEL, id, text, reply, sticker)
+            pixivRepository.request { publishComment(type == CommentTarget.NOVEL, id, text, reply, sticker) }
             if (!current()) throw CancellationException("Comment target changed")
         }, failed = { error ->
             if (current()) trySendMessage(UiMessage(CoreR.string.core_comment_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
@@ -110,7 +112,7 @@ class CommentListViewModel @Inject constructor(
     fun deleteComment(commentId: Long) {
         val type = target.apiValue
         comments.delete(commentId, ownUid, readOnly = false, send = {
-            pixivRepository.api.deleteComment(type, commentId)
+            pixivRepository.request { deleteComment(type, commentId) }
         }, failed = { error ->
             trySendMessage(UiMessage(CoreR.string.core_comment_delete_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
         }) {

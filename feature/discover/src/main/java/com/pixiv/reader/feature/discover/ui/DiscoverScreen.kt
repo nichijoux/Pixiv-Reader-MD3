@@ -46,7 +46,6 @@ fun DiscoverRoute(
     val submittedSearch by session.submittedSearch.collectAsStateWithLifecycle()
     val detail = rememberWorkDetailState(type, submittedSearch)
     val hotTags by viewModel.hotTags.collectAsStateWithLifecycle()
-    val history by viewModel.searchHistory.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
@@ -71,11 +70,7 @@ fun DiscoverRoute(
     }
 
     LaunchedEffect(viewModel, initialQuery, initialTagType, initialSearchSequence) {
-        val targetType = when (initialTagType) {
-            TagType.NOVEL -> SearchType.NOVEL
-            TagType.ILLUST -> SearchType.ILLUST
-            null -> null
-        }
+        val targetType = initialTagType?.search
         session.delivery.take(initialQuery, targetType, initialSearchSequence)?.let {
             openLinkOrSearch(it, targetType)
         }
@@ -98,9 +93,20 @@ fun DiscoverRoute(
             session, options, PixivUrlParser::parse, { openLinkOrSearch(it) },
             onOpenReverseSearch, onOpenNovel, onOpenIllust, onOpenUser, onOpenSeries, fieldModifier = modifier,
             idle = {
-                IdlePanel(
-                    hotTags, history, viewModel, onOpenPixivision, onOpenUserRanking, onOpenAiRanking,
-                    onOpenEraRanking, onOpenWallpaperRanking, onOpenReverseSearch,
+                DiscoverIdleLayout(
+                    hotTags = hotTags.map { it.tag to (it.translated_name ?: it.tag.orEmpty()) },
+                    records = viewModel.records,
+                    history = viewModel.records.recent.collectAsStateWithLifecycle().value,
+                    savedSearches = viewModel.records.saved.collectAsStateWithLifecycle().value,
+                    options = options,
+                    onSearch = { session.submit(it) },
+                    onOpenSaved = { session.submit(it.keyword, it.type, it.filters) },
+                    onOpenPixivision = onOpenPixivision,
+                    onOpenUserRanking = onOpenUserRanking,
+                    onOpenAiRanking = onOpenAiRanking,
+                    onOpenEraRanking = onOpenEraRanking,
+                    onOpenWallpaperRanking = onOpenWallpaperRanking,
+                    onOpenReverseSearch = onOpenReverseSearch,
                 )
             },
         ) {

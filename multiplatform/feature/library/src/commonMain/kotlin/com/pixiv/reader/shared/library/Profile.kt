@@ -18,6 +18,7 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
     val session by app.accounts.state.collectAsState()
     val prefs by app.library.preferences.collectAsState()
     val user = session.active
+    val storage = rememberStorageSession()
     MeContent(
         reselectKey = reselectKey,
         onOpenHistory = { app.navigate(Destination.Listing(Query(Feed.HISTORY))) },
@@ -56,13 +57,26 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
             }
         },
         onOpenSettings = { app.navigate(Destination.Settings(it.routeValue)) },
-        settingsSummary = { categorySummary(it, prefs) },
+        settingsSummary = { category ->
+            settingsSummary(
+                category, remember(prefs) { prefs.settings }, app.actions.version,
+                translation = { app.translations.settings.collectAsState().value },
+                storage = {
+                    LaunchedEffect(storage) { storage.refreshPreview() }
+                    val bytes by storage.cacheBytes.collectAsState()
+                    val dir = prefs.outputFolder.ifBlank { app.actions.defaultOutput }.replace('\\', '/').substringAfterLast('/')
+                    storageSummary(bytes, dir)
+                },
+                wallpaperOff = { stringResource(Res.string.desktop_wallpaper_disabled) },
+            )
+        },
         settingsPane = { category, close ->
             SettingsScreen(
                 initial = category.routeValue,
                 allowSwitch = false,
                 onClosePane = close,
                 drafts = drafts,
+                storage = storage,
             )
         },
     )

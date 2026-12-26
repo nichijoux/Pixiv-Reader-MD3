@@ -38,8 +38,8 @@ class NovelRankingViewModel @Inject constructor(
 
     override suspend fun loadInitialFor(paged: PagedState<Novel>, query: RankingQuery) {
         paged.loadInitial(
-            fetch = { pixivRepository.api.novelRanking(query) },
-            fetchNext = { pixivRepository.api.novelRanking(query, it) },
+            fetch = { pixivRepository.request { novelRanking(query) } },
+            fetchNext = { pixivRepository.request { novelRanking(query, it) } },
         )
     }
 

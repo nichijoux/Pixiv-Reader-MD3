@@ -30,10 +30,10 @@ internal class DesktopSession(
             statuses.value = Status.Loading
             try {
                 val sources = network.sources
-                if (sources.connection.generation != generation) return@collectLatest
+                if (sources.connection.generation != generation || !sources.isCurrent()) return@collectLatest
                 DesktopLibrary(root, sources.connection.uid).use { library ->
                     network.applyNetwork(library.preferences.value, generation)
-                    if (network.sources === sources) start(sources, library)
+                    if (sources.isCurrent()) start(sources, library)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -56,7 +56,8 @@ internal class DesktopSession(
         ) { sources.isCurrent() }
         try {
             val consent = DesktopConsent(root)
-            val accepted = consent.accepted.value
+            val accepted = consent.acceptsBackgroundWork()
+            if (!sources.isCurrent()) return
             if (accepted) queue.start()
             val services = AppServices(network, library, sources.catalog, queue, actions,
                 sources.books, DesktopArtwork(sources.media, queue, DesktopWallpaper.detect(root), library.previews) {
@@ -65,7 +66,8 @@ internal class DesktopSession(
                 consent)
             statuses.value = Status.Ready(services, generation)
             if (!accepted) {
-                consent.accepted.first { it }
+                consent.awaitBackgroundWork()
+                if (!sources.isCurrent()) return
                 queue.start()
             }
             library.preferences.collect { network.applyNetwork(it, generation) }

@@ -20,13 +20,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDeepLink
@@ -73,13 +70,10 @@ import com.pixiv.reader.feature.notification.NotificationRoute
 import com.pixiv.reader.feature.novel.ui.NovelDetailRoute
 import com.pixiv.reader.feature.novel.ui.NovelRankingRoute
 import com.pixiv.reader.feature.novel.ui.NovelSeriesRoute
-import com.pixiv.reader.core.ui.UiStringId
-import com.pixiv.reader.shared.resources.Res
-import com.pixiv.reader.shared.resources.appearance_setup_save_failed
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
 import com.pixiv.reader.feature.onboarding.ui.AndroidAppearance
-import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupScreen
+import com.pixiv.reader.feature.onboarding.ui.AppearanceWizard
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.onboarding.ui.IllustDetailTourHost
@@ -87,11 +81,10 @@ import com.pixiv.reader.feature.onboarding.ui.NovelDetailTourHost
 import com.pixiv.reader.feature.reader.ui.ReaderRoute
 import com.pixiv.reader.feature.user.ui.BlockedRoute
 import com.pixiv.reader.feature.user.ui.DownloadsRoute
-import com.pixiv.reader.feature.user.ui.HistoryRoute
+import com.pixiv.reader.feature.user.ui.StoredCardsRoute
 import com.pixiv.reader.feature.user.ui.LocalIllustRoute
 import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.user.ui.MeSettingsRoute
-import com.pixiv.reader.feature.user.ui.ReadLaterRoute
 import com.pixiv.reader.feature.user.ui.UserBookmarksRoute
 import com.pixiv.reader.feature.user.ui.UserFollowingRoute
 import com.pixiv.reader.feature.user.ui.UserRoute
@@ -418,7 +411,8 @@ fun PixivNavGraph(
             )
         }
         heroComposable(ROUTE_HISTORY) {
-            HistoryRoute(
+            StoredCardsRoute(
+                later = false,
                 onBack = navigator::back,
                 detailPane = { WorkDetailPaneSlot(it, navigator) },
                 onOpenIllust = navigator::openIllust,
@@ -454,7 +448,8 @@ fun PixivNavGraph(
             )
         }
         heroComposable(ROUTE_READ_LATER) {
-            ReadLaterRoute(
+            StoredCardsRoute(
+                later = true,
                 onBack = navigator::back,
                 detailPane = { WorkDetailPaneSlot(it, navigator) },
                 onOpenIllust = navigator::openIllust,
@@ -596,39 +591,19 @@ fun PixivNavGraph(
             )
         }
         composable(ROUTE_APPEARANCE_SETUP) {
-            val scope = rememberCoroutineScope()
             val activity = LocalActivity.current
-            var saving by remember { mutableStateOf(false) }
-            var errorMessageRes by remember { mutableStateOf<UiStringId?>(null) }
             val config = LocalConfiguration.current
-            AppearanceSetupScreen(
+            AppearanceWizard(
                 host = AndroidAppearance,
                 mode = AppearanceSetupMode.SETTINGS,
                 homeContentWidthPx = homeContentWidth.value?.takeIf { it.first == config }?.second ?: 0,
                 initialDraft = appearanceDraft,
-                saving = saving,
-                errorMessageRes = errorMessageRes,
-                onBack = navigator::back,
-                onApply = { draft ->
-                    if (saving) return@AppearanceSetupScreen
-                    val languageChanged = draft.appLanguage != appearanceDraft.appLanguage
-                    saving = true
-                    errorMessageRes = null
-                    scope.launch {
-                        try {
-                            onApplyAppearanceSetup(draft)
-                            saving = false
-                            navigator.back()
-                            if (languageChanged) activity?.recreate()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Throwable) {
-                            saving = false
-                            errorMessageRes = Res.string.appearance_setup_save_failed
-                        }
-                    }
-                },
-            )
+                onExit = navigator::back,
+            ) { draft ->
+                if (draft != null) onApplyAppearanceSetup(draft)
+                navigator.back()
+                if (draft != null && draft.appLanguage != appearanceDraft.appLanguage) activity?.recreate()
+            }
         }
     }
 

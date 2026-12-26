@@ -1,6 +1,17 @@
 package com.pixiv.reader.feature.user.data
 
+import android.content.Context
+import coil.imageLoader
+import com.pixiv.reader.core.common.model.StorageReview
+import com.pixiv.reader.core.common.model.StorageStore
+import com.pixiv.reader.core.download.DownloadStorage
 import com.pixiv.reader.core.download.DownloadUsage
+import com.pixiv.reader.core.network.feed.FeedSnapshotStore
+import com.pixiv.reader.core.network.session.PixivRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -83,4 +94,43 @@ internal suspend fun measureStorage(
         unusedCheckpoints = downloads.unusedCheckpoints,
         cacheBytes = cache,
     )
+}
+
+class AndroidStorage @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val downloads: DownloadStorage,
+    private val repository: PixivRepository,
+    private val feedSnapshots: FeedSnapshotStore,
+) : StorageStore {
+    private val review = StorageReview<DownloadUsage>()
+
+    override suspend fun previewBytes() = withContext(Dispatchers.IO) { cacheBytes(context.cacheDir) }
+
+    override suspend fun storageUsage(): StorageUsage {
+        review.invalidate()
+        val snapshot = downloads.scan()
+        val usage = withContext(Dispatchers.IO) { measureStorage(context.dataDir, snapshot, context.cacheDir) }
+        return review.record(usage, snapshot)
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    override suspend fun clearCache() {
+        review.invalidate()
+        withContext(Dispatchers.IO) {
+            repository.imageRequests.clear {
+                val loader = context.imageLoader
+                val disk = loader.diskCache
+                disk?.clear()
+                loader.memoryCache?.clear()
+                // 已打开的 Coil 缓存需要保留自己的日志文件。
+                clearCacheFiles(context.cacheDir, disk?.directory?.toFile())
+            }
+        }
+        feedSnapshots.clearAll()
+    }
+
+    override suspend fun cleanUnused(confirmed: StorageUsage): Long {
+        val snapshot = review.take(confirmed) ?: return 0L
+        return downloads.clean(snapshot)
+    }
 }

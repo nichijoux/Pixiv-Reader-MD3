@@ -23,9 +23,6 @@ class NotificationViewModel @Inject constructor(
             pixivRepository.pixivApi.session.run { loggedInUid > 0 && snapshot().generation == generation }
         },
     ) { group, cursor ->
-        val client = pixivRepository.pixivApi
-        val page = client.api.notificationPage(true, group, cursor)
-        check(client === pixivRepository.pixivApi)
-        page.pageBatch()
+        pixivRepository.request { notificationPage(true, group, cursor) }.pageBatch()
     }
 }

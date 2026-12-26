@@ -21,7 +21,7 @@ class UserListViewModel @Inject constructor(
     val pages = UserPages(
         viewModelScope, savedStateHandle.get<Long>("userId") ?: savedStateHandle.get<Long>("illustId") ?: 0L,
         pixivRepository.pixivApi.session.loggedInUid, UserEntry::work,
-        fetch = { request, cursor -> pixivRepository.api.userEntries(request, cursor, ::UserEntry) },
+        fetch = { request, cursor -> pixivRepository.request { userEntries(request, cursor, ::UserEntry) } },
     )
 
     fun toggleFollowUser(userId: Long, nowFollowed: Boolean) =

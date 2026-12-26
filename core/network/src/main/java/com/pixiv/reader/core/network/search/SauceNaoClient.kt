@@ -9,8 +9,6 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -24,18 +22,14 @@ class SauceNaoClient @Inject constructor(
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .retryOnConnectionFailure(false)
-            .build()
+            .sourceClient()
     }
 
     suspend fun searchByUri(
         imageUri: Uri,
         apiKey: String? = null,
     ): SourceResults = withContext(Dispatchers.IO) {
-        val jpeg = compressImageForUpload(imageUri) ?: throw SourceSearchException(SourceSearchException.EMPTY_IMAGE)
-        currentCoroutineContext().ensureActive()
-        httpClient.searchSources(jpeg, apiKey.orEmpty(), USER_AGENT)
+        httpClient.searchSources(compressImageForUpload(imageUri), apiKey.orEmpty(), USER_AGENT)
     }
 
     /** 按最长边 1024px 二次幂降采样并转 JPEG，兼顾搜图准确率与上传速度。 */
@@ -59,7 +53,7 @@ class SauceNaoClient @Inject constructor(
         return try {
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            out.toByteArray().takeIf { it.isNotEmpty() }
+            out.toByteArray()
         } finally {
             bitmap.recycle()
         }

@@ -32,10 +32,10 @@ object AndroidAppearance : AppearanceHost {
     @Composable
     override fun window(): AppearanceWindow {
         val configuration = LocalConfiguration.current
-        return AppearanceWindow(
-            screenWidthDp = configuration.screenWidthDp,
-            landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
-                configuration.screenWidthDp > configuration.screenHeightDp,
+        return AppearanceWindow.measure(
+            configuration.screenWidthDp,
+            configuration.screenHeightDp,
+            landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
             dynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
         )
     }

@@ -11,6 +11,11 @@ import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.feedbackFailure
 import com.pixiv.reader.core.ui.component.feedback.messageId
+import com.pixiv.reader.core.ui.component.feedback.LibraryEdits
+import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
+import com.pixiv.reader.core.ui.component.feedback.NotificationType
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.InteractionVersion
 import androidx.compose.runtime.*
@@ -24,6 +29,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.StringResource
+
+@Composable
+fun AppUi.rememberLibraryEdits(): LibraryEdits {
+    val notices = LocalNotificationHostState.current
+    val undo = stringResource(Res.string.action_undo)
+    return remember(this, notices, undo) {
+        LibraryEdits(launch = { action -> runTask(block = action) }) { message, args, action ->
+            val text = if (args.isEmpty()) getString(message) else getString(message, *args.toTypedArray())
+            notices?.show(text, NotificationType.Info, undo, action)
+        }
+    }
+}
 
 data class AppNotice(val text: StringResource, val type: MessageType)
 

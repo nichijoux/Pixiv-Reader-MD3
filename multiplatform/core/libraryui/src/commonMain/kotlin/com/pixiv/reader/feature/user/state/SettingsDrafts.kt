@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.user.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.network.translate.TranslationSettings
 
@@ -36,4 +37,32 @@ class SettingsDrafts {
         network = null
         translation = null
     }
+}
+
+// 写入由账号或 ViewModel 的作用域承载。切换语言必须等提交完成，不能由销毁中的页面负责落盘。
+class SettingsEditor(
+    private val launch: (suspend () -> Unit) -> Unit,
+    private val persist: suspend (SettingsChange) -> Unit,
+) {
+    var switchingLanguage by mutableStateOf(false)
+        private set
+
+    fun save(change: SettingsChange) = launch { persist(change) }
+
+    fun setLanguage(language: String, applied: () -> Unit) {
+        if (switchingLanguage) return
+        switchingLanguage = true
+        launch {
+            try {
+                persist(SettingsChange(appLanguage = language))
+                applied()
+            } finally {
+                switchingLanguage = false
+            }
+        }
+    }
+
+    fun saveTemplates(single: String, series: String) = save(
+        SettingsChange(novelFileNameTemplate = single, novelFileNameTemplateSeries = series),
+    )
 }

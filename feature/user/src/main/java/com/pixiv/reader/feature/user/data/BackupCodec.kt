@@ -6,9 +6,8 @@ import com.pixiv.reader.core.common.model.BackupReadLaterItem
 import com.pixiv.reader.core.common.model.BackupReadingProgressItem
 import com.pixiv.reader.core.common.model.BackupSearchHistoryItem
 import com.pixiv.reader.core.common.model.LocalBackupDocument
-import com.pixiv.reader.core.common.model.checkedV1
-import com.pixiv.reader.core.common.model.portablePreferences
-import com.pixiv.reader.core.common.model.projectPayloads
+import com.pixiv.reader.core.common.model.encodeBackup
+import com.pixiv.reader.core.common.model.decodeBackup
 import com.pixiv.reader.core.common.model.validHistory
 import com.pixiv.reader.core.common.model.validLater
 import com.pixiv.reader.core.common.model.validProgress
@@ -21,14 +20,9 @@ import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 object BackupCodec {
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
-    fun encode(doc: LocalBackupDocument): String =
-        gson.toJson(doc.checkedV1().projectPayloads().copy(preferences = doc.preferences?.portablePreferences()))
+    fun encode(doc: LocalBackupDocument): String = gson.encodeBackup(doc)
 
-    fun decode(json: String): LocalBackupDocument {
-        val parsed = gson.fromJson(json, LocalBackupDocument::class.java)
-            ?: throw IllegalArgumentException("empty_backup")
-        return parsed.checkedV1().projectPayloads()
-    }
+    fun decode(json: String): LocalBackupDocument = gson.decodeBackup(json, requireVersion = false)
 
     fun BrowseHistoryEntity.toBackupItem() = BackupHistoryItem(
         targetType = targetType,

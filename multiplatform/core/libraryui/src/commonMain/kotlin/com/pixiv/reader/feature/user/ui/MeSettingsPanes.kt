@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.feature.user.data.storageSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -132,8 +133,10 @@ fun wallpaperSummary(interval: AutoWallpaperInterval): String =
     stringResource(Res.string.me_settings_desktop_summary_wallpaper_on, autoWallpaperIntervalLabel(interval))
 
 @Composable
-fun storageSummary(size: String, directory: String): String =
-    "${stringResource(Res.string.me_cache_size, size)} · $directory"
+fun storageSummary(bytes: Long?, directory: String): String {
+    val size = bytes?.let(::storageSize) ?: stringResource(Res.string.me_cache_calculating)
+    return "${stringResource(Res.string.me_cache_size, size)} · $directory"
+}
 
 fun settingsCategoryPaneWidth(availableWidth: Dp, allowCategorySwitch: Boolean): Dp {
     if (!allowCategorySwitch || classifyWindowWidth(availableWidth.value.toInt()) != WindowSizeClass.Expanded) {

@@ -1,10 +1,11 @@
 package com.pixiv.reader.shared.library
 
+import com.pixiv.reader.feature.user.state.SettingsEditor
+import com.pixiv.reader.core.datastore.SettingsSnapshot
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
 import com.pixiv.reader.core.common.config.AutoWallpaperTarget
-import com.pixiv.reader.core.common.config.WidgetSource
 import com.pixiv.reader.core.common.config.detailImage
 import com.pixiv.reader.core.common.model.WallpaperEntry
 import com.pixiv.reader.core.common.model.WallpaperPlan
@@ -111,32 +112,16 @@ fun rememberWallpaperRotation(app: AppUi, artwork: ArtworkLoader, prefs: Prefere
 }
 
 @Composable
-internal fun WallpaperPreferences(saved: Preferences) {
+internal fun WallpaperPreferences(settings: SettingsSnapshot, editor: SettingsEditor) {
     val app = LocalApp.current
     val rotation = LocalWallpaperRotation.current
     val session by app.accounts.state.collectAsState()
     var confirm by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    fun save(update: (Preferences) -> Preferences) {
-        app.runTask { app.changePreferences(update) }
-    }
     MeDesktopWallpaperSection(
-        widgetSource = WidgetSource.DAILY_RANKING,
-        widgetShowInfo = false,
-        autoWallpaperEnabled = saved.autoWallpaper,
-        autoWallpaperSource = AutoWallpaperSource.from(saved.wallpaperSource),
-        autoWallpaperTarget = AutoWallpaperTarget.HOME,
-        autoWallpaperInterval = AutoWallpaperInterval.from(saved.wallpaperInterval),
-        autoWallpaperWifiOnly = saved.wallpaperUnmetered,
-        onSetWidgetSource = null,
-        onSetWidgetShowInfo = null,
-        onSetAutoWallpaperEnabled = { enabled ->
-            if (enabled) confirm = true else save { it.copy(autoWallpaper = false) }
-        },
-        onSetAutoWallpaperSource = { source -> save { it.copy(wallpaperSource = source.value) } },
-        onSetAutoWallpaperTarget = null,
-        onSetAutoWallpaperInterval = { interval -> save { it.copy(wallpaperInterval = interval.value) } },
-        onSetAutoWallpaperWifiOnly = { unmetered -> save { it.copy(wallpaperUnmetered = unmetered) } },
+        settings = settings,
+        editor = editor,
+        requestEnable = { confirm = true },
         onApplyWallpaperNow = {
             if (!busy) {
                 busy = true
@@ -163,7 +148,7 @@ internal fun WallpaperPreferences(saved: Preferences) {
         onDismiss = { confirm = false },
         onConfirm = {
             confirm = false
-            save { it.copy(autoWallpaper = true, lastWallpaperTime = now()) }
+            app.runTask { app.changePreferences { it.copy(autoWallpaper = true, lastWallpaperTime = now()) } }
         },
     )
 }

@@ -52,6 +52,9 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
 import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.feature.novel.state.ReadingShelf
+import com.pixiv.reader.shared.ReadingPlace
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.list.animateFeedItem
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -62,19 +65,6 @@ import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
-/** 展示用字段与本地进度主键分离，打开和移除操作仍交回原对象。 */
-data class ResumeCard<T>(
-    val source: T,
-    val novelId: Long,
-    val sourceKey: String,
-    val title: String?,
-    val coverUrl: String?,
-    val percentage: Int,
-    val chapterOrder: Int,
-    val format: String = sourceKey.substringBefore(':'),
-    val scope: String = sourceKey.substringAfter(':'),
-)
-
 private val CardWidth = 236.dp
 private val CoverWidth = 45.dp
 private val CoverHeight = 60.dp
@@ -82,15 +72,29 @@ private val ProgressBarHeight = 4.dp
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ContinueReadingLayout(
-    entries: List<ResumeCard<T>>,
-    onOpenReader: (T) -> Unit,
-    onRemoveEntry: (T) -> Unit,
-    onClearAll: () -> Unit,
+fun ContinueReadingLayout(
+    shelf: ReadingShelf,
+    entries: List<ReadingPlace>,
+    onOpenReader: (ReadingPlace) -> Unit,
     modifier: Modifier = Modifier,
+    clearConfirmation: String? = null,
+    localLabels: (ReadingPlace) -> Pair<String, String> = { entry ->
+        entry.sourceKey.substringBefore(':') to entry.sourceKey.substringAfter(':')
+    },
 ) {
+    var confirm by remember(shelf) { mutableStateOf(false) }
+    if (confirm && clearConfirmation != null) ConfirmDialog(
+        title = stringResource(Res.string.novel_clear_online_progress),
+        message = clearConfirmation,
+        confirmText = stringResource(Res.string.common_confirm),
+        onDismiss = { confirm = false },
+        onConfirm = {
+            confirm = false
+            shelf.clearOnline()
+        },
+    )
     // 保留退场动画期间的最后一帧内容，避免清空缓存时高度瞬间塌陷
-    var displayEntries by remember { mutableStateOf(entries) }
+    var displayEntries by remember(shelf) { mutableStateOf(entries) }
     if (entries.isNotEmpty()) {
         displayEntries = entries
     }
@@ -117,7 +121,7 @@ fun <T> ContinueReadingLayout(
                     modifier = Modifier.weight(1f),
                 )
                 if (displayEntries.any { it.sourceKey.isEmpty() }) TextButton(
-                    onClick = onClearAll,
+                    onClick = { if (clearConfirmation == null) shelf.clearOnline() else confirm = true },
                     shape = AppShapes.pill,
                     contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
                     modifier = Modifier.padding(bottom = Spacing.xsPlus),
@@ -143,8 +147,9 @@ fun <T> ContinueReadingLayout(
                 items(displayEntries, key = { "${it.novelId}:${it.sourceKey}" }) { entry ->
                     ContinueReadingCard(
                         entry = entry,
-                        onClick = { onOpenReader(entry.source) },
-                        onRemove = { onRemoveEntry(entry.source) },
+                        localLabels = localLabels,
+                        onClick = { onOpenReader(entry) },
+                        onRemove = { shelf.remove(entry) },
                         modifier = animateFeedItem(Modifier, motion),
                     )
                 }
@@ -155,7 +160,8 @@ fun <T> ContinueReadingLayout(
 
 @Composable
 private fun ContinueReadingCard(
-    entry: ResumeCard<*>,
+    entry: ReadingPlace,
+    localLabels: (ReadingPlace) -> Pair<String, String>,
     onClick: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
@@ -164,7 +170,7 @@ private fun ContinueReadingCard(
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val badgeAlpha = if (dark) 0.18f else 0.12f
     val progress = entry.percentage.coerceIn(0, 100)
-    val title = entry.title?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.novel_resume_untitled)
+    val title = entry.title.takeIf { it.isNotBlank() } ?: stringResource(Res.string.novel_resume_untitled)
     val interaction = remember { MutableInteractionSource() }
     val haptic = rememberHapticCue()
 
@@ -252,8 +258,8 @@ private fun ContinueReadingCard(
                 Text(
                     text = when {
                         entry.sourceKey.isNotEmpty() -> {
-                            val format = entry.format.let { if (it == "MARKDOWN") "MD" else it }
-                            val scope = entry.scope
+                            val (extension, scope) = localLabels(entry)
+                            val format = if (extension == "MARKDOWN") "MD" else extension
                             val label = when {
                                 scope == "series" -> Res.string.novel_resume_local_series
                                 scope.startsWith("partial") -> Res.string.novel_resume_local_partial

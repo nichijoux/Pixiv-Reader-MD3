@@ -28,7 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
@@ -64,13 +64,12 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory, Star
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         appCardActions.start(appScope)
         appScope.launch(Dispatchers.IO) {
-            userPreferences.get().disclaimerAcceptedVersion.first { disclaimerConfirmed(it) }
+            awaitBackgroundWork()
             startServices(appScope)
         }
     }
 
-    override suspend fun acceptsBackgroundWork() =
-        disclaimerConfirmed(userPreferences.get().disclaimerAcceptedVersion.first())
+    override val accepted get() = userPreferences.get().disclaimerAcceptedVersion.map { disclaimerConfirmed(it) }
 
     private fun startServices(appScope: CoroutineScope) {
         // 旧版离线残留目录移到后台 IO 线程清理，避免阻塞冷启动主线程
@@ -128,7 +127,7 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory, Star
         get() = Configuration.Builder().build()
 
     override fun newImageLoader(): ImageLoader {
-        val diskCacheBytes = runCatching { readStartupPrefsSync(this).imageCacheLimit.bytes }
+        val diskCacheBytes = runCatching { readStartupPrefsSync(this).device.values.cacheLimit.bytes }
             .getOrDefault(IMAGE_DISK_CACHE_BYTES)
         val repository = pixivRepository.get()
         return ImageLoader.Builder(this)

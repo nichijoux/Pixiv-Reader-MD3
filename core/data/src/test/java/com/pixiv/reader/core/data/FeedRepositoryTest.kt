@@ -11,6 +11,7 @@ import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.model.TrendingTagsResponse
 import com.pixiv.api.model.User
 import com.pixiv.api.network.AppApi
+import com.pixiv.reader.core.network.AppRequests
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelChannel
@@ -47,7 +48,7 @@ class FeedRepositoryTest {
         val api = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AppApi::class.java)) { _, method, _ ->
             reply(method.name)
         } as AppApi
-        return FeedRepository({ api }, FeedSnapshotStore(dao, session))
+        return FeedRepository({ AppRequests(api) }, FeedSnapshotStore(dao, session))
     }
 
     @Test

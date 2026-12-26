@@ -10,6 +10,7 @@ import com.pixiv.reader.core.interaction.InteractionVersion
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.BookmarkDetail
 import com.pixiv.api.network.AppApi
+import com.pixiv.reader.core.network.AppRequests
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,16 +24,16 @@ import javax.inject.Singleton
 /** 切换账号时由 SessionRepository 一并清空收藏、关注与两类追更状态。 */
 @Singleton
 class FavoriteActions private constructor(
-    private val currentApi: () -> AppApi,
+    private val currentApi: () -> AppRequests,
     private val version: () -> InteractionVersion,
 ) {
-    internal constructor(api: AppApi) : this({ api }, { InteractionVersion(0, Unit) })
+    internal constructor(api: AppApi) : this({ AppRequests(api) }, { InteractionVersion(0, Unit) })
     @Inject constructor(pixivRepository: PixivRepository) :
-        this({ pixivRepository.api }, pixivRepository::interactionVersion)
+        this({ pixivRepository.request }, pixivRepository::interactionVersion)
 
     private val _sessionResets = MutableStateFlow(0L)
     val sessionResets = _sessionResets.asStateFlow()
-    private val api get() = currentApi()
+    internal val api get() = currentApi()
     fun interactionVersion() = version()
 
     fun connectionCheck(): () -> Boolean {

@@ -15,6 +15,6 @@ class PixivisionViewModel @Inject constructor(
 ) : androidx.lifecycle.ViewModel() {
 
     val articles = FeedChannel(PageController<ArticlePreview>(keyOf = ArticlePreview::id)) {
-        pixivRepository.api.articlePage(it).pageBatch()
+        pixivRepository.request { articlePage(it) }.pageBatch()
     }
 }

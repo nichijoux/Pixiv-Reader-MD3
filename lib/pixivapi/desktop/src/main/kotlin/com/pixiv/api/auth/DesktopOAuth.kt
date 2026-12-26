@@ -4,8 +4,6 @@ import ceui.pixiv.login.PixivOAuthClient
 import ceui.pixiv.login.PixivOAuthConfig
 import ceui.pixiv.login.PixivOAuthResult
 import ceui.pixiv.login.VerifierStore
-import com.google.gson.Gson
-import com.google.gson.JsonParseException
 import java.io.InterruptedIOException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
@@ -69,19 +67,11 @@ class DesktopOAuth(private val client: PixivOAuthClient) {
             }
             is PixivOAuthResult.Success -> Unit
         }
-        val account = try {
-            gson.fromJson(result.rawBody, AccountResponse::class.java)
-        } catch (_: JsonParseException) {
-            null
-        }
-        if (account == null || account.access_token.isNullOrBlank() || account.refresh_token.isNullOrBlank() ||
-            (account.user?.id ?: 0L) <= 0L) throw DesktopOAuthFailure(DesktopOAuthFailure.Problem.RESPONSE)
-        return account
+        return result.account() ?: throw DesktopOAuthFailure(DesktopOAuthFailure.Problem.RESPONSE)
     }
 
     companion object {
         private val random = SecureRandom()
-        private val gson = Gson()
 
         fun buildClients(session: SessionManager, network: PixivNetwork, onInvalidRefreshToken: () -> Unit) =
             PixivClient.assemble(session, network, false, onInvalidRefreshToken) { createClient(it) }

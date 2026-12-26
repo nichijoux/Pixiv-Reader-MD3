@@ -319,7 +319,7 @@ class FavoriteActionsTest {
             }
         }
         val actions = FavoriteActions(api)
-        val editor = BookmarkEditor(this, { api }, actions, "novel", { selectedId }, { 0L })
+        val editor = BookmarkEditor(this, actions, "novel", { selectedId }, { 0L })
         editor.onTargetLoaded(true)
         runCurrent()
         editor.open()
@@ -353,7 +353,7 @@ class FavoriteActionsTest {
             }
         }
         val actions = FavoriteActions(api)
-        val detail = BookmarkEditor(backgroundScope, { api }, actions, "illust", { 5L }, { 0L })
+        val detail = BookmarkEditor(backgroundScope, actions, "illust", { 5L }, { 0L })
         detail.observeConfirmedEdits()
         detail.onTargetLoaded(false)
         actions.toggleIllustFavorite(5, true, "private", listOf("星"))

@@ -10,7 +10,10 @@ import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
-import com.pixiv.reader.core.database.entity.ReadingProgressEntity
+import com.pixiv.reader.core.interaction.removal
+import com.pixiv.reader.shared.ReadingPlace
+import com.pixiv.reader.shared.ReadingStore
+import kotlinx.coroutines.flow.map
 import com.pixiv.reader.core.network.feed.novelDetail
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -53,10 +56,10 @@ class NovelRepository @Inject constructor(
     private val client: PixivRepository,
     private val progress: ReadingProgressDao,
     private val history: BrowseHistoryDao,
-) {
+) : ReadingStore {
     private val gson = Gson()
 
-    suspend fun detail(id: Long) = client.api.novelDetail(id)
+    suspend fun detail(id: Long) = client.request { novelDetail(id) }
 
     suspend fun recordVisit(novel: Novel) = history.replaceTop(
         BrowseHistoryEntity(
@@ -70,11 +73,16 @@ class NovelRepository @Inject constructor(
 
     suspend fun onlineProgress(id: Long) = progress.getByNovel(id)
 
-    fun recentReading() = progress.readableProgress(context)
+    override val recentBooks get() = progress.readableProgress(context).map { rows ->
+        rows.map { row ->
+            ReadingPlace(row.novelId, row.sourceKey, row.charOffset, row.title.orEmpty(),
+                row.percentage, row.coverUrl, row.seriesId, row.chapterOrder)
+        }
+    }
 
-    suspend fun removeReading(entry: ReadingProgressEntity) = progress.takeReadingProgress(entry)
-    suspend fun clearReading() = progress.takeOnlineProgress(null)
+    override suspend fun removePosition(id: Long, source: String) =
+        progress.takeReadingProgress(id, source).removal(progress::restoreReadingProgress)
 
-    // 撤销期间可能出现新的阅读记录，复用备份合并规则以保留较新的进度。
-    suspend fun undoRemoval(snapshot: List<ReadingProgressEntity>) = progress.restoreReadingProgress(snapshot)
+    override suspend fun clearOnlinePositions() =
+        progress.takeOnlineProgress(null).removal(progress::restoreReadingProgress)
 }

@@ -5,9 +5,6 @@ import com.google.gson.JsonObject
 fun JsonObject.optString(key: String, default: String = ""): String =
     get(key)?.takeIf { !it.isJsonNull }?.asString ?: default
 
-internal fun JsonObject.optStringOrNull(key: String): String? =
-    get(key)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotEmpty() }
-
 fun JsonObject.optInt(key: String, default: Int = 0): Int =
     get(key)?.takeIf { !it.isJsonNull }?.asInt ?: default
 

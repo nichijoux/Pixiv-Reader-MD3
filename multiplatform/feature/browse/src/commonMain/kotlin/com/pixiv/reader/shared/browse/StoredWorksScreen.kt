@@ -1,88 +1,51 @@
 package com.pixiv.reader.shared.browse
 
-import com.pixiv.reader.core.interaction.LocalResult
-import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
-import com.pixiv.reader.core.ui.component.feedback.NotificationType
+import com.pixiv.reader.feature.user.state.StoredItems
+import com.pixiv.reader.core.common.model.selectState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
-import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
-import com.pixiv.reader.core.ui.component.layout.SegmentedPager
-import com.pixiv.reader.feature.user.state.HistoryFilter
 import com.pixiv.reader.feature.user.ui.StoredWorkLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun StoredWorksScreen(state: BrowseState) {
     val app = LocalApp.current
-    val notices = LocalNotificationHostState.current
-    val undo = stringResource(Res.string.action_undo)
+    val edits = app.rememberLibraryEdits()
     val later = state.initial.feed == Feed.LATER
-    val tabs = remember(later) { HistoryFilter.entries.filterNot { later && it == HistoryFilter.USER } }
-    val pager = rememberPagerState(tabs.indexOfFirst { it.targetType == state.query.contentType }.coerceAtLeast(0)) {
-        tabs.size
-    }
-    fun query(tab: HistoryFilter) = state.initial.copy(contentType = tab.targetType)
-    val active = query(tabs[pager.currentPage])
-    StoredWorkLayout(
-        title = stringResource(state.initial.feed.label()),
-        onBack = detailPaneBackAction(state.selection, app.back),
-        canClear = state.results(active).hasVisible,
-        onClear = {
-            state.pane.close()
-            app.runTask {
-                val result = app.localActions.clearStored(active.contentType, later) {
-                    val removed = app.library.clearStored(active)
-                    if (removed.count == 0) null else LocalResult(removed.count, removed.restore)
-                } ?: return@runTask
-                val message = if (later) Res.string.read_later_cleared_count else Res.string.history_cleared_count
-                notices?.show(getString(message, result.count), NotificationType.Info, undo) {
-                    app.runTask { result.undo() }
-                }
-            }
-        },
-    ) { modifier ->
-        ListDetailOverlay(
-            selected = state.selection,
-            onClose = state.pane::close,
-            modifier = modifier.fillMaxSize(),
-            listContent = { width, pane ->
-                AdaptiveContentBox(maxWidth = width) {
-                    Column(Modifier.fillMaxSize()) {
-                        SegmentedPager(
-                            tabs = tabs,
-                            state = pager,
-                            onSelect = { state.choose(query(it)) },
-                            tabLabel = { it.labelRes },
-                            pagerModifier = Modifier.weight(1f),
-                        ) { _, tab ->
-                            val q = query(tab)
-                            val empty = when (tab) {
-                                HistoryFilter.ILLUST -> if (later) Res.string.read_later_empty_illust_title else Res.string.history_empty_illust
-                                HistoryFilter.NOVEL -> if (later) Res.string.read_later_empty_novel_title else Res.string.history_empty_novel
-                                HistoryFilter.USER -> Res.string.history_empty_user
-                            }
-                            FeedList(q, state.results(q), state.selection, { work ->
-                                state.pane.open(work, pane && (work.isImage || work.isNovel)) {
-                                    app.navigate(Destination.Detail(it))
-                                }
-                            }, Modifier.fillMaxSize(), empty = empty)
-                        }
-                    }
-                }
+    val prefs by app.library.preferences.collectAsState()
+    val rules = remember(prefs, state) { prefs.feedFilter(state.initial) }
+    val scope = rememberCoroutineScope()
+    fun query(type: String) = state.initial.copy(contentType = type)
+    val items = remember(state, app, app.catalog, rules, edits) {
+        StoredItems(
+            scope, later, app.localActions, edits, Work::id,
+            observe = { type ->
+                val q = query(type)
+                state.results(q).controllerFor(app, q, rules).pages.state.selectState { it.items }
             },
-            detailPane = {
-                state.pane.Content { selected ->
-                    WorkDetail(selected, state.pane::close, state.pane::replace)
-                }
-            },
+            take = { type -> app.library.clearStored(query(type)) },
         )
+    }
+    var opened by remember(state) { mutableStateOf<Work?>(null, referentialEqualityPolicy()) }
+    StoredWorkLayout(
+        items = items,
+        pane = state.pane,
+        // 从详情继续浏览的相邻作品可能不在本地列表中，只监听由列表打开的那一项。
+        selectedId = { work -> work.id.takeIf { work === opened } },
+        onBack = app.back,
+        detail = { WorkDetail(it, state.pane::close, state.pane::replace) },
+        initialType = state.query.contentType,
+        onSelect = { state.choose(query(it.targetType)) },
+    ) { tab, _, pane ->
+        val q = query(tab.targetType)
+        FeedList(q, state.results(q), state.selection, { work ->
+            opened = work
+            state.pane.open(work, pane && (work.isImage || work.isNovel)) {
+                app.navigate(Destination.Detail(it))
+            }
+        }, Modifier.fillMaxSize(), empty = tab.empty(later))
     }
 }

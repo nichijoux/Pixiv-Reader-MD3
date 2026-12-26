@@ -12,6 +12,8 @@ object AppLanguage {
         else -> SYSTEM
     }
 
+    fun explicitTag(language: String?): String? = from(language).takeUnless { it == SYSTEM }
+
     fun requestCode(localeTag: String): String {
         val tags = localeTag.split('-', '_')
         return when (tags.first().lowercase()) {

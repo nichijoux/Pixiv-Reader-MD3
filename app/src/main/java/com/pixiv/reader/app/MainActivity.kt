@@ -86,8 +86,6 @@ import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.common.config.ContentFilterConfig
-import com.pixiv.reader.core.common.config.IllustDisplayConfig
-import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.config.pixivLanguageCode
 import com.pixiv.reader.core.common.config.CURRENT_DISCLAIMER_VERSION
@@ -117,13 +115,12 @@ import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.input.VolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.launchApkInstall
 import com.pixiv.reader.feature.onboarding.R as OnboardingR
-import com.pixiv.reader.core.ui.UiStringId
-import com.pixiv.reader.shared.resources.Res
-import com.pixiv.reader.shared.resources.appearance_setup_save_failed
-import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupDraft
 import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
 import com.pixiv.reader.feature.onboarding.ui.AndroidAppearance
-import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupScreen
+import com.pixiv.reader.feature.onboarding.ui.AppearanceWizard
+import com.pixiv.reader.feature.onboarding.ui.appearanceDraft
+import com.pixiv.reader.feature.onboarding.ui.changes
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.user.R as UserR
@@ -145,7 +142,6 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Locale
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
@@ -226,9 +222,9 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val initialStartupPrefs = readStartupPrefsSync(this)
-        applyPrivacyScreenFlag(initialStartupPrefs.privacyScreenEnabled)
-        appLockEnabledState = initialStartupPrefs.appLockEnabled
-        if (initialStartupPrefs.appLockEnabled && DeviceAuthSupport.isAvailable(this)) {
+        applyPrivacyScreenFlag(initialStartupPrefs.device.privacyScreenEnabled)
+        appLockEnabledState = initialStartupPrefs.device.appLockEnabled
+        if (initialStartupPrefs.device.appLockEnabled && DeviceAuthSupport.isAvailable(this)) {
             isAppLocked = true
         }
         // 清空 launchIntent.data 防止 NavHost 装载图时提前消费，统一等引导与会话就绪后再导航
@@ -266,8 +262,6 @@ class MainActivity : ComponentActivity() {
             }
             var savingDisclaimer by remember { mutableStateOf(false) }
             var disclaimerSaveError by remember { mutableStateOf<String?>(null) }
-            var savingAppearanceSetup by remember { mutableStateOf(false) }
-            var appearanceSetupErrorRes by remember { mutableStateOf<UiStringId?>(null) }
             var pendingLanguageRecreate by remember { mutableStateOf(false) }
             val resolvedStartupStage = resolveStartupStage(
                 disclaimerAcceptedVersion = disclaimerAcceptedVersion,
@@ -290,27 +284,10 @@ class MainActivity : ComponentActivity() {
                 remember { userPreferences.tours(tourOwner) }.collectAsStateWithLifecycle(initialValue = null)
             }
             fun showTour(tour: Tour) = seenTours?.let { tour.visible(it, isLoggedIn) } == true
-            val fontScale by userPreferences.appFontScaleOverride.collectAsStateWithLifecycle(
-                initialValue = AppFontScale.overrideOrNull(startupPrefs.appFontScale, startupPrefs.appFontFollowsSystem),
-            )
-            val themeMode by userPreferences.themeMode.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.themeMode,
-            )
-            val dynamicColor by userPreferences.dynamicColor.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.dynamicColor,
-            )
-            val colorStyleEnabled by userPreferences.colorStyleEnabled.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.colorStyleEnabled,
-            )
-            val bottomNavBarStyle by userPreferences.bottomNavBarStyle.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.bottomNavBarStyle,
-            )
-            val appLockEnabled by userPreferences.appLockEnabled.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.appLockEnabled,
-            )
-            val privacyScreenEnabled by userPreferences.privacyScreenEnabled.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.privacyScreenEnabled,
-            )
+            val device by userPreferences.deviceSettings.collectAsStateWithLifecycle(initialValue = startupPrefs.device)
+            val settings = device.values
+            val appLockEnabled = device.appLockEnabled
+            val privacyScreenEnabled = device.privacyScreenEnabled
             LaunchedEffect(appLockEnabled) {
                 appLockEnabledState = appLockEnabled
                 if (!appLockEnabled) isAppLocked = false
@@ -320,7 +297,7 @@ class MainActivity : ComponentActivity() {
             }
             val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle(initialValue = true)
             val isUnmetered by networkMonitor.isUnmetered.collectAsStateWithLifecycle(initialValue = false)
-            val isDark = themeMode.isDark(isSystemInDarkTheme())
+            val isDark = settings.theme.isDark(isSystemInDarkTheme())
             val notificationHostState = androidx.compose.runtime.key(generation) { rememberNotificationHostState() }
             val updateRelease = remember { mutableStateOf<AppRelease?>(null) }
             val context = LocalContext.current
@@ -399,38 +376,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            // 三层触发（ON_RESUME / 登录态就绪 / 800ms 兜底）防冷启动首帧或会话恢复晚于首次 ON_RESUME 漏检
-            val clipboardLinkPrompt by userPreferences.clipboardLinkPrompt.collectAsStateWithLifecycle(
-                initialValue = true
-            )
-            val hideR18 by userPreferences.hideR18.collectAsStateWithLifecycle(initialValue = false)
-            val hideAi by userPreferences.hideAi.collectAsStateWithLifecycle(initialValue = false)
-            val appLanguage by userPreferences.appLanguage.collectAsStateWithLifecycle(
-                initialValue = startupPrefs.appLanguage,
-            )
-            val display by userPreferences.illustDisplay.collectAsStateWithLifecycle(
-                initialValue = IllustDisplayConfig(compactCard = startupPrefs.illustCompactCard),
-            )
+            val display = settings.display
             var pendingCompactCard by remember { mutableStateOf<Boolean?>(null) }
             LaunchedEffect(display.compactCard, pendingCompactCard) {
                 if (pendingCompactCard == display.compactCard) pendingCompactCard = null
             }
             val effectiveCompactCard = pendingCompactCard ?: display.compactCard
-            val currentAppearanceDraft = AppearanceSetupDraft(
-                appLanguage = appLanguage,
-                themeMode = themeMode,
-                dynamicColor = dynamicColor,
-                colorStyleEnabled = colorStyleEnabled,
-                bottomNavBarStyle = bottomNavBarStyle,
-                illustCompactCard = effectiveCompactCard,
-                waterfallColumnsPortrait = display.portraitColumns,
-                waterfallColumnsLandscape = display.landscapeColumns,
-            )
+            val currentAppearanceDraft = settings.appearanceDraft().copy(illustCompactCard = effectiveCompactCard)
             val onCompactCardChange = remember {
                 { compact: Boolean ->
                     pendingCompactCard = compact
                     lifecycleScope.launch {
-                        runCatching { userPreferences.setIllustCompactCard(compact) }
+                        runCatching { userPreferences.saveSettings(SettingsChange(illustCompactCard = compact)) }
                             .onFailure {
                                 if (pendingCompactCard == compact) pendingCompactCard = null
                             }
@@ -438,13 +395,12 @@ class MainActivity : ComponentActivity() {
                     Unit
                 }
             }
-            val volumeKeyPaging by userPreferences.viewerVolumeKeyPaging.collectAsStateWithLifecycle(initialValue = false)
             val navController = rememberNavController()
             val navigator = remember(navController) { AppNavigator(navController) }
             val clipboard = rememberSaveable(generation, saver = clipboardLinksSaver) { ClipboardLinks() }
             var commandPaletteOpen by rememberSaveable(generation) { mutableStateOf(false) }
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
-            val allowPrompt by rememberUpdatedState(startupReady && isLoggedIn && clipboardLinkPrompt)
+            val allowPrompt by rememberUpdatedState(startupReady && isLoggedIn && settings.clipboardPrompt)
             val windowInfo = LocalWindowInfo.current
             fun openDownloadsRoute() {
                 if (navController.currentDestination?.route != com.pixiv.reader.app.navigation.ROUTE_DOWNLOADS) {
@@ -475,11 +431,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            AppTheme(fontScale, isDark, dynamicColor) {
+            AppTheme(settings.fontOverride, isDark, settings.dynamicColor) {
                 CompositionLocalProvider(
-                    LocalColorStyleEnabled provides colorStyleEnabled,
-                    LocalBottomNavBarStyle provides bottomNavBarStyle,
-                    LocalContentFilter provides ContentFilterConfig(hideR18 = hideR18, hideAi = hideAi),
+                    LocalColorStyleEnabled provides settings.colorful,
+                    LocalBottomNavBarStyle provides settings.navigation,
+                    LocalContentFilter provides ContentFilterConfig(hideR18 = settings.hideAdult, hideAi = settings.hideAi),
                     LocalIllustDisplayConfig provides display.copy(
                         compactCard = effectiveCompactCard, isUnmeteredNetwork = isUnmetered,
                     ),
@@ -487,7 +443,7 @@ class MainActivity : ComponentActivity() {
                     LocalIsOnline provides isOnline,
                     LocalOpenDownloads provides (if (isLoggedIn) ::openDownloadsRoute else null),
                     LocalVolumeKeyDispatcher provides volumeKeyDispatcher,
-                    LocalVolumeKeyPagingEnabled provides volumeKeyPaging,
+                    LocalVolumeKeyPagingEnabled provides settings.volumePaging,
                 ) {
                     StartupFlow(
                         stage = startupStage,
@@ -544,52 +500,22 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         appearance = {
-                            AppearanceSetupScreen(
+                            AppearanceWizard(
                                 host = AndroidAppearance,
                                 mode = AppearanceSetupMode.STARTUP,
                                 initialDraft = currentAppearanceDraft,
-                                saving = savingAppearanceSetup,
-                                errorMessageRes = appearanceSetupErrorRes,
-                                onApply = { draft ->
-                                    if (savingAppearanceSetup) return@AppearanceSetupScreen
-                                    val languageChanged = draft.appLanguage != currentAppearanceDraft.appLanguage
-                                    savingAppearanceSetup = true
-                                    appearanceSetupErrorRes = null
-                                    if (languageChanged) pendingLanguageRecreate = true
-                                    lifecycleScope.launch {
-                                        try {
-                                            userPreferences.completeInitialAppearanceSetup(
-                                                appLanguage = draft.appLanguage,
-                                                themeMode = draft.themeMode,
-                                            )
-                                            if (languageChanged) recreate()
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Throwable) {
-                                            pendingLanguageRecreate = false
-                                            appearanceSetupErrorRes = Res.string.appearance_setup_save_failed
-                                        } finally {
-                                            savingAppearanceSetup = false
-                                        }
-                                    }
-                                },
-                                onSkip = {
-                                    if (savingAppearanceSetup) return@AppearanceSetupScreen
-                                    savingAppearanceSetup = true
-                                    appearanceSetupErrorRes = null
-                                    lifecycleScope.launch {
-                                        try {
-                                            userPreferences.setAppearanceSetupComplete(true)
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Throwable) {
-                                            appearanceSetupErrorRes = Res.string.appearance_setup_save_failed
-                                        } finally {
-                                            savingAppearanceSetup = false
-                                        }
-                                    }
-                                },
-                            )
+                                scope = lifecycleScope,
+                            ) { draft ->
+                                val languageChanged = draft != null && draft.appLanguage != currentAppearanceDraft.appLanguage
+                                pendingLanguageRecreate = languageChanged
+                                try {
+                                    userPreferences.finishAppearance(draft?.appLanguage, draft?.themeMode)
+                                    if (languageChanged) recreate()
+                                } catch (error: Exception) {
+                                    pendingLanguageRecreate = false
+                                    throw error
+                                }
+                            }
                         },
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
@@ -632,16 +558,7 @@ class MainActivity : ComponentActivity() {
                                             onResetDetailTours = { updateTours(Tour.Companion::replay) },
                                             appearanceDraft = currentAppearanceDraft,
                                             onApplyAppearanceSetup = { draft ->
-                                                userPreferences.applyAppearanceSetup(
-                                                    appLanguage = draft.appLanguage,
-                                                    themeMode = draft.themeMode,
-                                                    dynamicColor = draft.dynamicColor,
-                                                    colorStyleEnabled = draft.colorStyleEnabled,
-                                                    bottomNavBarStyle = draft.bottomNavBarStyle,
-                                                    illustCompactCard = draft.illustCompactCard,
-                                                    waterfallColumnsPortrait = draft.waterfallColumnsPortrait,
-                                                    waterfallColumnsLandscape = draft.waterfallColumnsLandscape,
-                                                )
+                                                userPreferences.saveSettings(draft.changes())
                                             },
                                         )
                                     }

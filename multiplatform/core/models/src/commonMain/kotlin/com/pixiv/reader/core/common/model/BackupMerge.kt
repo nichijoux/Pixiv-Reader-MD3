@@ -60,3 +60,27 @@ fun LocalFilters.mergeBackup(incoming: PreferencesBackupSnapshot): LocalFilters 
         commentRules = (commentRules + incoming.commentFilterRules.rules()).distinct(),
     )
 }
+
+// 按归一后的作品类型和 ID 比较历史。分开读取两张表，避免稍后再看与同名浏览记录相互覆盖。
+class BackupImport(doc: LocalBackupDocument) {
+    val preferences = doc.preferences
+    val history = doc.browseHistory.orEmpty().mapNotNull { it.validHistory() }
+    val later = doc.readLater.orEmpty().mapNotNull { it.validLater() }
+    val searches = doc.searchHistory.orEmpty().mapNotNull { it.validSearch() }
+    val positions = doc.readingProgress.orEmpty().mapNotNull { it.validProgress() }
+
+    fun historySince(local: Map<Pair<String, Long>, Long>) =
+        history.newerRecords(local, { requireNotNull(it.targetType).storedKey(it.targetId) }, { it.viewedAt })
+
+    fun laterSince(local: Map<Pair<String, Long>, Long>) =
+        later.newerRecords(local, { requireNotNull(it.targetType).storedKey(it.targetId) }, { it.addedAt })
+
+    fun searchesSince(local: Map<String, Long>) =
+        searches.newerRecords(local, { requireNotNull(it.keyword) }, { it.searchedAt })
+
+    fun positionsSince(local: Map<Long, Long>) =
+        positions.newerRecords(local, { it.novelId }, { it.updatedAt }, replaceOnEqual = true)
+}
+
+fun <T> List<T>.latestStoredTimes(key: (T) -> Pair<String, Long>, stamp: (T) -> Long) =
+    groupingBy(key).fold(Long.MIN_VALUE) { latest, row -> maxOf(latest, stamp(row)) }

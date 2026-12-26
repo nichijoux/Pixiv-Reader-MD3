@@ -16,7 +16,6 @@ import com.pixiv.reader.shared.resources.*
 private val Feed.searchType get() = searchTypeOrNull() ?: SearchType.ILLUST
 
 private fun SearchPlan.resultsQuery() = Query(type.feed, rawWord, filters = savedSnapshot.filters, request = toRequest())
-private fun SavedSearch.query() = Query(type.feed, keyword, filters = filters)
 
 @Composable
 internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) {
@@ -52,28 +51,22 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
     val filters by session.filters.collectAsState()
     val submitted by session.submittedSearch.collectAsState()
     var options by remember(app.catalog) { mutableStateOf(SearchOptions()) }
-    var saved by remember(app.library) { mutableStateOf(emptyList<Query>()) }
-    var history by remember(app.library) { mutableStateOf(emptyList<String>()) }
+    val edits = app.rememberLibraryEdits()
+    val scope = rememberCoroutineScope()
+    val records = remember(app, edits) { SearchRecords(scope, app.library, app.localActions, edits) }
+    val saved by records.saved.collectAsState()
     val reverse = { app.navigate(Destination.ReverseSearch) }
 
     LaunchedEffect(app.catalog) {
         com.pixiv.reader.core.common.model.optional { app.catalog.searchOptions() }?.let { options = it }
     }
     LaunchedEffect(state) { if (input.draft.isBlank()) focus.requestFocus() }
-    LaunchedEffect(app.library) { saved = app.library.savedSearches() }
-    LaunchedEffect(app.library, state, input.submitted) {
-        state.historyDelivery.take(input.submitted)?.let { app.library.markSearch(it) }
-        history = app.library.recentSearches()
+    LaunchedEffect(state, input.submitted) {
+        state.historyDelivery.take(input.submitted)?.let(records::record)
     }
     LaunchedEffect(session, submitted, filters) {
         if (submitted == null) state.searchResults = null
         state.choose(Query(type.feed, input.submitted.orEmpty(), filters = filters))
-    }
-    fun save(query: Query, add: Boolean) {
-        app.runTask {
-            app.library.setSearchSaved(query, add)
-            saved = app.library.savedSearches()
-        }
     }
     fun submit(input: String, target: Feed = type.feed, criteria: SearchFilters? = null) {
         val word = input.trim()
@@ -105,19 +98,12 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         idle = {
             DiscoverIdleLayout(
                 hotTags = state.trending.map { it.term to it.label },
-                history = history,
-                historyTerm = { it },
-                onRemoveHistory = { word -> app.runTask {
-                    app.library.removeSearch(word)
-                    history = app.library.recentSearches()
-                } },
-                onClearHistory = { app.runTask { app.library.clearSearches(); history = emptyList() } },
-                onSearch = { submit(it) },
+                records = records,
+                history = records.recent.collectAsState().value,
                 savedSearches = saved,
-                savedTerm = { it.text },
-                savedLabels = { SavedSearch(it.text, it.feed.searchType, it.filters ?: SearchFilters()).labels(options) },
-                onOpenSaved = { submit(it.text, it.feed, it.filters ?: SearchFilters()) },
-                onRemoveSaved = { save(it, false) },
+                options = options,
+                onSearch = { submit(it) },
+                onOpenSaved = { submit(it.keyword, it.type.feed, it.filters) },
                 onOpenPixivision = { list(Feed.ARTICLES) },
                 onOpenUserRanking = { list(Feed.USER_RANK) },
                 onOpenAiRanking = { list(Feed.AI_RANK) },
@@ -133,8 +119,7 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         SideEffect { state.searchResults = results }
         val controller = rememberFeedController(query, preferences, results)
         SearchResultsPager(
-            session, options, submitted?.query() in saved,
-            onSave = { search, add -> save(search.query(), add) },
+            session, options, submitted in saved, onSave = records::setSaved,
             hasVisible = results.hasVisible, closeDetail = state.pane::close,
             canSelect = account.active != null,
             selectionBar = { _, selection ->

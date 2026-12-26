@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.network.search
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -43,9 +45,14 @@ internal suspend fun <T> OkHttpClient.sourceResponse(request: Request, read: (Re
         })
     }
 
+// 上传只能发送一次，也不能跟随跳转传出原图和查询密钥。
+internal fun OkHttpClient.Builder.sourceClient() =
+    followRedirects(false).retryOnConnectionFailure(false).build()
+
 // 独立客户端由宿主提供，上传固定匿名文件名。响应正文与服务端报错不得进入界面和日志。
-suspend fun OkHttpClient.searchSources(jpeg: ByteArray, key: String, agent: String): SourceResults {
-    if (jpeg.isEmpty()) throw SourceSearchException(SourceSearchException.EMPTY_IMAGE)
+suspend fun OkHttpClient.searchSources(jpeg: ByteArray?, key: String, agent: String): SourceResults {
+    currentCoroutineContext().ensureActive()
+    if (jpeg == null || jpeg.isEmpty()) throw SourceSearchException(SourceSearchException.EMPTY_IMAGE)
     if (key.length > 512 || key.any { it.isISOControl() }) throw SourceSearchException(403)
     val body = MultipartBody.Builder().setType(MultipartBody.FORM)
         .addFormDataPart("output_type", "2")

@@ -1,7 +1,6 @@
 package com.pixiv.reader.shared
 
 import com.pixiv.reader.core.common.config.MangaContentType
-import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,8 +38,6 @@ private val boards = mapOf(
 
 val rankingFeeds = boards.keys - Feed.USER_RANK
 fun Query.rankingQuery() = boards.getValue(feed).request(sort, date)
-
-data class MutedHistory(val users: List<AuthorInfo?> = emptyList(), val tags: List<String> = emptyList())
 
 data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>, val bookmarked: Boolean = true)
 

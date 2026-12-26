@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.data
 
 import com.pixiv.api.model.UserResponse
+import com.pixiv.reader.shared.MutedHistory
 import com.pixiv.reader.core.network.model.work
 import com.pixiv.api.model.Profile
 import com.pixiv.api.model.User
@@ -15,3 +16,8 @@ fun User.authorInfo(profile: Profile? = null) = AuthorInfo(
 )
 
 fun UserResponse.profileWork() = user?.let { it.work().copy(authorInfo = it.authorInfo(profile)) }
+
+fun com.pixiv.api.model.MutedHistory.muteList() = MutedHistory(
+    mute_users.orEmpty().filterNotNull().map { it.user?.authorInfo() },
+    mute_tags.orEmpty().filterNotNull().map { it.translated_name ?: it.tag_name.orEmpty() },
+)

@@ -21,8 +21,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -59,16 +57,10 @@ class SessionRepository @Inject constructor(
 
     init {
         scope.launch {
-            sessionEvents.invalidations.collect {
-                // 拦截器已清空底层会话，同步清理登录态与会话派生缓存，避免跨账号残留。
-                if (!pixivApi.session.isLoggedIn) {
-                    val invalidatedUid = _activeUid.value
-                    _activeUid.value = 0L
-                    _generation.value = session.snapshot().generation
-                    clearSessionState()
-                    clearWebCookies()
-                    if (invalidatedUid > 0L) {
-                        _logoutEvents.tryEmit(SessionInvalidationEvent(invalidatedUid, explicitLogout = false))
+            sessionEvents.invalidations.collect { invalidated ->
+                synchronized(repository) {
+                    if (invalidated == session.snapshot().generation && !session.isLoggedIn) {
+                        publishAccount(explicit = false)
                     }
                 }
             }
@@ -127,52 +119,36 @@ class SessionRepository @Inject constructor(
     }
 
     private suspend fun login(exchange: suspend (PixivApi) -> PixivAuthResult): PixivAuthResult? {
-        val api = pixivApi
-        val generation = session.snapshot().generation
-        val result = exchange(api)
-        currentCoroutineContext().ensureActive()
-        return synchronized(repository) {
-            if (api !== pixivApi || generation != session.snapshot().generation) return null
-            if (result is PixivAuthResult.Success) {
-                session.saveSession(result.account)
-                publishAccount()
-            }
-            result
-        }
+        val connections = repository.connections
+        val active = connections.active.value
+        val result = exchange(active.api)
+        val account = (result as? PixivAuthResult.Success)?.account
+        return result.takeIf { connections.completeLogin(active.owner, account) { publishAccount() } }
     }
 
     fun switchAccount(uid: Long) = synchronized(repository) {
-        if (session.switchAccount(uid)) publishAccount()
+        if (repository.connections.activate(uid)) publishAccount()
     }
 
-    private fun publishAccount() {
-        repository.accountChanged()
-        cancelLogin()
-        val previous = _activeUid.value
-        if (previous > 0L && previous != session.loggedInUid) {
-            clearSessionState()
-            clearWebCookies()
-            _logoutEvents.tryEmit(SessionInvalidationEvent(previous, explicitLogout = true))
-        } else {
-            favoriteActions.clearSessionOverrides()
-            scope.launch { feedSnapshotStore.clearAll() }
-        }
-        _activeUid.value = session.loggedInUid
-        _generation.value = session.snapshot().generation
-    }
-
-    /** 主动登出：清会话、WebView Cookie 与会话派生缓存。 */
     fun logout() = synchronized(repository) {
-        val loggedOutUid = _activeUid.value
-        session.logout()
-        repository.accountChanged()
-        _activeUid.value = 0L
-        _generation.value = session.snapshot().generation
-        clearSessionState()
-        if (loggedOutUid > 0L) {
-            _logoutEvents.tryEmit(SessionInvalidationEvent(loggedOutUid, explicitLogout = true))
+        repository.connections.logout()
+        publishAccount()
+    }
+
+    private fun publishAccount(explicit: Boolean = true) {
+        val previous = _activeUid.value
+        val uid = session.loggedInUid
+        cancelLogin()
+        favoriteActions.clearSessionOverrides()
+        scope.launch { feedSnapshotStore.clearAll() }
+        if (uid == 0L || previous > 0L && previous != uid) {
+            webSsoCompleted = false
+            fanboxWebBridge.release()
+            clearWebCookies()
+            if (previous > 0L) _logoutEvents.tryEmit(SessionInvalidationEvent(previous, explicit))
         }
-        clearWebCookies()
+        _activeUid.value = uid
+        _generation.value = session.snapshot().generation
     }
 
     private fun clearWebCookies() {
@@ -184,13 +160,5 @@ class SessionRepository @Inject constructor(
                 flush()
             }
         }
-    }
-
-    private fun clearSessionState() {
-        cancelLogin()
-        webSsoCompleted = false
-        favoriteActions.clearSessionOverrides()
-        fanboxWebBridge.release()
-        scope.launch { feedSnapshotStore.clearAll() }
     }
 }
