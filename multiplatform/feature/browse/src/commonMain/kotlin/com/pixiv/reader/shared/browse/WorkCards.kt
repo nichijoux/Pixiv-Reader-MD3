@@ -59,9 +59,6 @@ fun DownloadWorkCard(
     val prefs by app.library.preferences.collectAsState()
     val menu = remember { WorkMenu(localOnly = true) }
     WorkMenuHost(menu)
-    val page = if (entry.state == "done" && entry.key.format == "original") {
-        DownloadPage(entry.key, entry.files.indexOfFirst { it.isNotBlank() }, entry.owner)
-    } else null
     WorkCard(
         seed = entry.work,
         menu = menu,
@@ -72,7 +69,7 @@ fun DownloadWorkCard(
         rank = null,
         following = false,
         open = { onOpen() },
-        downloaded = page,
+        downloaded = entry.takeIf { it.state == "done" && it.key.format == "original" },
         downloadStatus = status,
         formatBadge = formatBadge,
     )
@@ -90,7 +87,7 @@ internal fun WorkCard(
     following: Boolean,
     open: (Work) -> Unit,
     modifier: Modifier = Modifier,
-    downloaded: DownloadPage? = null,
+    downloaded: Download? = null,
     downloadStatus: DownloadBadge = DownloadBadge.None,
     formatBadge: (@Composable () -> Unit)? = null,
 ) {
@@ -129,7 +126,11 @@ internal fun WorkCard(
             aspectRatio = coverAspectRatio(work.width, work.height),
             coverHeight = fallbackCoverHeight(work.id),
             cover = if (downloaded == null) null else { image ->
-                PixivImage(null, image, work.title, downloaded = downloaded)
+                // 缺页也保留本地封面槽，避免回退到远端封面或向加载器提交无效下标。
+                val page = remember(downloaded) {
+                    downloaded.imagePages().slot(0)?.let { DownloadPage(downloaded.key, it, downloaded.owner) }
+                }
+                PixivImage(null, image, work.title, downloaded = page)
             },
             download = downloadStatus,
             author = if (author.id > 0 || author.name.isNotBlank()) CardAuthor(author.name, author.avatar) else null,

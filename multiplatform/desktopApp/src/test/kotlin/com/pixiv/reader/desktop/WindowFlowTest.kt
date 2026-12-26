@@ -87,6 +87,10 @@ class WindowFlowTest {
     private val markers = mutableMapOf<Long, Int>()
     private val wallpaperCalls = mutableListOf<String>()
     private var clipboardReads = 0
+    private val missingKey = DownloadKey("illust", 9876, "original")
+    private val remoteCover = "https://i.pximg.net/img-master/missing-local.jpg"
+    private val localCovers = mutableListOf<DownloadPage>()
+    private var remoteCovers = 0
     private val person = Creator(TabletSceneData.AUTHOR_ID, TabletSceneData.AUTHOR)
     private val works = TabletSceneData.entries.map { item ->
         val image = if (item.night) "starlight" else "dawn"
@@ -473,11 +477,14 @@ class WindowFlowTest {
             }
             override suspend fun fromBytes(bytes: ByteArray) = icon
             override suspend fun load(url: String) = when (url) {
+                remoteCover -> icon.also { remoteCovers++ }
                 "dawn" -> dawn
                 "starlight" -> starlight
                 else -> icon
             }
-            override suspend fun load(page: DownloadPage) = icon
+            override suspend fun load(page: DownloadPage) = icon.also {
+                if (page.key == missingKey) localCovers += page
+            }
             override suspend fun animation(info: AnimationInfo) = error("Unexpected animation")
         }
         val back = BackStack()
@@ -609,7 +616,7 @@ class WindowFlowTest {
             scene.assertVisible("下载中")
             downloads.batches.value = emptyList()
             scene.preview("downloads")
-            checkDownloadLinks(scene, downloads.entries, savedLinks)
+            checkDownloadCoversAndLinks(scene, downloads.entries, savedLinks)
             checkLocalReading(scene, back, db, events, downloads.entries.value.last())
             scene.click("作品")
             scene.preview(frames = 18)
@@ -1047,10 +1054,32 @@ class WindowFlowTest {
         scene.preview()
     }
 
-    private suspend fun checkDownloadLinks(
+    private suspend fun checkDownloadCoversAndLinks(
         scene: ImageComposeScene, entries: MutableStateFlow<List<Download>>, saved: List<String>,
     ) {
         val original = entries.value
+        val missing = original.first().copy(
+            key = missingKey, files = emptyList(),
+            work = works.first().copy(id = missingKey.id, title = "缺页样例", cover = remoteCover,
+                pages = listOf(remoteCover), originals = listOf(remoteCover), pageCount = 2),
+        )
+        entries.value = listOf(missing)
+        scene.preview()
+        scene.assertVisible("缺页样例")
+        entries.value = listOf(missing.copy(files = listOf("", "")))
+        scene.preview()
+        scene.click("缺页样例")
+        scene.preview("downloads-missing")
+        scene.assertVisible("本地图片缺失或不可读，请重新下载。")
+        assertEquals(emptyList<DownloadPage>(), localCovers)
+        assertEquals(0, remoteCovers)
+        entries.value = listOf(missing.copy(files = listOf("", "2.jpg")))
+        scene.preview()
+        assertEquals(listOf(DownloadPage(missingKey, 1, missing.owner)), localCovers)
+        assertEquals(0, remoteCovers)
+        entries.value = original
+        scene.preview()
+
         val urls = List(3) { "https://i.pximg.net/img-original/fixture-$it.jpg" }
         val first = original.first().copy(work = works.first().copy(originals = urls.take(2), pageCount = 2))
         val other = works[1].copy(originals = urls.takeLast(1), pageCount = 1)
