@@ -113,6 +113,8 @@ def run(java, case, assets, root):
                 sampler.result()
         if process.wait() or [r["phase"] for r in records] != ["cold", "warm"]:
             raise RuntimeError(f"测量失败 {case}")
+    if case.startswith("cache-") and any(row["writeN"] != row["lockedN"] for row in records):
+        raise ValueError(f"{case} 写入次数和持锁事务样本数不一致")
     if case == "series":
         digest = check_series(assets, root)
         for row in records:

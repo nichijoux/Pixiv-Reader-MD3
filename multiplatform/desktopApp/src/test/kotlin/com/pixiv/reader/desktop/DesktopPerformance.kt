@@ -109,6 +109,8 @@ object DesktopPerformance {
                 measureNanoTime { cache.write(url, payload, cache.generation) }
             }
             check(locked.size == CHUNKS)
+            // 字节数校验也会开启读事务，持锁耗时只统计本轮写入。
+            val writes = locked.toList()
             check(db.previewBytes() == size.toLong() * payload.size)
             val last = (pass + 1) * CHUNKS + if (full) size else 0
             check(payload.contentEquals(cache.read("${COVER}seed$last.jpg")))
@@ -116,7 +118,7 @@ object DesktopPerformance {
             buildMap<String, Number> {
                 put("bytes", payload.size)
                 times("write", times)
-                times("locked", locked)
+                times("locked", writes)
             }.report(phase)
         }
     }
