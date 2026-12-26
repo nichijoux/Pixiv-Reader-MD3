@@ -21,6 +21,7 @@ import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
+import com.pixiv.reader.core.network.ugoira.UgoiraFrame
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -50,7 +51,7 @@ class IllustViewModel @Inject constructor(
 
     val browseSession by lazy { com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore.consumeFor(illustId) }
 
-    private val _ugoiraState = MutableStateFlow<UgoiraState>(UgoiraState.Idle)
+    private val _ugoiraState = MutableStateFlow<UgoiraState<List<UgoiraFrame>>>(UgoiraState.Idle)
     val ugoiraState = _ugoiraState.asStateFlow()
     val related = RelatedWorks(viewModelScope, Illust::id, { filter, item -> filter.content.accepts(item) }) { id, cursor ->
         illustrations.related(id, cursor).pageBatch()

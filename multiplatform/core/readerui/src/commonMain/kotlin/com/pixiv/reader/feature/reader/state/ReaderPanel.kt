@@ -2,6 +2,10 @@ package com.pixiv.reader.feature.reader.state
 
 import com.pixiv.reader.core.common.config.ReaderTypography
 
+typealias ReaderPrefsState = com.pixiv.reader.core.common.config.ReaderPrefsState
+
+internal val ReaderFontSizeRange = ReaderTypography.sizes.run { first.toFloat()..last.toFloat() }
+
 enum class ReaderPanel {
     TOC, SEARCH, APPEARANCE, PROGRESS,
 }
@@ -16,8 +20,6 @@ internal fun readerPanelAnchorPivotX(panel: ReaderPanel?, floating: Boolean): Fl
     ReaderPanel.APPEARANCE -> if (floating) 0.68f else 0.625f
     ReaderPanel.PROGRESS, null -> if (floating) 0.92f else 0.875f
 }
-
-internal val ReaderFontSizeRange = ReaderTypography.sizes.run { first.toFloat()..last.toFloat() }
 
 internal fun stepReaderFontSize(current: Float, step: Int): Float =
     (current + step).coerceIn(ReaderFontSizeRange)

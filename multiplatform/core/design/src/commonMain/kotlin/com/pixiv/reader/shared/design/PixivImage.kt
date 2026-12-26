@@ -5,27 +5,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.pixiv.reader.core.ui.component.image.PixivImageLoadingContent
-import com.pixiv.reader.core.ui.component.image.ViewerLoading
-import com.pixiv.reader.core.ui.component.image.ViewerRetry
-import com.pixiv.reader.shared.resources.*
-import org.jetbrains.compose.resources.stringResource
+import com.pixiv.reader.core.ui.component.image.ImageFeedback
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import com.pixiv.reader.shared.DownloadPage
-
-interface Frames {
-    val count: Int
-    fun duration(index: Int): Int
-    suspend fun frame(index: Int): ImageBitmap
-    fun close() = Unit
-}
 
 interface ArtworkLoader {
     val canSetWallpaper: Boolean get() = false
@@ -62,15 +50,15 @@ fun PixivImage(
     var failed by remember(source, loader, attempt) { mutableStateOf(false) }
     var bitmap by remember(source, loader) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(source, loader, attempt) {
-        if (downloaded != null || !url.isNullOrBlank()) {
-            try {
-                bitmap = if (downloaded != null) loader.load(downloaded) else loader.load(requireNotNull(url))
-            } catch (e: CancellationException) {
-                if (isActive) failed = true
-                throw e
-            } catch (_: Exception) {
-                failed = true
-            }
+        try {
+            val image = if (downloaded != null) loader.load(downloaded) else loader.load(requireNotNull(url))
+            ensureActive()
+            bitmap = image
+        } catch (e: CancellationException) {
+            if (isActive) failed = true
+            throw e
+        } catch (_: Exception) {
+            failed = true
         }
     }
     val result = bitmap
@@ -82,15 +70,10 @@ fun PixivImage(
         when {
             result != null -> Image(result, contentDescription, Modifier.fillMaxSize(), contentScale = contentScale)
             failed && onFailed != null -> LaunchedEffect(source, attempt) { onFailed() }
-            failed && transparent -> ViewerRetry(
-                onRetry = { attempt++ },
-                overlayLabel = if (downloaded != null) stringResource(Res.string.offline_image_missing) else null,
+            else -> ImageFeedback(
+                failed, showProgress, viewer = transparent, offline = downloaded != null,
+                pageNumber = pageNumber, retry = { attempt++ },
             )
-            failed -> IconButton(onClick = { attempt++ }) {
-                Icon(Icons.Filled.Refresh, stringResource(Res.string.retry), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            showProgress && transparent -> ViewerLoading(pageNumber = pageNumber)
-            showProgress -> PixivImageLoadingContent(MaterialTheme.colorScheme.surfaceContainerHigh)
         }
     }
 }

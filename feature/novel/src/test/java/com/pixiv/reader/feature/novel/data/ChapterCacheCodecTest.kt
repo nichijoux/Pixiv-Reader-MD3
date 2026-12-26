@@ -20,12 +20,10 @@ class ChapterCacheCodecTest {
         val cache = directory.newFolder()
         val fetched = mutableListOf<Long>()
         val doc = NovelDocument(listOf(NovelBlock.Paragraph("正文", 0, 2)), "正文")
-        suspend fun export() = listOf(11L, 33L, 22L).mapIndexed { index, id ->
-            loadExportChapter(cache, id, index) {
-                fetched += id
-                Novel(id = id, title = "章节$id") to doc
-            }.first.id
-        }
+        suspend fun export() = chapterCheckpoints(cache).read(listOf(11L, 33L, 22L)) { _, id ->
+            fetched += id
+            Novel(id = id, title = "章节$id") to doc
+        }.map { it.first.id }
         assertEquals(listOf(11L, 33L, 22L), export())
         fetched.clear()
         cache.resolve("chapter_1_33.json").delete()

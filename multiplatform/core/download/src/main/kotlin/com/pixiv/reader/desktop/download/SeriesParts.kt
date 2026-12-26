@@ -1,7 +1,7 @@
 package com.pixiv.reader.desktop.download
 
 import com.pixiv.reader.core.novel.export.planExportChapters
-import com.pixiv.reader.core.novel.export.isCompleteChapter
+import com.pixiv.reader.core.novel.export.ChapterCheckpoints
 import com.pixiv.reader.shared.Download
 import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
 import com.pixiv.reader.core.novel.model.NovelDocument
@@ -9,11 +9,6 @@ import com.pixiv.reader.shared.BookSource
 import com.pixiv.reader.shared.Chapter
 import com.pixiv.reader.shared.chapterScope
 import com.pixiv.reader.shared.Work
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.StandardOpenOption.*
 
 internal fun orderedSeries(chapters: List<Chapter>): List<Chapter> {
     require(chapters.size in 1..5000)
@@ -42,26 +37,15 @@ internal suspend fun readSeries(
     checkConnection: () -> Unit,
     progress: (Float) -> Unit,
 ): List<Pair<Work, NovelDocument>> {
-    var remaining = 64L * 1024 * 1024
-    return chapters.mapIndexed { index, chapter ->
-        currentCoroutineContext().ensureActive()
-        val file = staging.part("chapter-${chapter.id}.part")
-        val cached = if (Files.isRegularFile(file, NOFOLLOW_LINKS) && Files.size(file) in 1..remaining) {
-            try {
-                NovelDocumentCodec.decode(Files.readString(file))?.takeIf { it.isCompleteChapter() }
-            } catch (_: java.nio.charset.CharacterCodingException) {
-                null
-            }
-        } else null
-        val document = cached ?: source.read(chapter.id, "").document.also {
-            require(it.isCompleteChapter())
-            val bytes = NovelDocumentCodec.encode(it).toByteArray()
-            require(bytes.size <= remaining)
-            checkConnection()
-            Files.write(file, bytes, CREATE, TRUNCATE_EXISTING, WRITE, NOFOLLOW_LINKS)
-        }
-        remaining -= Files.size(file)
-        progress(0.9f * (index + 1) / chapters.size)
-        series.copy(id = chapter.id, title = chapter.title) to document
+    fun item(index: Int) = series.copy(id = chapters[index].id, title = chapters[index].title)
+    val cache = ChapterCheckpoints(
+        file = { _, id -> staging.part("chapter-$id.part").toFile() },
+        decode = { index, text -> NovelDocumentCodec.decode(text)?.let { item(index) to it } },
+        encode = { _, document -> NovelDocumentCodec.encode(document) },
+        identify = Work::id,
+        maxBytes = 64L * 1024 * 1024,
+    )
+    return cache.read(chapters.map(Chapter::id), checkConnection, { done, count -> progress(.9f * done / count) }) { index, id ->
+        item(index) to source.read(id, "").document
     }
 }

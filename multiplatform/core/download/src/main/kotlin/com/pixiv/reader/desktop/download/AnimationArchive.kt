@@ -2,11 +2,11 @@ package com.pixiv.reader.desktop.download
 
 import com.pixiv.reader.core.common.media.FrameEntries
 import com.pixiv.reader.core.common.media.FrameManifest
+import com.pixiv.reader.core.common.media.readArchive
 import com.pixiv.reader.shared.AnimationInfo
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.zip.ZipFile
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.zip.ZipInputStream
@@ -23,14 +23,7 @@ class AnimationArchive private constructor(
     companion object {
         internal fun validate(file: Path, info: AnimationInfo, active: () -> Unit) {
             val entries = FrameEntries(FrameManifest(info.frames), Files.size(file), active)
-            ZipFile(file.toFile()).use { zip ->
-                val all = zip.entries()
-                while (all.hasMoreElements()) {
-                    val entry = all.nextElement()
-                    entries.visit(entry) { zip.getInputStream(entry).use { entries.copy(entry, it, null) } }
-                }
-            }
-            entries.finish()
+            entries.readArchive(file.toFile())
         }
 
         // ZipInputStream 读完最后一个文件就会结束，中央目录被截断时也可能没有报错。

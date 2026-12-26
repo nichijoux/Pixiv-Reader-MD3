@@ -14,6 +14,7 @@ import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -121,7 +122,16 @@ internal object PdfRenderer {
         context: Context,
         contents: List<PdfContent>,
         layout: PdfLayoutSettings
-    ): ByteArray {
+    ): ByteArray = ByteArrayOutputStream().apply { writePdf(context, contents, layout, this) }.toByteArray()
+
+    fun writePdf(
+        context: Context,
+        contents: List<PdfContent>,
+        layout: PdfLayoutSettings,
+        output: OutputStream,
+        checkActive: () -> Unit = {},
+    ) {
+        checkActive()
         // pdfbox-android 的 cmap/afm 在 assets 中，加载字体前必须初始化（重复调用幂等），否则报 cmap/afm not found
         PDFBoxResourceLoader.init(context)
         val doc = PDDocument()
@@ -139,12 +149,9 @@ internal object PdfRenderer {
                     }]，开始渲染内容块=${contents.size}"
                 )
             }
-            renderPdf(doc, fonts, contents, layout)
-            Log.d(TAG, "buildPdf 渲染完成 页数=${doc.numberOfPages}")
-            val out = ByteArrayOutputStream()
-            doc.save(out)
-            Log.d(TAG, "buildPdf 保存完成 size=${out.size()} bytes")
-            return out.toByteArray()
+            renderPdf(doc, fonts, contents, layout, checkActive)
+            checkActive()
+            doc.save(output)
         }
     }
 
@@ -206,7 +213,8 @@ internal object PdfRenderer {
         doc: PDDocument,
         fonts: List<PDFont>,
         contents: List<PdfContent>,
-        layout: PdfLayoutSettings
+        layout: PdfLayoutSettings,
+        checkActive: () -> Unit = {},
     ) {
         val fontSize = layout.fontSize
         val leading = fontSize * layout.lineHeightMultiplier
@@ -259,6 +267,7 @@ internal object PdfRenderer {
             var lineCount = 0
             var isFirstContentLine = true // 全文首行（主标题）不缩进
             for (item in contents) {
+                checkActive()
                 when (item) {
                     is PdfContent.Picture -> {
                         val img = runCatching {
@@ -324,6 +333,7 @@ internal object PdfRenderer {
                             var rowLimit = (usableWidth - firstRowIndent).coerceAtLeast(fontSize)
                             var width = 0f
                             for (i in glyphs.indices) {
+                                if (i % 1024 == 0) checkActive()
                                 val g = glyphs[i]
                                 val charWidth =
                                     g?.let { (c, f) -> f.getStringWidth(c.toString()) * fontSize / 1000f }

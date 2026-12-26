@@ -8,7 +8,7 @@ import android.util.Log
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
 import com.pixiv.reader.core.common.media.ANIMATION_FRAME_LIMIT
-import com.pixiv.reader.core.common.media.ANIMATION_FRAME_PIXELS
+import com.pixiv.reader.core.common.media.EncodingFrames
 import com.pixiv.reader.core.common.media.GifFrameEncoder
 import com.pixiv.reader.core.common.media.Mp4FrameEncoder
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
@@ -203,24 +203,24 @@ class UgoiraExporter @Inject constructor(
         ) -> Result<*>,
     ): String {
         val out = File(dir, "ugoira_$illustId.$ext")
-        val (width, height) = decodeBounds(entries.first().file)
-        val delays = IntArray(entries.size) { entries[it].delayMs }
-        val last = intArrayOf(49)
         val job = currentCoroutineContext()
-        encode(width, height, delays, { index ->
-            ensureDownloadActive(job)
-            val frame = entries[index].file
-            val size = if (index == 0) width to height else decodeBounds(frame)
-            require(size.first > 0 && size.second > 0 && size.first.toLong() * size.second <= ANIMATION_FRAME_PIXELS)
-            BitmapFactory.decodeFile(frame.path)
-        }, out) { done, total ->
+        val sequence = EncodingFrames(
+            entries.size, { entries[it].delayMs },
+            dimensions = { decodeBounds(entries[it].file) },
+            decode = { BitmapFactory.decodeFile(entries[it].file.path) },
+            active = { ensureDownloadActive(job) },
+        )
+        val (width, height) = sequence.size
+        var last = 49
+        encode(width, height, sequence.delays, sequence::frame, out) { done, total ->
             ensureDownloadActive()
             val overall = 50 + done * 50 / total
-            if (overall > last[0]) {
-                last[0] = overall
+            if (overall > last) {
+                last = overall
                 updateProgress(illustId, format, overall)
             }
         }.getOrThrow()
+        sequence.finish(out)
         return out.path
     }
 

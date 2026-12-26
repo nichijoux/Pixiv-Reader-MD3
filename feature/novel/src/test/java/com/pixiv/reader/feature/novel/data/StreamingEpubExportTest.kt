@@ -1,6 +1,14 @@
 package com.pixiv.reader.feature.novel.data
 
 import com.pixiv.reader.core.novel.export.EpubImageSource
+import com.pixiv.reader.core.novel.export.ExportBook
+import com.pixiv.reader.core.novel.export.stageExport
+import com.pixiv.reader.core.novel.export.writeStreamedEpub
+import com.pixiv.reader.core.novel.export.writeDocx
+import java.io.File
+import java.io.OutputStream
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.pixiv.reader.core.novel.export.EpubImageRef
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.novel.model.NovelBlock
@@ -32,6 +40,17 @@ class StreamingEpubExportTest {
     private val cover = EpubImageSource("cover", EpubImageRef("cover.png", "image/png"))
     private val missing = EpubImageSource("missing", EpubImageRef("img_0_0.jpg", "image/jpeg"))
     private val art = EpubImageSource("art", EpubImageRef("img_0_1.webp", "image/webp"))
+
+    private suspend fun <T> withStagedEpub(
+        directory: File, book: ExportBook, images: List<EpubImageSource>, css: String,
+        downloadImage: suspend (String, OutputStream) -> Boolean, publish: suspend (File) -> T,
+    ): T {
+        val job = currentCoroutineContext()
+        return stageExport(directory.resolve(".epub.part"), write = { output ->
+            book.writeStreamedEpub(output, css, directory.resolve(".epub-image.part"), images,
+                { job.ensureActive() }, downloadImage)
+        }, publish = publish)
+    }
 
     @Test fun publishesCompleteArchiveWithOnlyFullyDownloadedImages() = runTest {
         val directory = root.newFolder("export")
@@ -106,7 +125,9 @@ class StreamingEpubExportTest {
         val directory = root.newFolder("docx")
         val failure = IOException("publish")
         val result = runCatching {
-            withStagedDocx(directory, chapters.exportBook(null), emptyList()) { staged ->
+            stageExport(directory.resolve(".docx.part"), write = { output ->
+                chapters.exportBook(null).writeDocx(output)
+            }) { staged ->
                 ZipFile(staged).use { zip ->
                     assertTrue(zip.readText("word/document.xml").endsWith("</w:document>"))
                     assertTrue(zip.readText("word/styles.xml").contains("Heading1"))

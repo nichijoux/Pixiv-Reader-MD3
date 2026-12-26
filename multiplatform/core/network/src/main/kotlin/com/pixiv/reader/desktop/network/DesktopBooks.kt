@@ -1,14 +1,11 @@
 package com.pixiv.reader.desktop.network
 
-import com.pixiv.reader.core.network.model.work
-import com.pixiv.reader.core.network.novel.optionalNovelImage
-import com.pixiv.reader.core.network.novel.parseOnlineNovel
-import com.pixiv.reader.core.network.novel.resolvePixivImages
-import com.pixiv.reader.core.novel.parser.decodeDocumentText
+import com.pixiv.reader.core.network.novel.book
+import com.pixiv.reader.core.network.novel.readOnlineNovel
+import com.pixiv.reader.core.novel.parser.parseDocumentText
 import com.pixiv.reader.core.novel.codec.NovelDocumentCodec
-import com.pixiv.reader.core.novel.model.NovelBlock
+import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.parser.EpubNovelParser
-import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
 import com.pixiv.reader.core.novel.parser.NovelParser
 import com.pixiv.reader.core.novel.parser.TxtNovelParser
 import com.pixiv.reader.core.novel.util.ChapterCache
@@ -28,7 +25,7 @@ private const val TEXT_LIMIT = 32 * 1024 * 1024
 
 internal class DesktopBooks(private val connection: DesktopConnection) : BookSource {
     private val clients = connection.clients
-    private class CachedBook(val book: Book, val web: RequestLifetime?)
+    private class CachedBook(val book: Book, val current: () -> Boolean)
     private val recent = ChapterCache<CachedBook>(4)
 
     override suspend fun read(id: Long, source: String, conversion: Int): Book {
@@ -38,21 +35,21 @@ internal class DesktopBooks(private val connection: DesktopConnection) : BookSou
         }
         return connection.request {
             require(id > 0)
-            val chapter = recent[id] ?: withContext(Dispatchers.IO) { online(id) }.also { loaded ->
-                connection.requireCurrent()
-                recent.put(id, loaded) { connection.isCurrent() && loaded.web?.active != false }
-            }
+            val chapter = requireNotNull(recent.load(id, { it.current() }, ::online))
             val book = withContext(Dispatchers.IO) { convert(chapter.book, conversion) }
-            check(chapter.web?.active != false)
+            check(chapter.current())
             book
         }
     }
+
+    override fun convert(document: NovelDocument, mode: Int, checkActive: () -> Unit) =
+        document.convertScript(mode, checkActive)
 
     private suspend fun convert(book: Book, conversion: Int): Book {
         check(book.document.blocks.isNotEmpty())
         if (conversion !in 1..2) return book
         val context = currentCoroutineContext()
-        return book.copy(document = book.document.convertScript(conversion) { context.ensureActive() })
+        return book.copy(document = convert(book.document, conversion) { context.ensureActive() })
     }
 
     private fun local(file: File, checkActive: () -> Unit): Book {
@@ -65,10 +62,9 @@ internal class DesktopBooks(private val connection: DesktopConnection) : BookSou
             return bytes
         }
         fun text() = bytes().decodeToString().removePrefix("\uFEFF")
-        val document = when (file.extension.lowercase()) {
+        val document = when (val extension = file.extension.lowercase()) {
             "epub" -> EpubNovelParser.parse(file, TEXT_LIMIT.toLong(), checkActive)
-            "md", "markdown" -> MarkdownNovelParser.parse(decodeDocumentText(bytes()), imagesAsText = true)
-            "txt" -> TxtNovelParser.parse(decodeDocumentText(bytes()))
+            "md", "markdown", "txt" -> parseDocumentText(bytes(), extension != "txt", checkActive)
             "html", "htm" -> NovelParser.parse(text())
             "pixiv" -> NovelDocumentCodec.decode(text())
             "docx" -> ZipFile(file).use { zip ->
@@ -83,31 +79,20 @@ internal class DesktopBooks(private val connection: DesktopConnection) : BookSou
             }
             else -> throw IllegalArgumentException("Unsupported document")
         }
-        return Book(file.nameWithoutExtension, "", requireNotNull(document))
+        return Book(file.nameWithoutExtension, "", requireNotNull(document), sourceKey = file.path)
     }
 
     private suspend fun online(novelId: Long): CachedBook {
-        val detail = clients.appApi.getNovel(novelId).novel
-        val html = clients.appApi.getNovelHtml(novelId).use { body ->
-            val bytes = body.byteStream().readNBytes(TEXT_LIMIT + 1)
-            require(bytes.size <= TEXT_LIMIT)
-            bytes.decodeToString()
-        }
         val site = connection.web
-        val uploaded = html.contains("[uploadedimage:")
-        val images = if (uploaded) site.request { optionalNovelImage { api.getNovelWeb(novelId).body } } else null
-        val parsed = parseOnlineNovel(html, images?.textEmbeddedImages)
-        val embedded = parsed.blocks.any { it is NovelBlock.Image && it.url.startsWith("pixivimage:") }
-        val document = if (embedded) site.request {
-            resolvePixivImages(
-                parsed,
-                web = { optionalNovelImage { api.getWebIllust(it).body } },
-                detail = { optionalNovelImage { clients.appApi.getIllust(it).illust } },
-            )
-        } else parsed
-        val book = Book(detail?.title.orEmpty(), detail?.user?.name.orEmpty(), document,
-            detail?.series?.id, detail?.image_urls?.medium, detail?.work())
-        // 只有使用过网页接口的插图解析结果随 Pixiv Cookie 失效，纯文本章节继续复用。
-        return CachedBook(book, site.lifetime.takeIf { uploaded || embedded })
+        val loaded = clients.appApi.readOnlineNovel(
+            novelId, connection::isCurrent, { site.lifetime.active },
+            readHtml = { body ->
+                val bytes = body.byteStream().readNBytes(TEXT_LIMIT + 1)
+                require(bytes.size <= TEXT_LIMIT)
+                bytes.decodeToString()
+            },
+            withSite = { block -> site.request { block(api) } },
+        )
+        return CachedBook(loaded.novel.book(loaded.document), loaded.current)
     }
 }

@@ -35,7 +35,7 @@ abstract class MessageViewModel : ViewModel() {
     /** 非挂起，缓冲满则丢弃（不可挂起的回调里用）。 */
     protected fun trySendMessage(message: UiMessage) = _message.trySend(message)
 
-    private suspend fun notifyFailure(failure: Throwable, custom: ((Throwable) -> UiMessage)? = null) {
+    protected suspend fun notifyFailure(failure: Throwable, custom: ((Throwable) -> UiMessage)? = null) {
         val kind = failure.feedbackFailure() ?: return
         val message = custom?.invoke(failure)
             ?: kind.messageId()?.let { UiMessage(it.androidResourceId(), type = MessageType.ERROR) }

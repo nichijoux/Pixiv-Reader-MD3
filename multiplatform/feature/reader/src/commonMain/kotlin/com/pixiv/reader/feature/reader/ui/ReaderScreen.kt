@@ -1,88 +1,100 @@
 package com.pixiv.reader.feature.reader.ui
 
+import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontFamily
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.ui.theme.*
-import com.pixiv.reader.feature.reader.data.translateReaderChunks
 import com.pixiv.reader.feature.reader.state.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlin.math.roundToInt
 
 @Composable
 fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFonts?, sessionScope: CoroutineScope) {
     val app = LocalApp.current
     val saved by app.library.preferences.collectAsState()
-    var book by remember(route) { mutableStateOf<Book?>(null, referentialEqualityPolicy()) }
-    var position by remember(route) { mutableIntStateOf(0) }
-    var error by remember(route) { mutableStateOf(false) }
-    var attempt by remember(route) { mutableIntStateOf(0) }
-    LaunchedEffect(source, route, saved.convert, attempt) {
-        error = false
-        try {
-            val item = source.read(route.id, route.source, saved.convert)
-            ensureActive()
-            if (book == null) position = if (route.toEnd) item.document.textLength
-                else app.library.position(route.id, route.source).coerceIn(0, item.document.textLength)
-            ensureActive()
-            book = item
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { error = true }
+    val account by app.accounts.state.collectAsState()
+    val translator = app.translations
+    val scope = rememberCoroutineScope()
+    val session = remember(route, source, app, account.generation, account.connectionVersion) {
+        val current = app.connectionCheck()
+        val generation = account.generation
+        val local = route.source.isNotEmpty()
+        ReaderSession(
+            parent = scope,
+            novelId = route.id,
+            offline = local,
+            current = current,
+            account = { generation == app.accounts.state.value.generation },
+            read = { id ->
+                val book = source.read(id, route.source)
+                if (local) book.copy(sourceKey = route.source) else book
+            },
+            directory = app.catalog::chapterDirectory,
+            chapter = { ReaderTocItem(it.title, it.id) },
+            filters = app.library.preferences.map { it.feedFilter(Query(Feed.SERIES)) },
+            restore = { app.library.readingPlace(route.id, route.source) },
+            stage = { place, anchor ->
+                app.library.savePosition(place.copy(offset = anchor))
+                app.library::flushPositions
+            },
+            writeScope = sessionScope,
+            saveDelay = 350,
+            recordOnExit = false,
+            restoreMarkerPosition = false,
+            visible = { local || it.work?.allowedBy(app.library.preferences.value) != false },
+            marker = ReaderMarkerSync(sessionScope, current = { !local && route.id > 0 && current() }) {
+                app.catalog.mark(route.id, it)
+            },
+            lookupMarker = { app.catalog.marker(route.id) },
+            markResult = { result ->
+                result.onSuccess {
+                    app.message(if (it) Res.string.reader_msg_mark_added else Res.string.reader_msg_mark_removed)
+                }.onFailure { app.failure(it) }
+            },
+            translator = translator,
+            converter = ReaderDocumentConverter(source::convert),
+            initial = saved.readerPreferences(),
+            preferences = app.library.preferences.map { it.readerPreferences() }.distinctUntilChanged(),
+            persist = { edit -> app.runTask { app.changePreferences { it.editReader(edit) } } },
+        )
     }
-    val current = book
-    if (current == null) {
+    DisposableEffect(session) {
+        session.load(route.toEnd)
+        onDispose {
+            session.flush()
+            session.close()
+        }
+    }
+    val state by session.state.collectAsState()
+    val book = (state as? ReaderLoadState.Ready)?.book
+    val error = if (route.source.isEmpty()) Res.string.reader_error_load_failed else Res.string.reader_error_local_file
+    if (book == null) {
         Column {
             PageBar(route.title, app.back)
-            Feedback(if (route.source.isEmpty()) Res.string.reader_error_load_failed else Res.string.reader_error_local_file,
-                loading = !error, retry = { attempt++ })
+            Feedback(error, loading = state == ReaderLoadState.Loading, retry = { session.load() })
         }
         return
     }
-    if (route.source.isEmpty() && current.work?.allowedBy(saved) == false) {
-        Column { PageBar(route.title, app.back); Feedback(Res.string.content_filtered_empty) }
+    if (route.source.isEmpty() && book.work?.allowedBy(saved) == false) {
+        Column {
+            PageBar(route.title, app.back)
+            Feedback(Res.string.content_filtered_empty)
+        }
         return
     }
-    LaunchedEffect(route, position) {
-        delay(350)
-        app.runTask { app.library.flushPositions() }
-    }
-    DisposableEffect(route) {
-        onDispose {
-            app.runTask { app.library.flushPositions() }
-        }
-    }
-    ReaderPaper(route, current, saved, position, fonts, sessionScope) { offset, percentage, chapterOrder ->
-        position = offset.coerceIn(0, current.document.textLength)
-        app.library.savePosition(ReadingPlace(route.id, route.source, position, current.title, percentage,
-            current.cover, current.seriesId ?: 0, chapterOrder))
-    }
-}
-
-@Composable
-private fun ReaderPaper(
-    route: Destination.Reader,
-    book: Book,
-    settings: Preferences,
-    anchor: Int,
-    fonts: ReaderFonts?,
-    sessionScope: CoroutineScope,
-    savePosition: (Int, Int, Int) -> Unit,
-) {
-    val app = LocalApp.current
     var font by remember(fonts) { mutableStateOf<FontFamily?>(null) }
     LaunchedEffect(fonts) {
         try {
@@ -91,239 +103,57 @@ private fun ReaderPaper(
             app.failure(error)
         }
     }
-    var gestureSize by remember(settings.readerSize) { mutableFloatStateOf(settings.readerSize.toFloat()) }
-    var gestureBrightness by remember(settings.readerBrightness) { mutableFloatStateOf(settings.readerBrightness) }
-    val prefs = remember(settings, font, gestureSize, gestureBrightness) {
-        settings.readerPreferences().copy(
-            customFontPath = if (font == null) "" else "local",
-            fontSize = gestureSize,
-            brightness = gestureBrightness,
-        ).forDisplay(font != null)
+    val stored by session.prefs.collectAsState()
+    val prefs = remember(stored, font) {
+        stored.copy(customFontPath = if (font == null) "" else "local").forDisplay(font != null)
     }
-    val effective = prefs.effectiveTheme(isSystemInDarkTheme())
-    val theme = readerThemeColors(effective)
-    var bars by remember { mutableStateOf(false) }
-    val seriesFilter = settings.feedFilter(Query(Feed.SERIES))
-    var initialWatch by remember(book.seriesId, app.catalog) { mutableStateOf<Boolean?>(null) }
+    val family = if (prefs.fontFamily == "custom" && font != null) rememberReaderFontFamily("custom", font)
+        else LocalCjkFallback.current ?: rememberReaderFontFamily(prefs.fontFamily)
+    val initialWatch by session.watched.collectAsState()
     val watching = app.watchState(book.seriesId, novel = true, initial = initialWatch == true)
-    val document = book.document
-    val translator = app.translations
-    val translateScope = rememberCoroutineScope()
-    val translationSession = remember(translator, document, route) {
-        val current = app.connectionCheck()
-        ReaderTranslationController(
-            scope = translateScope, settings = translator.settings,
-            currentDocument = { document.takeIf { current() } },
-            language = translator::language, endpointHost = translator::host,
-        ) { text, approved, target ->
-            translateReaderChunks(text, approved.providerEnum) { chunk ->
-                translator.translate(chunk, target, approved)
-            }
-        }
-    }
-    val translation by translationSession.state.collectAsState()
-    val translationSettings by translator.settings.collectAsState()
-    val confirming = translation.confirming
-    LaunchedEffect(translationSession, translationSettings, settings.language) { translationSession.refreshConsent() }
-    LaunchedEffect(translationSession, anchor) { translationSession.follow(anchor) }
-    DisposableEffect(translationSession) { onDispose { translationSession.stop() } }
-    var panel by remember { mutableStateOf<ReaderPanel?>(null) }
-    var jump by remember { mutableStateOf<Int?>(null) }
-    var series by remember(book.seriesId, app.catalog, seriesFilter) { mutableStateOf(emptyList<ReaderTocItem>()) }
-    var loading by remember(book.seriesId, app.catalog, seriesFilter) { mutableStateOf(false) }
-    val searchScope = rememberCoroutineScope()
-    val searchSession = remember(route, document) { ReaderSearchSession(searchScope) { document } }
-    DisposableEffect(searchSession) { onDispose { searchSession.close() } }
-    val search by searchSession.state.collectAsState()
-    LaunchedEffect(panel, search.query, search.offset) {
-        if (panel == ReaderPanel.SEARCH) search.offset?.let { jump = it }
-    }
-    val paper = remember(document) { ReaderPaperState() }
-    val progress = remember(document) { ReaderProgress().apply { update(document, anchor, anchor == document.textLength) } }
-    val focus = remember { FocusRequester() }
-    val scrolling = prefs.pageMode == ReaderPageMode.SCROLL
-    val headings = remember(document) { document.documentHeadings() }
-    val toc = series.ifEmpty { headings }
-    val currentIndex = if (series.isEmpty()) headings.headingIndexAt(anchor) else series.indexOfFirst { it.novelId == route.id }
-    fun openChapter(direction: Int, pageEdge: Boolean = false) {
-        val entry = toc.adjacentChapter(currentIndex, direction, pageEdge) ?: return
-        if (entry.novelId == -1L) jump = entry.charOffset
-        else app.navigate(Destination.Reader(entry.novelId, title = entry.title, toEnd = direction < 0))
-    }
-    fun turn(direction: Int) {
-        if (scrolling) {
-            jump = (anchor + direction * paper.scrollStep).coerceIn(0, document.textLength)
-        } else if (direction < 0) paper.previousPage() else paper.nextPage()
-    }
-    val openImage: (String) -> Unit = { url ->
-        app.navigate(Destination.Viewer(Work(0, Kind.ILLUST, book.title, Creator(0, book.author), url, pages = listOf(url))))
-    }
-    LaunchedEffect(book.seriesId, route.source, app.catalog, seriesFilter) {
-        val id = book.seriesId ?: return@LaunchedEffect
-        if (route.source.isNotEmpty()) return@LaunchedEffect
-        loading = true
-        series = emptyList()
-        try {
-            val directory = app.catalog.seriesDirectory(id, settings)
-            ensureActive()
-            initialWatch = directory.watched
-            series = directory.chapters.map { ReaderTocItem(it.title, it.id) }
-        } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            // 目录接口失败仍可正常阅读当前章节。
-        } finally { loading = false }
-    }
-    BackHandler(translation.enabled && panel == null) { translationSession.stop() }
-    BackHandler(panel != null) { panel = null }
-    LaunchedEffect(panel) { if (panel != ReaderPanel.SEARCH) focus.requestFocus() }
-    val outline: @Composable (Boolean, Boolean) -> Unit = { docked, enabled ->
-        ReaderTocPanel(toc, loading, currentIndex, theme, enabled, docked, { jump = it },
-            { app.navigate(Destination.Reader(it)) }, { panel = null })
-    }
-    Box(Modifier.fillMaxSize().background(theme.background)) {
-        CompositionLocalProvider(LocalContentColor provides theme.text) {
-            ReaderWorkspace(prefs, panel == ReaderPanel.TOC, toc = { outline(true, true) },
-                modifier = Modifier.fillMaxSize().background(theme.background).focusRequester(focus).onPreviewKeyEvent {
-                    if (it.type != KeyEventType.KeyDown || panel == ReaderPanel.SEARCH || confirming) return@onPreviewKeyEvent false
-                    when {
-                        it.isCtrlPressed && it.key == Key.F -> { bars = true; panel = ReaderPanel.SEARCH }
-                        it.key == Key.Menu || it.key == Key.Enter -> { panel = null; bars = !bars }
-                        it.key == Key.DirectionLeft || it.key == Key.PageUp -> turn(-1)
-                        it.key == Key.DirectionRight || it.key == Key.Spacebar || it.key == Key.PageDown -> turn(1)
-                        it.key == Key.MoveHome -> jump = 0
-                        it.key == Key.MoveEnd -> jump = document.textLength
-                        else -> return@onPreviewKeyEvent false
+    val online = !session.offline && route.id > 0L
+    val work = app.shown(book.work ?: Work(route.id, Kind.NOVEL, book.title, Creator(0, book.author), book.cover))
+    Box(Modifier.fillMaxSize()) {
+        key(session) {
+            ReaderSurface(
+                session = session,
+                prefs = prefs,
+                family = family,
+                systemLanguage = androidx.compose.ui.text.intl.Locale.current.language,
+                bookmarked = work.bookmarked,
+                watched = watching.isOn.takeIf { online && initialWatch != null && !watching.inFlight },
+                showHints = Tour.READER.visible(saved.seenTours),
+                onDismissHint = { app.completeTour(Tour.READER) },
+                onBack = app.back,
+                onOpenChapter = { item, end -> app.navigate(Destination.Reader(item.novelId, title = item.title, toEnd = end)) },
+                onOpenImage = { url ->
+                    val image = Work(0, Kind.ILLUST, book.title, Creator(0, book.author), url, pages = listOf(url))
+                    app.navigate(Destination.Viewer(image))
+                },
+                onOpenDetail = if (online) ({ app.navigate(Destination.Detail(work)) }) else null,
+                onBookmark = { app.bookmark(work, !work.bookmarked, app.library.preferences.value.privateFavorites) },
+                onWatch = { if (online) book.seriesId?.let { app.watch(it, novel = true, !watching.isOn) } },
+                onImportFont = {
+                    app.runTask {
+                        font = fonts?.importFont() ?: return@runTask
+                        app.changePreferences { it.copy(fontFamily = "custom") }
                     }
-                    true
-                }.focusable()) { layout ->
-                val controlsVisible = bars && !layout.tocDocked
-                val gestures = readerGestureInput(
-                    prefs, controlsVisible,
-                    onFontSizeChange = { size, persist ->
-                        gestureSize = size
-                        if (persist) app.runTask { app.changePreferences { it.copy(readerSize = size.toInt()) } }
-                    },
-                    onBrightnessChange = { level, persist ->
-                        gestureBrightness = level
-                        if (persist) app.runTask { app.changePreferences {
-                            it.copy(readerBrightness = level, readerManualBrightness = level)
-                        } }
-                    },
-                )
-                val toggleBars = {
-                    if (layout.tocDocked) panel = null
-                    else {
-                        bars = !bars
-                        if (!bars) panel = null
+                },
+                onClearFont = {
+                    app.runTask {
+                        fonts?.clearFont()
+                        font = null
+                        app.changePreferences { it.copy(fontFamily = "serif") }
                     }
-                }
-                val closeBars = { bars = false; panel = null }
-                val family = if (prefs.fontFamily == "custom" && font != null) {
-                    rememberReaderFontFamily("custom", font)
-                } else {
-                    LocalCjkFallback.current ?: rememberReaderFontFamily(prefs.fontFamily)
-                }
-                ReaderChapterPaper(
-                    state = paper,
-                    document = document,
-                    layout = layout,
-                    prefs = prefs,
-                    themeColors = theme,
-                    fontFamily = family,
-                    restoreOffset = anchor,
-                    jumpToChar = jump,
-                    onJumpHandled = { jump = null },
-                    onPosition = { offset, end, scroll ->
-                        if (progress.update(document, offset, end, scroll)) {
-                            savePosition(progress.restoreOffset, progress.percentage.value, currentIndex + 1)
-                        }
-                    },
-                    onOpenImage = openImage,
-                    barsVisible = controlsVisible,
-                    onCloseBars = closeBars,
-                    onToggleBars = toggleBars,
-                    onPrevChapterRequest = {
-                        if (prefs.pageMode == ReaderPageMode.SIMULATION) openChapter(-1, pageEdge = true)
-                    },
-                    onNextChapterRequest = {
-                        if (prefs.pageMode == ReaderPageMode.SIMULATION) openChapter(1, pageEdge = true)
-                    },
-                    onFailure = { app.message(Res.string.reader_error_load_failed) },
-                    modifier = gestures.modifier.tapZones(prefs.pageMode, paper, controlsVisible, toggleBars, closeBars),
-                    fixedWidth = true,
-                )
-                ReaderHeader(
-                    route, book, anchor, theme, controlsVisible,
-                    watched = watching.isOn.takeIf { initialWatch != null && !watching.inFlight && route.source.isEmpty() },
-                    onWatch = {
-                        if (route.source.isEmpty()) book.seriesId?.let { app.watch(it, novel = true, !watching.isOn) }
-                    },
-                    translating = translation.enabled,
-                    onTranslate = {
-                        panel = null
-                        if (translation.enabled) translationSession.stop() else translationSession.requestConsent()
-                    },
-                    sessionScope = sessionScope,
-                )
-                ReaderStatusBar(book.title, paper.pageInfo, theme)
-                ReaderTranslationLayer(
-                    translation, theme, prefs.fontSize, visible = panel == null, controlsVisible = controlsVisible,
-                    onMove = translationSession::move,
-                    onRetry = translationSession::retry,
-                    onClose = translationSession::stop,
-                )
-                val percentage by progress.percentage.collectAsState()
-                ReaderBar(visible = controlsVisible, top = false) {
-                    ReaderBottomToolBar(
-                        themeColors = theme,
-                        paper = paper,
-                        pageMode = prefs.pageMode,
-                        percentage = percentage,
-                        documentLength = document.textLength,
-                        activePanel = panel.takeUnless { layout.tocDocked },
-                        onTogglePanel = { requested ->
-                            if (panel == ReaderPanel.SEARCH) searchSession.close()
-                            panel = panel.toggle(requested)
-                        },
-                        onJump = { jump = it },
-                        canPrevChapter = toc.adjacentChapter(currentIndex, -1) != null,
-                        canNextChapter = toc.adjacentChapter(currentIndex, 1) != null,
-                        onPrevChapter = { openChapter(-1) },
-                        onNextChapter = { openChapter(1) },
-                        tocContent = { enabled -> outline(false, enabled) },
-                        searchContent = { enabled ->
-                            ReaderSearchPanel(search.query, searchSession::search, search.pending, search.matches.size, search.index,
-                                { searchSession.move(-1) }, { searchSession.move(1) }, theme, enabled)
-                        },
-                        appearanceContent = { enabled ->
-                            AppearancePanel(prefs, effective, theme, enabled, fonts) { font = it }
-                        },
-                    )
-                }
-                ReaderGestureHud(gestures)
-                ReaderGestureHints(
-                    visible = Tour.READER.visible(settings.seenTours) && !translation.enabled && panel == null &&
-                        !confirming && !bars,
-                    prefs = prefs,
-                    themeColors = theme,
-                    onDismiss = { app.completeTour(Tour.READER) },
-                )
-            }
+                },
+                onLayoutFailure = { app.message(Res.string.reader_error_load_failed) },
+                errorText = { localizedString(error) },
+                keyboardWindow = true,
+            )
         }
         if (prefs.brightness < 1f) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1f - prefs.brightness)))
         }
-    }
-    if (confirming) {
-        val revision = translation.revision
-        ReaderTranslationConsent(
-            state = translation,
-            local = route.source.isNotBlank(),
-            onConfirm = {
-                bars = false
-                translationSession.start(revision, anchor)
-            },
-            onDismiss = { translationSession.dismiss(revision) },
-        )
     }
 }
 
@@ -335,3 +165,22 @@ internal fun Preferences.readerPreferences() = ReaderPrefsState(
     brightness = readerBrightness, manualBrightness = readerManualBrightness, followSystem = readerFollowSystem,
     chineseConvert = convert, letterSpacing = letterSpacing, appLanguage = language,
 )
+
+private fun Preferences.editReader(edit: ReaderEdit): Preferences {
+    val old = readerPreferences()
+    val next = edit.apply(old)
+    val reset = edit === ReaderEdit.ResetTypography
+    val dualChanged = reset || old.dualPageMode != next.dualPageMode
+    return copy(
+        readerSize = next.fontSize.roundToInt(), readerTheme = next.readerTheme.value,
+        readerMode = next.pageMode.value, lineSpacing = next.lineHeight, fontFamily = next.fontFamily,
+        readerWeight = next.fontWeight, readerIndent = next.paragraphIndent,
+        paragraphSpacing = next.paragraphSpacing, letterSpacing = next.letterSpacing,
+        readerBrightness = next.brightness, readerManualBrightness = next.manualBrightness,
+        readerFollowSystem = next.followSystem, convert = next.chineseConvert,
+        dualPage = if (dualChanged) next.dualPageMode.value != 0 else dualPage,
+        readerDualMode = if (dualChanged) next.dualPageMode.value else readerDualMode,
+        importedReaderSize = if (reset || next.fontSize != old.fontSize) null else importedReaderSize,
+        importedLineSpacing = if (reset || next.lineHeight != old.lineHeight) null else importedLineSpacing,
+    )
+}

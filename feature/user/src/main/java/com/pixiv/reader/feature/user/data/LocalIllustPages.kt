@@ -23,14 +23,14 @@ internal class LocalIllustPages(
     private val progress = if (singlePage || pages.size < 2) null
         else pages.first().file.parentFile?.resolve(".last-read")
 
-    val initialIndex: Int = progress?.let { file ->
-        val number = runCatching { file.readText().toInt() }.getOrNull() ?: return@let 0
-        order.restore(number)
-    } ?: 0
+    val initialIndex = order.restore(progress?.let { file ->
+        runCatching { file.readText().toIntOrNull() }.getOrNull()
+    } ?: 1)
 
     fun savePosition(index: Int) {
         val file = progress ?: return
         val number = order.number(index) ?: return
+        if (file.parentFile?.isDirectory != true) return
         runCatching {
             val temp = File(file.parentFile, ".last-read.tmp")
             temp.writeText(number.toString())

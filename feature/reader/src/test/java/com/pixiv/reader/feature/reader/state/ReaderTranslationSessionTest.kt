@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.reader.state
 import com.pixiv.reader.core.network.translate.TranslationProvider
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.network.translate.effectiveTargetLang
+import com.pixiv.reader.core.network.translate.translationHost
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.feature.reader.data.readerTranslationSegments
@@ -42,10 +43,12 @@ class ReaderTranslationSessionTest {
         scope: CoroutineScope,
         indexingDelay: Long = 0L,
         response: suspend (String) -> String = { "translation: $it" },
-    ) = ReaderTranslationSession(
+    ) = ReaderTranslationController(
         scope,
         settings,
         currentDocument = { source },
+        language = { it.effectiveTargetLang() },
+        endpointHost = { it.translationHost() },
         buildIndex = {
             delay(indexingDelay)
             readerTranslationSegments(it)

@@ -1,10 +1,4 @@
-package com.pixiv.reader.feature.reader.state
-
-import com.pixiv.reader.core.common.config.AppLanguage
-import com.pixiv.reader.core.common.config.ReaderDualPageMode
-import com.pixiv.reader.core.common.config.ReaderPageMode
-import com.pixiv.reader.core.common.config.ReaderThemeMode
-import com.pixiv.reader.core.common.config.ReaderTypography
+package com.pixiv.reader.core.common.config
 
 data class ReaderPrefsState(
     val fontSize: Float = ReaderTypography.SIZE.toFloat(),
@@ -30,7 +24,7 @@ data class ReaderPrefsState(
     val manualBrightness: Float = if (brightness < 1f) brightness else 0.7f,
 ) {
     fun forDisplay(customAvailable: Boolean) = copy(
-        fontSize = if (fontSize.isFinite()) fontSize.coerceIn(ReaderFontSizeRange) else ReaderTypography.SIZE.toFloat(),
+        fontSize = if (fontSize.isFinite()) fontSize.coerceIn(ReaderTypography.sizes.first.toFloat(), ReaderTypography.sizes.last.toFloat()) else ReaderTypography.SIZE.toFloat(),
         lineHeight = ReaderTypography.lineSpacing(lineHeight),
         fontFamily = ReaderTypography.family(fontFamily, customAvailable),
         customFontPath = if (customAvailable) customFontPath else "",
@@ -60,4 +54,25 @@ data class ReaderPrefsState(
         brightness = value,
         manualBrightness = if (value < 1f) value else manualBrightness,
     )
+}
+
+fun interface ReaderEdit {
+    fun apply(current: ReaderPrefsState): ReaderPrefsState
+
+    // 两端都保留配色、翻页方式和已安装字体。持久层还需清除旧版的排版覆盖值。
+    data object ResetTypography : ReaderEdit {
+        override fun apply(current: ReaderPrefsState): ReaderPrefsState {
+            val defaults = ReaderPrefsState()
+            return current.copy(
+                fontSize = defaults.fontSize,
+                fontWeight = defaults.fontWeight,
+                fontFamily = defaults.fontFamily,
+                paragraphIndent = defaults.paragraphIndent,
+                paragraphSpacing = defaults.paragraphSpacing,
+                lineHeight = defaults.lineHeight,
+                letterSpacing = defaults.letterSpacing,
+                dualPageMode = defaults.dualPageMode,
+            )
+        }
+    }
 }

@@ -68,6 +68,7 @@ internal fun writePdf(
             }
             var i = 0
             while (i < text.length) {
+                if (i % 1024 == 0) checkActive()
                 val point = text.codePointAt(i)
                 i += Character.charCount(point)
                 if (point == 10) { flush(); continue }
@@ -118,6 +119,7 @@ internal fun writePdf(
         } finally {
             stream?.close()
         }
+        checkActive()
         doc.save(output)
     }
 }

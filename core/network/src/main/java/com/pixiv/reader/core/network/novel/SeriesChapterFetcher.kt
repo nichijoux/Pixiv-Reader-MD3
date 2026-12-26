@@ -40,6 +40,9 @@ fun FeedFilter.acceptsChapter(book: Novel): Boolean =
         book.isR18(), book.isAi(), book.is_muted == true || book.visible == false, book.user?.id, book.tags.orEmpty(),
     ) { it.displayName }
 
+fun novelDirectory(fetch: suspend (Long) -> List<Novel>) =
+    ChapterDirectory(Novel::id, FeedFilter::acceptsChapter) { SeriesContents(fetch(it), filtered = false) }
+
 fun List<Novel>.visibleChapters(rules: FeedFilter): SeriesContents<Novel> =
     SeriesContents(this, filtered = false).visible(rules::acceptsChapter)
 

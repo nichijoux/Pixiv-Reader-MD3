@@ -1,4 +1,4 @@
-package com.pixiv.reader.desktop.network
+package com.pixiv.reader.core.network.download
 
 import com.pixiv.reader.core.download.TransferPlan
 import com.pixiv.reader.core.download.transferPlan

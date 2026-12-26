@@ -4,9 +4,6 @@ import android.content.Context
 import android.util.Log
 import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
 import com.pixiv.reader.core.common.media.ANIMATION_FRAME_LIMIT
-import com.pixiv.reader.core.download.TransferPlan
-import com.pixiv.reader.core.download.transferPlan
-import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -22,7 +19,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 
 data class UgoiraFrame(val file: File, val delayMs: Int)
 
@@ -120,44 +116,27 @@ class UgoiraLoader @Inject constructor(
         // 并发下载使用各自的临时文件，避免互相覆盖或清理对方的写入。
         val temporary = File.createTempFile("data-", ".part", zipFile.parentFile)
         try {
-            val request = Request.Builder().url(zipUrl).build()
-            pixivRepository.imageClient.newCall(request).executeCancellable { response ->
-                val body = response.body
-                val plan = transferPlan(response.code, 0, response.header("Content-Range"), body.contentLength())
-                if (plan !is TransferPlan.Body || !plan.finalSegment || plan.total > ANIMATION_ARCHIVE_BYTES) {
-                    throw IOException("Invalid animation response")
-                }
-                val total = plan.total
-                var read = 0L
-                var lastPercent = -1
-                body.byteStream().use { input ->
-                    temporary.outputStream().use { output ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val count = input.read(buffer)
-                            active()
-                            if (count < 0) break
-                            if (!plan.fits(read, count.toLong()) || count > ANIMATION_ARCHIVE_BYTES - read) {
-                                throw IOException("Animation archive too large")
-                            }
-                            output.write(buffer, 0, count)
-                            read += count
-                            // 按整百分比回调，避免每次读取都触发界面刷新。
-                            if (total > 0) {
-                                val percent = (read * 100 / total).toInt()
-                                if (percent != lastPercent) {
-                                    lastPercent = percent
-                                    onProgress?.invoke(read.toFloat() / total)
-                                }
-                            }
+            var read = 0L
+            var lastPercent = -1
+            temporary.outputStream().use { output ->
+                pixivRepository.media.stream(zipUrl, 0) { bytes, count, total, _ ->
+                    coroutineContext.ensureActive()
+                    active()
+                    if (total > ANIMATION_ARCHIVE_BYTES || count > ANIMATION_ARCHIVE_BYTES - read) {
+                        throw IOException("Animation archive too large")
+                    }
+                    output.write(bytes, 0, count)
+                    read += count
+                    if (total > 0) {
+                        val percent = (read * 100 / total).toInt()
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            onProgress?.invoke(read.toFloat() / total)
                         }
                     }
                 }
-                if (!plan.complete(read)) {
-                    throw IOException("ugoira zip incomplete body")
-                }
             }
+            if (read == 0L) throw IOException("Empty animation archive")
             // 优先使用原子覆盖移动；若文件系统不支持 ATOMIC_MOVE 则降级为普通覆盖移动。
             active()
             try {

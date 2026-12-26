@@ -29,7 +29,10 @@ class LocalIllustViewModel @Inject constructor(
 
     internal val album: StateFlow<LocalIllustPages?> = flow {
         emit(localIllustPages(context.filesDir, downloads.get("illust", illustId, scopeKey = scope)))
-    }.catch { emit(LocalIllustPages()) }
+    }.catch { failure ->
+        if (failure is kotlinx.coroutines.CancellationException) throw failure
+        emit(LocalIllustPages())
+    }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }

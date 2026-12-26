@@ -1,6 +1,8 @@
 package com.pixiv.reader.core.network.session
 
 import com.pixiv.reader.core.common.media.ImageRequests
+import com.pixiv.reader.core.network.download.PixivImages
+import com.pixiv.reader.shared.MediaSource
 import com.pixiv.reader.core.interaction.InteractionVersion
 import com.google.gson.Gson
 import com.pixiv.api.PixivApi
@@ -35,17 +37,18 @@ class PixivRepository @Inject constructor(
     private val settingsKey = "pixiv_network_v1"
     private val gson = Gson()
     private val sites = SiteSessions()
-    private class Connection(
+    private inner class Connection(
         val revision: SessionVersion,
         val settings: NetworkSettings,
         val api: PixivApi,
         val images: OkHttpClient,
     ) {
+        val media = PixivImages(images) { active.revision == revision }
         val proxy by lazy { settings.build().proxy }
     }
 
     @Volatile
-    private var active = connect(
+    private var active: Connection = connect(
         runCatching {
             gson.fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)?.normalized()?.also { it.build() }
         }.getOrNull() ?: NetworkSettings(),
@@ -87,6 +90,7 @@ class PixivRepository @Inject constructor(
     val settings get() = active.settings
     val pixivApi get() = active.api
     val imageClient get() = active.images
+    val media: MediaSource get() = active.media
 
     private fun connect(settings: NetworkSettings, revision: SessionVersion): Connection {
         val owner = PinnedSession(session, revision, this, { active.revision == revision })

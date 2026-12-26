@@ -2,7 +2,9 @@ package com.pixiv.reader.desktop.download
 
 import com.pixiv.reader.core.common.download.completeFile
 import com.pixiv.reader.core.common.download.publicationName
+import com.pixiv.reader.core.novel.export.stageExport
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -17,6 +19,16 @@ internal class DownloadStaging private constructor(val path: Path) {
         return path.resolve(name).also {
             require(!Files.exists(it, NOFOLLOW_LINKS) || Files.isRegularFile(it, NOFOLLOW_LINKS))
         }
+    }
+
+    // 未移动的 book.part 是预记目标尚未发布的证据，失败时必须保留它。
+    suspend fun writeBook(
+        checkConnection: () -> Unit,
+        write: suspend (OutputStream) -> Unit,
+        saved: suspend (Path) -> Unit,
+    ) {
+        val target = part("book.part")
+        stageExport(target.toFile(), checkConnection, keepOnFailure = true, write = write) { saved(target) }
     }
 
     suspend fun <T> publish(part: Path, name: String, reserve: suspend (Path) -> T): T {

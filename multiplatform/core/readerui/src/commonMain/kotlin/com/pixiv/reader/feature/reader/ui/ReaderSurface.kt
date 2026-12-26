@@ -1,0 +1,355 @@
+package com.pixiv.reader.feature.reader.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontFamily
+import com.pixiv.reader.core.common.LoadState
+import com.pixiv.reader.core.common.config.ReaderEdit
+import com.pixiv.reader.core.common.config.ReaderPageMode
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyDispatcher
+import com.pixiv.reader.core.ui.component.input.VolumeKeyPaging
+import com.pixiv.reader.feature.reader.state.*
+import com.pixiv.reader.shared.design.BackHandler
+import com.pixiv.reader.shared.design.localizedString as stringResource
+import com.pixiv.reader.shared.resources.*
+
+@Composable
+fun ReaderSurface(
+    session: ReaderSession<*>,
+    prefs: ReaderPrefsState,
+    family: FontFamily,
+    systemLanguage: String,
+    bookmarked: Boolean,
+    watched: Boolean?,
+    showHints: Boolean,
+    onDismissHint: () -> Unit,
+    onBack: () -> Unit,
+    onOpenChapter: (ReaderTocItem, Boolean) -> Unit,
+    onOpenImage: (String) -> Unit,
+    onOpenDetail: (() -> Unit)?,
+    onBookmark: () -> Unit,
+    onWatch: () -> Unit,
+    onImportFont: () -> Unit,
+    onClearFont: () -> Unit,
+    onLayoutFailure: (Exception) -> Unit,
+    errorText: @Composable (Exception) -> String,
+    keyboardWindow: Boolean = false,
+    overlay: @Composable BoxScope.(controls: Boolean, hints: Boolean) -> Unit = { _, _ -> },
+) {
+    val loadState by session.state.collectAsState()
+    val book = (loadState as? ReaderLoadState.Ready)?.book
+    val document = book?.document
+    val displayDocument by session.display.collectAsState()
+    val translationSession = session.translation
+    val translation by translationSession.state.collectAsState()
+    val confirmingTranslation = translation.confirming && book != null
+    val percentage by session.progress.percentage.collectAsState()
+    val markState by session.markState.collectAsState()
+    val markerLookup by session.lookup.collectAsState()
+    val toc by session.toc.collectAsState()
+    val tocLoading by session.tocLoading.collectAsState()
+    val tocIndex by session.tocIndex.collectAsState()
+    val search by session.search.state.collectAsState()
+    val effectiveTheme = prefs.effectiveTheme(isSystemInDarkTheme())
+    val themeColors = remember(effectiveTheme) { readerThemeColors(effectiveTheme) }
+    var confirmClearFont by remember { mutableStateOf(false) }
+    val paper = remember { ReaderPaperState() }
+    var barsVisible by remember { mutableStateOf(false) }
+    var activePanel by remember { mutableStateOf<ReaderPanel?>(null) }
+    var jumpToChar by remember { mutableStateOf<Int?>(null) }
+
+    fun openChapter(direction: Int, edge: Boolean = false) {
+        if (edge && keyboardWindow && prefs.pageMode != ReaderPageMode.SIMULATION) return
+        val entry = toc.adjacentChapter(tocIndex, direction, edge) ?: return
+        if (entry.novelId == -1L) jumpToChar = entry.charOffset
+        else onOpenChapter(entry, direction < 0)
+    }
+
+    fun turn(direction: Int): Boolean {
+        if (prefs.pageMode == ReaderPageMode.SCROLL) {
+            if (!keyboardWindow || document == null) return false
+            jumpToChar = (session.progress.restoreOffset + direction * paper.scrollStep).coerceIn(0, document.textLength)
+        } else if (direction < 0) paper.previousPage() else paper.nextPage()
+        return true
+    }
+
+    val matchOffset = search.offset
+    var searchJump by remember(session, activePanel, search.query, matchOffset) {
+        mutableStateOf(matchOffset.takeIf { activePanel == ReaderPanel.SEARCH })
+    }
+    val onJumpHandled = {
+        jumpToChar = null
+        searchJump = null
+    }
+
+    val readerFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val closePanel: () -> Unit = {
+        if (activePanel == ReaderPanel.SEARCH) keyboard?.hide()
+        if (activePanel == ReaderPanel.SEARCH || activePanel == ReaderPanel.TOC) readerFocus.requestFocus()
+        activePanel = null
+    }
+    val setBarsVisible: (Boolean) -> Unit = { visible ->
+        if (!visible) closePanel()
+        barsVisible = visible
+    }
+    val togglePanel: (ReaderPanel) -> Unit = { requested ->
+        if (translation.enabled && !keyboardWindow) translationSession.stop()
+        val next = activePanel.toggle(requested)
+        if (activePanel == ReaderPanel.SEARCH) {
+            if (keyboardWindow) session.search.close()
+            closePanel()
+        }
+        activePanel = next
+    }
+    LaunchedEffect(readerFocus) { readerFocus.requestFocus() }
+    BackHandler(enabled = activePanel != null) { closePanel() }
+    BackHandler(enabled = translation.enabled && activePanel == null) { translationSession.stop() }
+
+    val tocPanel: @Composable (Boolean, Boolean) -> Unit = { enabled, docked ->
+        ReaderTocPanel(
+            toc = toc,
+            tocLoading = tocLoading,
+            currentIndex = tocIndex,
+            themeColors = themeColors,
+            enabled = enabled,
+            docked = docked,
+            onJumpToChar = { jumpToChar = it },
+            onOpenNovel = { id -> toc.firstOrNull { it.novelId == id }?.let { onOpenChapter(it, false) } },
+            onClose = closePanel,
+        )
+    }
+
+    ReaderWorkspace(
+        prefs = prefs,
+        tocOpen = activePanel == ReaderPanel.TOC && (toc.size > 1 || keyboardWindow),
+        toc = { tocPanel(true, true) },
+        modifier = Modifier
+            .fillMaxSize()
+            .background(themeColors.background)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || confirmingTranslation) return@onPreviewKeyEvent false
+                when {
+                    !confirmClearFont && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
+                        if (translation.enabled && !keyboardWindow) translationSession.stop()
+                        barsVisible = true
+                        activePanel = ReaderPanel.SEARCH
+                        true
+                    }
+                    event.key == Key.Escape -> {
+                        when {
+                            confirmClearFont -> confirmClearFont = false
+                            activePanel != null -> closePanel()
+                            translation.enabled -> translationSession.stop()
+                            barsVisible -> setBarsVisible(false)
+                            else -> onBack()
+                        }
+                        true
+                    }
+                    confirmClearFont || activePanel == ReaderPanel.SEARCH -> false
+                    event.key == Key.DirectionRight || event.key == Key.PageDown || event.key == Key.Spacebar -> turn(1)
+                    event.key == Key.DirectionLeft || event.key == Key.PageUp -> turn(-1)
+                    keyboardWindow && (event.key == Key.Menu || event.key == Key.Enter) -> {
+                        closePanel()
+                        setBarsVisible(!barsVisible)
+                        true
+                    }
+                    keyboardWindow && (event.key == Key.MoveHome || event.key == Key.MoveEnd) -> {
+                        jumpToChar = if (event.key == Key.MoveHome) 0 else document?.textLength
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .focusRequester(readerFocus)
+            .focusable(),
+    ) { layout ->
+        val controlsVisible = barsVisible && !layout.tocDocked
+        val gestures = readerGestureInput(prefs, controlsVisible, session::fontSize, session::brightness)
+        val toggleBars: () -> Unit = {
+            if (layout.tocDocked) closePanel() else setBarsVisible(!barsVisible)
+        }
+        VolumeKeyPaging(
+            prefs.volumeKeyPaging && prefs.pageMode != ReaderPageMode.SCROLL &&
+                (activePanel == null || layout.tocDocked) && !confirmClearFont && !confirmingTranslation,
+        ) { forward -> if (forward) paper.nextPage() else paper.previousPage() }
+
+        ReaderDocument(
+            state = when (val current = loadState) {
+                ReaderLoadState.Loading -> LoadState.Loading
+                ReaderLoadState.Empty -> LoadState.Content(null)
+                is ReaderLoadState.Error -> LoadState.Error(errorText(current.cause))
+                is ReaderLoadState.Ready -> LoadState.Content(current.book.document)
+            },
+            themeColors = themeColors,
+            onRetry = { session.load() },
+            modifier = gestures.modifier.tapZones(prefs.pageMode, paper, controlsVisible, toggleBars) {
+                setBarsVisible(false)
+            },
+        ) { original ->
+            ReaderChapterPaper(
+                state = paper,
+                document = displayDocument ?: original,
+                layout = layout,
+                prefs = prefs,
+                themeColors = themeColors,
+                fontFamily = family,
+                restoreOffset = session.progress.restoreOffset,
+                jumpToChar = jumpToChar ?: searchJump,
+                onJumpHandled = onJumpHandled,
+                onPosition = session::reportPosition,
+                onOpenImage = onOpenImage,
+                barsVisible = controlsVisible,
+                onCloseBars = { setBarsVisible(false) },
+                onToggleBars = toggleBars,
+                onPrevChapterRequest = { openChapter(-1, true) },
+                onNextChapterRequest = { openChapter(1, true) },
+                onFailure = onLayoutFailure,
+                fixedWidth = keyboardWindow,
+            )
+        }
+
+        val topBarVisible = controlsVisible || loadState is ReaderLoadState.Error || loadState is ReaderLoadState.Empty
+        ReaderBar(visible = topBarVisible, top = true) {
+            ReaderTopBar(
+                themeColors = themeColors,
+                title = book?.title ?: stringResource(Res.string.reader_title_default),
+                isOffline = session.offline,
+                isBookmarked = bookmarked,
+                isMarked = markState.isOn,
+                markerLookup = markerLookup,
+                isWatchlisted = watched == true,
+                canWatch = watched != null && (book?.seriesId ?: 0) > 0,
+                onBack = onBack,
+                onOpenDetail = onOpenDetail,
+                onToggleBookmark = onBookmark,
+                onToggleMark = session::toggleMark,
+                onToggleWatchlist = onWatch,
+                translating = translation.enabled,
+                onTranslation = if (book == null) null else {
+                    {
+                        closePanel()
+                        if (translation.enabled) translationSession.stop()
+                        else translationSession.requestConsent()
+                    }
+                },
+            )
+        }
+
+        ReaderStatusBar(book?.title.orEmpty(), paper.pageInfo, themeColors)
+
+        ReaderTranslationLayer(
+            translation, themeColors, prefs.fontSize,
+            visible = book != null && activePanel == null,
+            controlsVisible = controlsVisible,
+            onMove = translationSession::move,
+            onRetry = translationSession::retry,
+            onClose = translationSession::stop,
+        )
+
+        ReaderBar(visible = controlsVisible, top = false) {
+            ReaderBottomToolBar(
+                themeColors = themeColors,
+                paper = paper,
+                pageMode = prefs.pageMode,
+                percentage = percentage,
+                documentLength = document?.textLength,
+                activePanel = activePanel.takeUnless { layout.tocDocked },
+                onTogglePanel = togglePanel,
+                onJump = { jumpToChar = it },
+                canPrevChapter = toc.adjacentChapter(tocIndex, -1) != null,
+                canNextChapter = toc.adjacentChapter(tocIndex, 1) != null,
+                onPrevChapter = { openChapter(-1) },
+                onNextChapter = { openChapter(1) },
+                tocContent = { enabled -> tocPanel(enabled, false) },
+                searchContent = { enabled ->
+                    ReaderSearchPanel(
+                        query = search.query,
+                        onQueryChange = session.search::search,
+                        pending = search.pending,
+                        matchCount = search.matches.size,
+                        searchIndex = search.index,
+                        onPrev = { session.search.move(-1) },
+                        onNext = { session.search.move(1) },
+                        themeColors = themeColors,
+                        enabled = enabled,
+                    )
+                },
+                appearanceContent = { enabled ->
+                    ReaderSettingsPanel(
+                        prefs = prefs,
+                        effectiveTheme = effectiveTheme,
+                        themeColors = themeColors,
+                        showChineseConvert = prefs.showChineseConvert(systemLanguage),
+                        enabled = enabled,
+                        onFontSizeChange = { session.fontSize(it) },
+                        onLineHeightChange = { value -> session.edit { it.copy(lineHeight = value) } },
+                        onFontFamilyChange = { value ->
+                            if (value == "custom" && prefs.customFontPath.isBlank() && keyboardWindow) onImportFont()
+                            else session.edit { it.copy(fontFamily = value) }
+                        },
+                        onFontWeightChange = { value -> session.edit { it.copy(fontWeight = value) } },
+                        onParagraphIndentChange = { value -> session.edit { it.copy(paragraphIndent = value) } },
+                        onParagraphSpacingChange = { value -> session.edit { it.copy(paragraphSpacing = value) } },
+                        onLetterSpacingChange = { value -> session.edit { it.copy(letterSpacing = value) } },
+                        onThemeChange = { value -> session.edit { it.copy(readerTheme = value, followSystem = false) } },
+                        onPageModeChange = { value -> session.edit { it.copy(pageMode = value) } },
+                        onDualPageModeChange = { value -> session.edit { it.copy(dualPageMode = value) } },
+                        onBrightnessChange = { session.brightness(it) },
+                        onFollowSystemChange = { value -> session.edit { it.copy(followSystem = value) } },
+                        onVolumeKeyPagingChange = if (LocalVolumeKeyDispatcher.current == null) null else {
+                            { value -> session.edit { it.copy(volumeKeyPaging = value) } }
+                        },
+                        onResetTypography = { session.edit(change = ReaderEdit.ResetTypography) },
+                        onChineseConvertChange = { value -> session.edit { it.copy(chineseConvert = value) } },
+                        onImportFont = onImportFont,
+                        onClearFont = { confirmClearFont = true },
+                    )
+                },
+            )
+        }
+
+        ReaderGestureHud(gestures)
+        val showGestureHint = showHints && !translation.enabled && !confirmingTranslation &&
+            book != null && displayDocument != null && activePanel == null && !confirmClearFont && !barsVisible
+        ReaderGestureHints(showGestureHint, prefs, themeColors, onDismissHint)
+        overlay(controlsVisible, showGestureHint)
+    }
+
+    if (confirmingTranslation) {
+        // 只接受弹窗展示过的配置。切换服务、语言或账号后，旧确认自动失效。
+        val revision = translation.revision
+        ReaderTranslationConsent(
+            state = translation,
+            local = session.offline,
+            onConfirm = {
+                setBarsVisible(false)
+                translationSession.start(revision, session.progress.visibleOffset.value)
+            },
+            onDismiss = { translationSession.dismiss(revision) },
+        )
+    }
+
+    if (confirmClearFont) {
+        ConfirmDialog(
+            title = stringResource(Res.string.reader_settings_clear_font_title),
+            message = stringResource(Res.string.reader_settings_clear_font_message),
+            confirmText = stringResource(Res.string.reader_settings_clear),
+            onConfirm = {
+                onClearFont()
+                confirmClearFont = false
+            },
+            onDismiss = { confirmClearFont = false },
+        )
+    }
+}

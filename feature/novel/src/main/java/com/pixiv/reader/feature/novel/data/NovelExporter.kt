@@ -6,14 +6,11 @@ import com.pixiv.reader.core.common.download.selectionDigest
 
 import com.pixiv.reader.core.novel.export.planExportChapters
 import com.pixiv.reader.core.novel.export.ExportBook
-import com.pixiv.reader.core.novel.export.EpubImageSource
-import com.pixiv.reader.core.novel.export.buildMarkdown
-import com.pixiv.reader.core.novel.export.buildTxt
+import com.pixiv.reader.core.novel.export.ExportImage
+import com.pixiv.reader.core.novel.export.ExportResources
+import com.pixiv.reader.core.novel.export.stageExport
+import com.pixiv.reader.core.novel.export.writeDocument
 import com.pixiv.reader.core.novel.export.forEachPdfBlock
-import com.pixiv.reader.core.novel.export.illustrations
-import com.pixiv.reader.core.novel.export.imageReference
-import com.pixiv.reader.core.novel.export.loadImages
-import kotlinx.coroutines.ensureActive
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -30,7 +27,6 @@ import com.pixiv.reader.core.download.ensureDownloadActive
 import com.pixiv.reader.core.download.bindDownloadCheckpoint
 import com.pixiv.reader.core.download.clearNovelCheckpoint
 import com.pixiv.reader.core.download.novelCheckpointDirectory
-import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.novel.NovelContentLoader
 import com.pixiv.reader.core.network.novel.fetchAllSeriesChapters
 import com.pixiv.reader.core.network.novel.visibleChapters
@@ -42,8 +38,6 @@ import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.IOException
-import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -51,7 +45,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 
 // 批量导出由外层 Worker 处理重试、暂停和终态，不能提前清空 activeBatchId。
 internal fun independentFailureStatus(
@@ -85,6 +78,7 @@ class NovelExporter @Inject constructor(
     private val downloadEntryDao: DownloadEntryDao,
     private val userPreferences: UserPreferences,
 ) {
+    private val gson = Gson()
     private val storage = NovelExportStorage(context, userPreferences)
 
     /**
@@ -100,14 +94,10 @@ class NovelExporter @Inject constructor(
         failure: DownloadFailure = DownloadFailure.FINAL,
         legacyPartial: Boolean = false,
     ): Result<String> = withContext(Dispatchers.IO) {
-        Log.d(
-            TAG,
-            "exportResumable 开始 novelId=$novelId format=$format seriesId=$seriesId chapterIds=$chapterIds"
-        )
         val scopeKey = if (legacyPartial) LEGACY_PARTIAL_SCOPE else novelScopeKey(seriesId, chapterIds)
         val activeBatchId = batch?.id
         ensureDownloadActive()
-        markDownloading(novelId, format, seriesId, scopeKey, activeBatchId)
+        upsertIndex(novelId, format, seriesId, DownloadEntryEntity.STATUS_DOWNLOADING, scopeKey, activeBatchId)
         runCatching {
             val cache = novelCheckpointDirectory(context.filesDir, novelId, format.name, scopeKey)
             bindDownloadCheckpoint(cache, directory = true)
@@ -120,75 +110,54 @@ class NovelExporter @Inject constructor(
                 scopeKey,
                 activeBatchId,
             )
-            Log.d(
-                TAG,
-                "章节加载完成 count=${chapters.size} 首章id=${chapters.firstOrNull()?.first?.id}"
-            )
-            if (chapters.isEmpty()) error(context.getString(R.string.novel_export_no_chapters))
             val committedMarker = File(cache, committedMarkerName(seriesId, chapters.map { it.first.id }))
             // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
             val reusedPath = storage.readReusableCommittedPath(committedMarker)
             val existingOwnPath = downloadEntryDao.get("novel", novelId, format.name, scopeKey)?.localPath
             val seriesTitle = coverNovel.series?.title
             val localPath = reusedPath ?: run {
-                val formatted = formatChapters(chapters)
                 val (ext, mime) = formatMeta(format)
-                val fileName = fileName(formatted.first().first, seriesTitle, scopeKey, ext)
-                suspend fun publishBytes(bytes: ByteArray): String =
-                    storage.writeExportFile(fileName, mime, bytes, novelId, existingOwnPath, committedMarker)
-
-                val book = formatted.exportBook(seriesTitle)
-                suspend fun publishFile(staged: File): String =
-                    storage.writeExportFile(fileName, mime, staged, novelId, existingOwnPath, committedMarker)
-
-                when (format) {
-                    NovelExportFormat.TXT -> publishBytes(book.buildTxt().encodeToByteArray())
-                    NovelExportFormat.EPUB -> withStagedEpub(
-                        directory = cache,
-                        book = book,
-                        images = buildList {
-                            val cover = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium
-                            if (!cover.isNullOrBlank()) add(EpubImageSource(cover, imageReference("cover", cover)))
-                            book.illustrations().filterNotNullTo(this)
-                        },
-                        css = runCatching {
+                val fileName = fileName(coverNovel, seriesTitle, scopeKey, ext)
+                val book = formatChapters(chapters).exportBook(seriesTitle)
+                val job = currentCoroutineContext()
+                val resources = ExportResources(
+                    pixivRepository.media,
+                    css = {
+                        runCatching {
                             context.assets.open("epub/Main.css").bufferedReader().use { it.readText() }
-                        }.getOrDefault(""),
-                        downloadImage = ::downloadEpubImage,
-                        publish = ::publishFile,
-                    )
-                    NovelExportFormat.MARKDOWN -> {
-                        val images = book.loadImages(read = ::downloadImage)
-                        publishBytes(book.buildMarkdown(images).encodeToByteArray())
+                        }.getOrDefault("")
+                    },
+                    scratch = File(cache, ".epub-image.part"),
+                    cover = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium,
+                )
+                val active = { ensureDownloadActive(job) }
+                stageExport(File(cache, ".$ext.part"), active, write = { output ->
+                    book.writeDocument(ext, output, resources, active) { images, target, check ->
+                        val prefs = userPreferences.readerSettings.first()
+                        val layout = PdfLayoutSettings(
+                            fontSize = prefs.fontSize,
+                            lineHeightMultiplier = 1.6f + prefs.lineHeight,
+                            indentCount = prefs.paragraphIndent,
+                            paragraphSpacingEm = prefs.paragraphSpacing,
+                        )
+                        PdfRenderer.writePdf(context, buildPdfContents(book, images, check), layout, target, check)
                     }
-                    NovelExportFormat.DOCX -> withStagedDocx(
-                        cache, book, book.loadImages(read = ::downloadImage), ::publishFile,
-                    )
-                    NovelExportFormat.PDF -> publishBytes(buildPdfBytes(book))
+                }) { file ->
+                    storage.writeExportFile(fileName, mime, file, novelId, existingOwnPath, committedMarker)
                 }
             }
             ensureDownloadActive()
-            recordDownload(
-                novelId,
-                format,
-                seriesId,
-                coverNovel,
-                localPath,
-                chapters.size,
-                scopeKey,
-                batch,
+            upsertIndex(
+                novelId, format, seriesId, DownloadEntryEntity.STATUS_DONE, scopeKey,
+                cover = coverNovel, path = localPath, count = chapters.size,
+                commit = batch?.commit ?: downloadEntryDao::upsert,
             )
             // 老版记录没有选章标识，旧路径可能属于另一组分册。
             if (scopeKey != LEGACY_PARTIAL_SCOPE) storage.cleanupReplaced(existingOwnPath, localPath)
             if (!clearNovelCheckpoint(context.filesDir, novelId, format.name, scopeKey)) {
                 Log.w(TAG, "小说断点未能完全清理 novelId=$novelId")
             }
-            ExportResult(localPath, coverNovel, chapters.size)
-        }.onSuccess { result ->
-            Log.d(
-                TAG,
-                "导出成功 novelId=$novelId format=$format localPath=${result.localPath} 章节数=${result.chapterCount}"
-            )
+            localPath
         }.onFailure {
             val status = independentFailureStatus(it, activeBatchId, failure)
             Log.e(
@@ -198,7 +167,6 @@ class NovelExporter @Inject constructor(
             )
             if (status != null) upsertIndex(novelId, format, seriesId, status, scopeKey = scopeKey)
         }
-            .map { it.localPath }
     }
 
     private suspend fun loadChaptersWithCache(
@@ -210,100 +178,33 @@ class NovelExporter @Inject constructor(
         scopeKey: String = "",
         activeBatchId: Long? = null,
     ): Pair<List<Pair<Novel, NovelDocument>>, Novel> {
-        val chapters = if ((seriesId != null) && (seriesId > 0L)) {
+        val ids = if (seriesId != null && seriesId > 0L) {
             val novels = fetchAllSeriesChapters(pixivRepository, seriesId)
-            Log.d(TAG, "系列分册获取完成 seriesId=$seriesId 总数=${novels.size}")
             if (novels.isEmpty()) error(context.getString(R.string.novel_export_series_empty))
             // 从入队到执行之间过滤条件可能发生变化，不能把缩水的目录写入整本键。
             val visible = novels.visibleChapters(userPreferences.feedFilter.first())
             if (chapterIds.isNullOrEmpty() && !visible.canExportWhole) error(context.getString(R.string.novel_export_no_chapters))
-            val selected = selectExportChapters(visible.chapters, chapterIds)
+            selectExportChapters(visible.chapters, chapterIds)?.map(Novel::id)
                 ?: error(context.getString(R.string.novel_export_no_chapters))
-            var lastProgress = 0
-            selected.mapIndexed { index, chapter ->
-                val pair = loadChapterCached(cache, chapter.id, index)
-                val progress = ((index + 1) * 100) / selected.size
-                if (progress != lastProgress) {
-                    updateProgress(novelId, format, progress, scopeKey, activeBatchId)
-                    lastProgress = progress
+        } else listOf(novelId)
+        val job = currentCoroutineContext()
+        var lastProgress = 0
+        val chapters = chapterCheckpoints(cache).read(
+            ids, checkOwner = { ensureDownloadActive(job) },
+            progress = { done, count ->
+                val percent = done * 100 / count
+                if (percent != lastProgress) {
+                    updateProgress(novelId, format, percent, scopeKey, activeBatchId)
+                    lastProgress = percent
                 }
-                pair
-            }
-        } else {
-            listOf(
-                loadChapterCached(cache, novelId, 0).also {
-                    updateProgress(novelId, format, 100, scopeKey, activeBatchId)
-                },
-            )
-        }
-        if (chapters.isEmpty()) error(context.getString(R.string.novel_export_no_chapters))
-        return chapters to chapters.first().first
-    }
-
-    private suspend fun loadChapterCached(
-        cache: File,
-        chapterId: Long,
-        index: Int,
-    ): Pair<Novel, NovelDocument> {
-        return loadExportChapter(cache, chapterId, index) {
-            val (detail, document) = contentLoader.load(chapterId).getOrThrow()
+            },
+        ) { _, id ->
+            val (detail, document, current) = contentLoader.load(id).getOrThrow()
+            check(current())
             (detail ?: error(context.getString(R.string.novel_not_found))) to document
         }
+        return chapters to chapters.first().first
     }
-
-    /**
-     * 系列/部分导出卡片维度为系列而非首章，`title`/`payloadJson` 传 null 以保留入队快照不被首章覆盖；
-     * 必须转发 `scopeKey`，否则终态会落到 `scopeKey=""` 另一主键行，导致系列卡与首章卡分裂。
-     */
-    private suspend fun recordDownload(
-        novelId: Long,
-        format: NovelExportFormat,
-        seriesId: Long?,
-        coverNovel: Novel,
-        localPath: String,
-        chapterCount: Int,
-        scopeKey: String,
-        batch: BatchPublication?,
-    ) {
-        val seriesScope = scopeKey.isNotEmpty()
-        upsertIndex(
-            novelId = novelId,
-            title = if (seriesScope) null else coverNovel.title,
-            format = format,
-            seriesId = seriesId,
-            coverUrl = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium,
-            localPath = localPath,
-            status = DownloadEntryEntity.STATUS_DONE,
-            progress = 100,
-            chapterCount = chapterCount,
-            authorName = coverNovel.user?.name,
-            authorAvatarUrl = coverNovel.user?.profile_image_urls?.best(),
-            wordCount = coverNovel.text_length ?: 0,
-            favoriteCount = coverNovel.total_bookmarks ?: 0,
-            publishDate = coverNovel.create_date,
-            seriesTitle = coverNovel.series?.title,
-            payloadJson = if (seriesScope) null else Gson().toJson(coverNovel.toCardData()),
-            scopeKey = scopeKey,
-            activeBatchId = null,
-            authorId = coverNovel.user?.id?.takeIf { it > 0L },
-            commit = batch?.commit ?: downloadEntryDao::upsert,
-        )
-    }
-
-    private suspend fun markDownloading(
-        novelId: Long,
-        format: NovelExportFormat,
-        seriesId: Long?,
-        scopeKey: String,
-        activeBatchId: Long? = null,
-    ) = upsertIndex(
-        novelId = novelId,
-        format = format,
-        seriesId = seriesId,
-        status = DownloadEntryEntity.STATUS_DOWNLOADING,
-        scopeKey = scopeKey,
-        activeBatchId = activeBatchId,
-    )
 
     private suspend fun updateProgress(
         novelId: Long,
@@ -321,90 +222,53 @@ class NovelExporter @Inject constructor(
         }
     }
 
+    // 下载中和失败状态保留原卡片和可读路径。系列主键下的标题与快照也不能被首章覆盖。
     private suspend fun upsertIndex(
         novelId: Long,
         format: NovelExportFormat,
         seriesId: Long?,
         status: String,
-        title: String? = null,
-        coverUrl: String? = null,
-        localPath: String? = null,
-        progress: Int = 0,
-        chapterCount: Int = 0,
-        authorName: String? = null,
-        authorAvatarUrl: String? = null,
-        wordCount: Int = 0,
-        favoriteCount: Int = 0,
-        publishDate: String? = null,
-        seriesTitle: String? = null,
-        payloadJson: String? = null,
-        scopeKey: String = "",
+        scopeKey: String,
         activeBatchId: Long? = null,
-        authorId: Long? = null,
+        cover: Novel? = null,
+        path: String? = null,
+        count: Int = 0,
         commit: (suspend (DownloadEntryEntity) -> Unit)? = null,
     ) {
-        val action: suspend () -> Unit = {
-            // 开始和失败时没有完整展示字段，保留原卡片快照。
-            val existing = downloadEntryDao.get("novel", novelId, format.name, scopeKey)
-            val write = commit ?: downloadEntryDao::upsert
-            write(
-                DownloadEntryEntity(
-                    targetId = novelId,
-                    targetType = "novel",
-                    // 新标题（无后缀基底）加格式后缀；中间态回退现有标题（已含后缀，不再重复拼接）
-                    title = if (title != null) "$title（${format.name}）" else existing?.title,
-                    coverUrl = coverUrl ?: existing?.coverUrl,
-                    // 只有新文件发布成功后才能替换上一次的可读路径。
-                    localPath = localPath ?: existing?.localPath,
-                    status = status,
-                    progress = progress,
-                    pageCount = chapterCount,
-                    seriesId = seriesId ?: existing?.seriesId,
-                    format = format.name,
-                    scopeKey = scopeKey,
-                    authorName = authorName ?: existing?.authorName,
-                    authorAvatarUrl = authorAvatarUrl ?: existing?.authorAvatarUrl,
-                    wordCount = if (wordCount > 0) wordCount else existing?.wordCount ?: 0,
-                    favoriteCount = if (favoriteCount > 0) favoriteCount else existing?.favoriteCount ?: 0,
-                    publishDate = publishDate ?: existing?.publishDate,
-                    seriesTitle = seriesTitle ?: existing?.seriesTitle,
-                    payloadJson = payloadJson ?: existing?.payloadJson,
-                    activeBatchId = activeBatchId,
-                    authorId = authorId ?: existing?.authorId,
-                ),
+        suspend fun write() {
+            val old = downloadEntryDao.get("novel", novelId, format.name, scopeKey)
+            val single = cover?.takeIf { scopeKey.isEmpty() }
+            val row = DownloadEntryEntity(
+                targetId = novelId,
+                targetType = "novel",
+                title = single?.title?.let { "$it（${format.name}）" } ?: old?.title,
+                coverUrl = cover?.image_urls?.medium ?: cover?.image_urls?.square_medium ?: old?.coverUrl,
+                localPath = path ?: old?.localPath,
+                status = status,
+                progress = if (path == null) 0 else 100,
+                pageCount = count,
+                seriesId = seriesId ?: old?.seriesId,
+                format = format.name,
+                scopeKey = scopeKey,
+                authorName = cover?.user?.name ?: old?.authorName,
+                authorAvatarUrl = cover?.user?.profile_image_urls?.best() ?: old?.authorAvatarUrl,
+                wordCount = cover?.text_length?.takeIf { it > 0 } ?: old?.wordCount ?: 0,
+                favoriteCount = cover?.total_bookmarks?.takeIf { it > 0 } ?: old?.favoriteCount ?: 0,
+                publishDate = cover?.create_date ?: old?.publishDate,
+                seriesTitle = cover?.series?.title ?: old?.seriesTitle,
+                payloadJson = single?.let { gson.toJson(it.toCardData()) } ?: old?.payloadJson,
+                activeBatchId = activeBatchId,
+                authorId = cover?.user?.id?.takeIf { it > 0L } ?: old?.authorId,
             )
+            if (commit != null) commit(row) else downloadEntryDao.upsert(row)
         }
-        if (commit != null) {
-            action()
-        } else {
-            try {
-                action()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "更新小说导出状态失败 novelId=$novelId", e)
-            }
-        }
-    }
-
-    private data class ExportResult(
-        val localPath: String,
-        val coverNovel: Novel,
-        val chapterCount: Int
-    )
-
-    private suspend fun buildPdfBytes(book: ExportBook): ByteArray {
-        // 行高倍数 = 1.6 基线 + 阅读器增量，对齐阅读器排版
-        val layout = PdfLayoutSettings(
-            fontSize = userPreferences.readerFontSize.first(),
-            lineHeightMultiplier = 1.6f + userPreferences.readerLineSpacing.first(),
-            indentCount = userPreferences.readerParagraphIndent.first(),
-            paragraphSpacingEm = userPreferences.readerParagraphSpacing.first(),
-        )
-        val contents = buildPdfContents(book)
-        Log.d(TAG, "buildPdfFile 内容块数=${contents.size} 图片块=${contents.count { it is PdfContent.Picture }}")
-        return PdfRenderer.buildPdf(context, contents, layout).also {
-            Log.d(TAG, "buildPdfFile PDF字节生成完成 size=${it.size} bytes")
+        if (commit != null) return write()
+        try {
+            write()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "更新小说导出状态失败 novelId=$novelId", e)
         }
     }
 
@@ -448,15 +312,17 @@ class NovelExporter @Inject constructor(
         NovelExportFormat.DOCX -> "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }
 
-    private suspend fun buildPdfContents(book: ExportBook): List<PdfContent> {
-        val job = currentCoroutineContext()
-        val images = book.loadImages(read = ::downloadImage)
+    private fun buildPdfContents(
+        book: ExportBook,
+        images: List<ExportImage?>,
+        checkActive: () -> Unit,
+    ): List<PdfContent> {
         return buildList {
             add(PdfContent.Text(book.textTitle, indent = false))
             book.metadata.forEach { add(PdfContent.Text(it, indent = false)) }
             add(PdfContent.Text("\n", indent = true))
             book.forEachPdfBlock(
-                images, checkActive = { job.ensureActive() },
+                images, checkActive,
                 text = { block ->
                     when (block) {
                         is NovelBlock.Paragraph -> add(PdfContent.Text(block.text, indent = true))
@@ -476,43 +342,6 @@ class NovelExporter @Inject constructor(
                 endChapter = { add(PdfContent.Text("\n", indent = true)) },
             )
         }
-    }
-
-    private suspend fun downloadEpubImage(url: String, output: OutputStream): Boolean = try {
-        val request = Request.Builder().url(url).build()
-        pixivRepository.imageClient.newCall(request).executeCancellable { response ->
-            if (!response.isSuccessful) return@executeCancellable false
-            val jobContext = currentCoroutineContext()
-            val body = response.body
-            val copied = body.byteStream().copyForExport(jobContext) { buffer, count ->
-                try {
-                    output.write(buffer, 0, count)
-                } catch (e: IOException) {
-                    throw EpubImageWriteException(e)
-                }
-            }
-            val expected = body.contentLength()
-            copied > 0L && (expected == -1L || copied == expected)
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: EpubImageWriteException) {
-        throw e
-    } catch (_: Exception) {
-        false
-    }
-
-    private class EpubImageWriteException(cause: IOException) : IOException(cause)
-
-    private suspend fun downloadImage(url: String): ByteArray? = try {
-        val request = Request.Builder().url(url).build()
-        pixivRepository.imageClient.newCall(request).executeCancellable { response ->
-            if (response.isSuccessful) response.body.bytes() else null
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
     }
 
     companion object {

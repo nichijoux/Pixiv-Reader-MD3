@@ -357,9 +357,7 @@ class DesktopQueue(
             val template = if (chapters == null) prefs.novelFileTemplate else prefs.seriesFileTemplate
             val filename = renderNovelExportName(template, work.title, work.creator.name, work.id,
                 work.seriesTitle, work.date, work.favorites, seriesExport = chapters != null, extension = format)
-            val file = staging.part("book.part")
-            Files.newOutputStream(file, StandardOpenOption.WRITE, StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS).buffered().use { target ->
+            staging.writeBook(checkConnection, write = { target ->
                 if (chapters == null) writeBook(work, books.read(work.id, ""), format, target, media)
                 else {
                     val parts = readSeries(books, work, chapters, staging, checkConnection) { progress ->
@@ -368,8 +366,7 @@ class DesktopQueue(
                     }
                     writeChapters(work, parts, work.title, format, target, media)
                 }
-            }
-            saved(file, filename, 0, 1f)
+            }) { saved(it, filename, 0, 1f) }
         } else if (format == "original") {
             val pageIndex = key.scope.takeIf(String::isNotEmpty)?.toInt()
             val ready = work.originals.size >= work.pageCount && if (pageIndex == null) {

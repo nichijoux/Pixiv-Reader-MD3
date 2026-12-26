@@ -5,17 +5,10 @@ import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.model.assignCharRanges
 import com.pixiv.reader.core.novel.model.buildFullText
 
-data class Book(
-    val title: String,
-    val author: String,
-    val document: NovelDocument,
-    val seriesId: Long? = null,
-    val cover: String? = null,
-    val work: Work? = null,
-)
-
 interface BookSource {
     suspend fun read(id: Long, source: String, conversion: Int = 0): Book
+
+    fun convert(document: NovelDocument, mode: Int, checkActive: () -> Unit): NovelDocument = document
 }
 
 /** 离线合订本需对标题和正文一起重新分配字符区间，图片不计入偏移。 */

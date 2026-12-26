@@ -27,9 +27,8 @@ fun LocalIllustRoute(
         title = current?.title.orEmpty().ifBlank { viewModel.illustId.toString() },
         pages = current?.pages,
         initialIndex = current?.initialIndex ?: 0,
-        total = current?.total ?: 0,
+        order = current?.order,
         partialNotice = partial?.let { pluralStringResource(R.plurals.offline_image_partial, it.pages.size, it.pages.size) },
-        pageNumber = { it.number },
         onPageSettled = { index ->
             withContext(Dispatchers.IO + NonCancellable) { current?.savePosition(index) }
         },

@@ -18,6 +18,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.parse.ImageReverseSearch
 import com.pixiv.reader.core.network.model.IllustPageInfo
+import com.pixiv.reader.core.network.ugoira.UgoiraFrame
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
@@ -50,7 +51,7 @@ fun ReverseSearchMenuItems(
 fun IllustDetailContent(
     illust: Illust?,
     pages: List<IllustPageInfo>,
-    ugoiraState: UgoiraState,
+    ugoiraState: UgoiraState<List<UgoiraFrame>>,
     relatedItems: List<Illust>,
     modifier: Modifier = Modifier,
     strings: IllustDetailStrings = defaultIllustDetailStrings(),

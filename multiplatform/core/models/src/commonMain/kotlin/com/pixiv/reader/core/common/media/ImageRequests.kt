@@ -30,6 +30,17 @@ class ImageRequests {
     private val registry = Mutex()
     private val active = mutableSetOf<Job>()
 
+    suspend fun <T> image(
+        url: String?,
+        version: () -> Any?,
+        cached: (() -> T?)? = null,
+        read: suspend (ImageCache, check: () -> Unit) -> T,
+    ): T {
+        // 本地 URI 仍由平台缓存。网络请求先判定原始地址，再交给可能改写镜像的客户端。
+        val policy = url?.let(::imageCache) ?: ImageCache.STATIC
+        return load(version, cached.takeUnless { policy == ImageCache.NONE }) { read(policy, it) }
+    }
+
     suspend fun <T> load(
         version: () -> Any?,
         cached: (() -> T?)? = null,

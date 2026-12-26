@@ -20,6 +20,8 @@ import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
+import coil.size.Dimension
+import coil.size.Size
 import me.saket.telephoto.zoomable.rememberZoomableState
 import me.saket.telephoto.zoomable.zoomable
 
@@ -36,15 +38,21 @@ fun ZoomableImage(
     onClick: (() -> Unit)? = null,
     onTapAt: ((Offset, IntSize) -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    stripRatio: Float? = null,
+    pageNumber: Int? = null,
+    onSizeResolved: ((Int, Int) -> Unit)? = null,
 ) {
-    val zoomState = rememberZoomableState()
+    val zoomState = if (stripRatio == null) rememberZoomableState() else null
     var retryNonce by remember(model) { mutableIntStateOf(0) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     val context = LocalContext.current
-    val request = remember(model, retryNonce, context) {
+    val extremeStrip = stripRatio != null && stripRatio < .28f
+    val request = remember(model, retryNonce, context, extremeStrip) {
         ImageRequest.Builder(context)
             .data(model)
             .setParameter("retry_nonce", retryNonce, memoryCacheKey = null)
+            // 极长条漫限制解码高度，避免超出低端机 GPU 纹理上限。
+            .apply { if (extremeStrip) size(Size(Dimension.Undefined, Dimension(4096))) }
             .build()
     }
     val hasPreviewFallback = placeholderModel != null && placeholderModel != model
@@ -54,8 +62,13 @@ fun ZoomableImage(
         contentDescription = contentDescription,
         contentScale = contentScale,
         modifier = modifier.clipToBounds(),
+        onSuccess = { result ->
+            val image = result.result.drawable
+            onSizeResolved?.invoke(image.intrinsicWidth, image.intrinsicHeight)
+        },
         loading = {
             ViewerLoading(
+                pageNumber = pageNumber,
                 modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
                 preview = if (hasPreviewFallback) {
                     {
@@ -69,9 +82,10 @@ fun ZoomableImage(
                 } else null,
             )
         },
-        error = { ViewerRetry(onRetry = { retryNonce++ }) },
+        error = { ImageFeedback(failed = true, showProgress = true, viewer = true, retry = { retryNonce++ }) },
         success = {
-            SubcomposeAsyncImageContent(
+            if (zoomState == null) SubcomposeAsyncImageContent(modifier = Modifier.fillMaxSize())
+            else SubcomposeAsyncImageContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (onTapAt != null) Modifier.onSizeChanged { containerSize = it } else Modifier)
@@ -86,6 +100,7 @@ fun ZoomableImage(
         },
     )
 
+    if (zoomState == null) return
     val zoomed = (zoomState.zoomFraction ?: 0f) > 0.01f
     val latestZoom = androidx.compose.runtime.rememberUpdatedState(onZoomChanged)
     androidx.compose.runtime.DisposableEffect(Unit) {

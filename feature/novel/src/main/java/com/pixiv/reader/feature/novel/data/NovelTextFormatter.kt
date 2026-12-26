@@ -3,6 +3,8 @@ package com.pixiv.reader.feature.novel.data
 import com.pixiv.reader.core.novel.export.CHAPTER_NUM_REGEX
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
+import com.pixiv.reader.core.novel.model.buildFullText
+import com.pixiv.reader.core.novel.model.assignCharRanges
 import com.pixiv.reader.core.novel.parser.NovelParser
 import com.pixiv.reader.core.novel.util.ChineseScriptConverter
 
@@ -98,24 +100,12 @@ private fun formatNovelDocument(
     }
     flush()
 
-    val fullText = newBlocks.filter { it.isTextBlock }.joinToString("\n") { block ->
-        when (block) {
-            is NovelBlock.Paragraph -> block.text
-            is NovelBlock.Heading -> block.text
-            is NovelBlock.Quote -> block.text
-            else -> ""
-        }
-    }
-    return Triple(
-        NovelDocument(
-            blocks = newBlocks,
-            fullText = fullText,
-            textLength = fullText.length
-        ), vol, ch
-    )
+    return Triple(NovelDocument(assignCharRanges(newBlocks), buildFullText(newBlocks)), vol, ch)
 }
 
 internal fun stripIndent(text: String): String = text.removePrefix(NovelParser.PARAGRAPH_INDENT)
+
+private val ellipsis = Regex("""\.{2,}|·{2,}|。{3,}""")
 
 private fun formatText(s: String): String {
     var t = ChineseScriptConverter.toSimplified(s)
@@ -134,9 +124,6 @@ private fun formatText(s: String): String {
         .replace("前穴", "蜜穴")
         .replace("?", "？")
         .trim()
-    t = t
-        .replace(Regex("""\.{2,}"""), "……")
-        .replace(Regex("""·{2,}"""), "……")
-        .replace(Regex("""。{3,}"""), "……")
+    t = t.replace(ellipsis, "……")
     return t.replace("……。", "……").replace("\uFE0F", "")
 }

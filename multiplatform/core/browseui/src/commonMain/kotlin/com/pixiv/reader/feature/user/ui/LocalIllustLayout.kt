@@ -7,20 +7,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import com.pixiv.reader.core.common.config.ViewerOrientation
+import com.pixiv.reader.core.common.media.LocalImagePages
+import com.pixiv.reader.feature.viewer.ViewerPages
+import com.pixiv.reader.feature.viewer.rememberViewerSession
+import com.pixiv.reader.feature.viewer.TrackSettledPage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,16 +36,14 @@ import com.pixiv.reader.shared.design.BackHandler
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.flow.drop
 
 @Composable
 fun <T> LocalIllustLayout(
     title: String,
     pages: List<T>?,
     initialIndex: Int,
-    total: Int,
+    order: LocalImagePages?,
     partialNotice: String?,
-    pageNumber: (T) -> Int,
     onPageSettled: suspend (Int) -> Unit,
     onBack: () -> Unit,
     onOpenOnline: () -> Unit,
@@ -64,51 +62,41 @@ fun <T> LocalIllustLayout(
                 modifier = Modifier.padding(Spacing.lg),
             )
             else -> key(pages) {
-                val pager = rememberPagerState(initialPage = initialIndex) { pages.size }
-                var zoomedPage by remember { mutableStateOf<Int?>(null) }
-                var progressExpanded by remember { mutableStateOf(false) }
-                BackHandler(enabled = progressExpanded) { progressExpanded = false }
-                val save by rememberUpdatedState(onPageSettled)
-                LaunchedEffect(pager) {
-                    snapshotFlow { pager.settledPage }.drop(1).collect { save(it) }
-                }
-                HorizontalPager(
-                    state = pager,
-                    key = { pageNumber(pages[it]) },
-                    modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = pager.currentPage != zoomedPage,
-                ) { index ->
-                    val page = pages[index]
-                    val description = stringResource(Res.string.offline_image_page, pageNumber(page), total)
-                    image(page, description, { zoomed ->
-                        if (zoomed) zoomedPage = index
-                        else if (index == zoomedPage) zoomedPage = null
-                    }) {
-                        progressExpanded = false
+                val numbers = requireNotNull(order)
+                val total = numbers.total
+                val viewer = rememberViewerSession(pages, initialIndex, pages.size, ViewerOrientation.HORIZONTAL)
+                val current = viewer.position.currentPage
+                BackHandler(enabled = viewer.scrubber) { viewer.scrubber = false }
+                viewer.TrackSettledPage(pages, skipInitial = true, onPageSettled)
+                ViewerPages(viewer.position, viewer.zoomed, strip = {}) { index, _ ->
+                    val number = requireNotNull(numbers.number(index))
+                    val description = stringResource(Res.string.offline_image_page, number, total)
+                    image(pages[index], description, { viewer.setZoomed(index, it) }) {
+                        viewer.scrubber = false
                         showBars = !showBars
                     }
                 }
                 if (showBars) {
-                    val page = pageNumber(pages[pager.currentPage])
+                    val page = requireNotNull(numbers.number(current))
                     ImageActionBar(
                         pageIndicator = "$page/$total",
                         showProgress = pages.size > 1,
-                        expanded = progressExpanded,
+                        expanded = viewer.scrubber,
                         progressDescription = stringResource(
-                            if (progressExpanded) Res.string.viewer_cd_scrubber_collapse else Res.string.viewer_cd_scrubber_expand,
+                            if (viewer.scrubber) Res.string.viewer_cd_scrubber_collapse else Res.string.viewer_cd_scrubber_expand,
                         ),
-                        onToggleProgress = { progressExpanded = !progressExpanded },
+                        onToggleProgress = { viewer.scrubber = !viewer.scrubber },
                         actions = { OfflineImageActions(page, total, onOpenOnline, partialNotice) },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     ) {
                         // 部分下载的页码不连续，滑块按本地文件下标跳转。
                         ImagePageSlider(
-                            currentPage = pager.currentPage,
+                            currentPage = current,
                             pageCount = pages.size,
                             pageIndicator = stringResource(Res.string.offline_image_page, page, total),
                             label = stringResource(Res.string.comic_reader_progress),
-                            enabled = progressExpanded,
-                            onJump = { pager.requestScrollToPage(it) },
+                            enabled = viewer.scrubber,
+                            onJump = { viewer.position.jump(it) },
                         )
                     }
                 }

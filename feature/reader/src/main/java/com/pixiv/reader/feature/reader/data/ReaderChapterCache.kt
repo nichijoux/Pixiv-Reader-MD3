@@ -23,10 +23,13 @@ class ReaderSessionCaches internal constructor(private val generation: () -> Lon
 
 class ReaderChapterCache internal constructor(internal val generation: Long) {
 
-    data class Entry(val novel: Novel, val document: NovelDocument)
+    data class Entry(val novel: Novel, val document: NovelDocument, val current: () -> Boolean = { true })
 
     private val chapters = ChapterCache<Entry>(6)
     private val directories = ChapterCache<List<Novel>>(6)
+
+    suspend fun load(novelId: Long, read: suspend (Long) -> Entry?) =
+        chapters.load(novelId, { it.current() }, read)
 
     fun getChapter(novelId: Long): Entry? = chapters[novelId]
 

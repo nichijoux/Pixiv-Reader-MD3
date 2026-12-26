@@ -1,12 +1,10 @@
 package com.pixiv.reader.core.detail.state
 
-import com.pixiv.reader.core.network.novel.acceptsChapter
-import com.pixiv.reader.core.network.novel.ChapterDirectory
+import com.pixiv.reader.core.network.novel.novelDirectory
 import com.pixiv.reader.core.network.novel.SeriesChapterPage
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesResp
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.network.novel.SeriesContents
 import com.pixiv.reader.core.network.novel.SeriesSelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -22,9 +20,7 @@ class NovelDirectory(
     fetch: suspend (Long) -> List<Novel>,
 ) {
     val rules = filters.map { it.withoutNovelLanguage() }.stateIn(scope, SharingStarted.Eagerly, null)
-    val chapters = ChapterDirectory(Novel::id, FeedFilter::acceptsChapter) { id ->
-        SeriesContents(fetch(id), filtered = false)
-    }
+    val chapters = novelDirectory(fetch)
 
     fun reset(id: Long?) = chapters.reset(id)
 

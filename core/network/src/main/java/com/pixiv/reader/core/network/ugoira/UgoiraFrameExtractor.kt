@@ -3,8 +3,8 @@ package com.pixiv.reader.core.network.ugoira
 import com.pixiv.api.model.GifFrame
 import com.pixiv.reader.core.common.media.FrameEntries
 import com.pixiv.reader.core.common.media.FrameManifest
+import com.pixiv.reader.core.common.media.readArchive
 import java.io.File
-import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -23,35 +23,24 @@ object UgoiraFrameExtractor {
         active()
         val manifest = FrameManifest(frames.animationFrames())
         val archive = FrameEntries(manifest, zip.length(), active)
-        java.util.zip.ZipFile(zip).use { source ->
-            val entries = source.entries()
-            while (entries.hasMoreElements()) {
-                val entry = entries.nextElement()
-                archive.visit(entry) {
-                    val out = File(destDir, entry.name.substringAfterLast('/'))
-                    if (matchesEntry(out, entry, active)) {
-                        // 缓存帧匹配的只是目录中的 CRC，原始 ZIP 仍可能损坏，发布前也要读完条目。
-                        return@visit source.getInputStream(entry).use { archive.copy(entry, it, null) }
-                    }
-                    val temporary = File.createTempFile("frame-", ".part", destDir)
-                    try {
-                        source.getInputStream(entry).use { input ->
-                            temporary.outputStream().use { output -> archive.copy(entry, input, output) }
-                        }
-                        active()
-                        try {
-                            Files.move(temporary.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                        } catch (_: AtomicMoveNotSupportedException) {
-                            Files.move(temporary.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                        }
-                        out.length()
-                    } finally {
-                        temporary.delete()
-                    }
+        archive.readArchive(zip) { entry, input ->
+            val out = File(destDir, entry.name.substringAfterLast('/'))
+            // 已缓存的帧不能代替对本次压缩包的校验。
+            if (matchesEntry(out, entry, active)) return@readArchive archive.copy(entry, input, null)
+            val temporary = File.createTempFile("frame-", ".part", destDir)
+            try {
+                temporary.outputStream().use { output -> archive.copy(entry, input, output) }
+                active()
+                try {
+                    Files.move(temporary.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(temporary.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
+                out.length()
+            } finally {
+                temporary.delete()
             }
         }
-        archive.finish()
         return manifest.frames.map {
             UgoiraFrame(File(destDir, it.file.substringAfterLast('/')), it.durationMillis)
         }

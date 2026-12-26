@@ -12,6 +12,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.pixiv.reader.core.network.model.IllustPageInfo
+import com.pixiv.reader.core.network.ugoira.UgoiraFrame
 import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
 import com.pixiv.reader.core.ui.component.image.UgoiraProgress
@@ -21,7 +22,7 @@ fun IllustPagePager(
     pages: List<IllustPageInfo>,
     onPageChange: (Int) -> Unit,
     onOpenViewer: (Int) -> Unit,
-    ugoiraState: UgoiraState = UgoiraState.Idle,
+    ugoiraState: UgoiraState<List<UgoiraFrame>> = UgoiraState.Idle,
     strings: IllustDetailStrings,
     illustId: Long? = null,
     placeholderUrl: String? = null,
@@ -52,7 +53,7 @@ fun IllustPagePager(
         animation = { width ->
             when (ugoiraState) {
                 is UgoiraState.Ready -> UgoiraPlayer(
-                    frames = ugoiraState.frames, modifier = Modifier.fillMaxSize(),
+                    frames = ugoiraState.value, modifier = Modifier.fillMaxSize(),
                     maxDecodeSize = with(LocalDensity.current) { width.roundToPx() }, contentScale = ContentScale.Fit,
                 )
                 is UgoiraState.Loading -> UgoiraProgress(ugoiraState.progress, Modifier.fillMaxSize())

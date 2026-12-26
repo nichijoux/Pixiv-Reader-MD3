@@ -4,7 +4,6 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.WebIllustPage
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
 import com.pixiv.reader.core.database.entity.BrowseHistoryEntity
-import com.pixiv.reader.core.network.download.executeCancellable
 import com.pixiv.reader.core.network.feed.artworkDetail
 import com.pixiv.reader.core.network.feed.relatedArtwork
 import com.pixiv.reader.core.network.model.IllustPageInfo
@@ -15,7 +14,6 @@ import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 
 class IllustRepository @Inject constructor(
     private val client: PixivRepository,
@@ -37,11 +35,8 @@ class IllustRepository @Inject constructor(
     )
 
     suspend fun saveImage(url: String, file: File) = withContext(Dispatchers.IO) {
-        client.imageClient.newCall(Request.Builder().url(url).build()).executeCancellable { response ->
-            check(response.isSuccessful)
-            val body = checkNotNull(response.body)
-            file.outputStream().use { output -> body.byteStream().use { it.copyTo(output) } }
-            Unit
+        file.outputStream().use { output ->
+            client.media.stream(url, 0) { bytes, count, _, _ -> output.write(bytes, 0, count) }
         }
     }
 }

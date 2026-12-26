@@ -15,9 +15,7 @@ import com.pixiv.reader.core.database.dao.DownloadFileRef
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.parser.EpubNovelParser
-import com.pixiv.reader.core.novel.parser.MarkdownNovelParser
-import com.pixiv.reader.core.novel.parser.TxtNovelParser
-import com.pixiv.reader.core.novel.parser.decodeDocumentText
+import com.pixiv.reader.core.novel.parser.parseDocumentText
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -89,18 +87,12 @@ internal suspend fun openDocument(context: Context, rawUri: String): OpenDocumen
                     ExportFormat.TXT, ExportFormat.MARKDOWN -> {
                         val bytes = ByteArrayOutputStream()
                         input.copyDocumentTo(bytes, TEXT_LIMIT)
-                        val raw = bytes.toByteArray()
-                        // 下载按原始 UTF-8 读，去掉 BOM、转码或隐藏图片地址后不能直接共用偏移。
-                        val text = decodeDocumentText(raw) { compatible = false }
-                        require('\u0000' !in text && text.count { it == '\n' } <= 150_000)
-                        currentCoroutineContext().ensureActive()
-                        if (format == ExportFormat.MARKDOWN) {
-                            val selected = MarkdownNovelParser.parse(text, imagesAsText = true)
-                            if (compatible && "![" in text) {
-                                compatible = selected.fullText == MarkdownNovelParser.parse(text).fullText
-                            }
-                            selected
-                        } else TxtNovelParser.parse(text)
+                        val job = currentCoroutineContext()
+                        parseDocumentText(
+                            bytes.toByteArray(), format == ExportFormat.MARKDOWN,
+                            checkActive = { job.ensureActive() }, maxLines = 150_000,
+                            onAdjusted = { compatible = false },
+                        )
                     }
                     else -> null
                 }

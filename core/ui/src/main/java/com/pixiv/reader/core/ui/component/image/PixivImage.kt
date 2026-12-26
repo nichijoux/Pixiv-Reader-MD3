@@ -59,8 +59,7 @@ fun PixivImage(
         ) {
             when (painter.state) {
                 is AsyncImagePainter.State.Success -> SubcomposeAsyncImageContent()
-                is AsyncImagePainter.State.Error -> PixivImageErrorContent(placeholder)
-                else -> PixivImageLoadingContent(placeholder)
+                else -> ImageFeedback(painter.state is AsyncImagePainter.State.Error, showProgress, placeholder)
             }
         }
     } else {

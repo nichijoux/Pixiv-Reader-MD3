@@ -6,7 +6,6 @@ import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
 import com.pixiv.reader.core.common.media.ANIMATION_FRAME_PIXELS
 import com.pixiv.reader.core.common.media.ImageCache
 import com.pixiv.reader.core.common.media.ImageRequests
-import com.pixiv.reader.core.common.media.imageCache
 import com.pixiv.reader.desktop.data.DesktopPreviews
 import com.pixiv.reader.shared.MediaSource
 import com.pixiv.reader.shared.DownloadPage
@@ -82,10 +81,9 @@ internal class DesktopArtwork(
 
     override suspend fun load(url: String): ImageBitmap {
         val key = "remote:$url"
-        return requests.load(connection, cached = { memoryImage(key) }) { check ->
+        return requests.image(url, connection, cached = { memoryImage(key) }) { policy, check ->
             withContext(Dispatchers.IO) {
                 check()
-                val policy = imageCache(url)
                 if (policy == ImageCache.NONE) {
                     permits.withPermit {
                         check()

@@ -3,6 +3,13 @@ package com.pixiv.reader.feature.reader.state
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ReaderTypography
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.network.translate.TranslationClient
+import com.pixiv.reader.core.network.translate.TranslationSettings
+import com.pixiv.reader.shared.Book
+import com.pixiv.reader.shared.ReadingPlace
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import kotlinx.coroutines.CancellationException
@@ -21,6 +28,61 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReadingSessionTest {
+    @Test fun localRetryDebouncesBackwardReadingAndNeverTouchesTheNetwork() = runTest {
+        val text = NovelDocument(listOf(NovelBlock.Heading("第二章", startChar = 700)), "文".repeat(900))
+        var opened = 0
+        var restores = 0
+        val saved = mutableListOf<ReadingPlace>()
+        val session = ReaderSession(
+            parent = this, novelId = 0, offline = true, current = { true },
+            read = {
+                opened++
+                Book("同名", "", text, sourceKey = "left/book.txt")
+            },
+            directory = { error("offline") },
+            chapter = { _: Unit -> error("offline") },
+            filters = flowOf(FeedFilter()),
+            restore = {
+                if (restores++ == 0) error("retry")
+                ReadingPlace(0, it.sourceKey, 700, it.title)
+            },
+            stage = { place, _ -> { saved += place } },
+            writeScope = this,
+            marker = ReaderMarkerSync(this) { error("offline") },
+            lookupMarker = { error("offline") },
+            markResult = { error("offline") },
+            translator = object : TranslationClient {
+                override val settings = MutableStateFlow(TranslationSettings())
+                override fun language(settings: TranslationSettings) = "zh"
+                override fun host(settings: TranslationSettings): String? = null
+                override fun browserUrl(text: String, language: String) = error("offline")
+                override suspend fun translate(text: String, language: String, approved: TranslationSettings?) = error("offline")
+            },
+            converter = ReaderDocumentConverter { original, _, _ -> original },
+            preferences = flowOf(ReaderPrefsState()), persist = {},
+        )
+        session.load()
+        runCurrent()
+        assertTrue(session.state.value is ReaderLoadState.Error)
+        session.flush()
+        session.load()
+        runCurrent()
+        assertEquals(1, opened)
+        assertEquals(700, session.progress.restoreOffset)
+        session.reportPosition(750, false, false)
+        advanceTimeBy(500)
+        session.reportPosition(5, false, false)
+        advanceTimeBy(500)
+        assertTrue(saved.isEmpty())
+        session.flush()
+        session.close()
+        session.reportPosition(800, false, false)
+        advanceUntilIdle()
+        assertEquals(5, saved.single().offset)
+        assertEquals("left/book.txt", saved.single().sourceKey)
+        assertEquals(5, session.progress.restoreOffset)
+    }
+
     @Test fun displayLimitsAndMissingFontsNeverChangeStoredValues() {
         val saved = ReaderPrefsState(
             fontSize = 30f, fontFamily = "custom", lineHeight = 2f, customFontPath = "font",

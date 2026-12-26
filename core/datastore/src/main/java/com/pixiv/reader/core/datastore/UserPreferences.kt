@@ -31,6 +31,8 @@ import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.config.ReaderThemeMode
+import com.pixiv.reader.core.common.config.ReaderEdit
+import com.pixiv.reader.core.common.config.ReaderPrefsState
 import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.ThemeMode
 import com.pixiv.reader.core.common.config.ThumbImageQuality
@@ -128,28 +130,27 @@ class UserPreferences @Inject constructor(
         }
     }
 
-    val readerFontSize: Flow<Float> = pref(KEY_FONT_SIZE, ReaderTypography.SIZE.toFloat())
-    /** 行距增量（em，-1.0..1.0），实际行高倍数 = 1.6 + 增量。 */
-    val readerLineSpacing: Flow<Float> = data.map {
-        ReaderTypography.lineSpacing(it[KEY_LINE_HEIGHT] ?: ReaderTypography.LINE, legacyMultiplier = true)
-    }
-    val readerFontFamily: Flow<String> = pref(KEY_FONT_FAMILY, ReaderTypography.FAMILY)
-    val readerTheme: Flow<ReaderThemeMode> = enumPref(KEY_READER_THEME, ReaderThemeMode.PAPER.value, ReaderThemeMode::from)
-    val readerPageMode: Flow<ReaderPageMode> = enumPref(KEY_PAGE_MODE, ReaderPageMode.SCROLL.value, ReaderPageMode::from)
-    val readerDualPageMode: Flow<ReaderDualPageMode> =
-        enumPref(KEY_DUAL_PAGE, ReaderDualPageMode.LANDSCAPE_OR_TABLET.value, ReaderDualPageMode::from)
-    val readerBrightness: Flow<Float> = pref(KEY_BRIGHTNESS, 1f)
-    val readerFollowSystem: Flow<Boolean> = pref(KEY_FOLLOW_SYSTEM, false)
-    val readerCustomFontPath: Flow<String> = pref(KEY_CUSTOM_FONT_PATH, "")
-    val readerFontWeight: Flow<Int> = pref(KEY_FONT_WEIGHT, ReaderTypography.WEIGHT)
-    /** 0 关闭 / 1 简→繁 / 2 繁→简（仅中文界面展示）。 */
-    val readerChineseConvert: Flow<Int> = pref(KEY_CHINESE_CONVERT, 0)
-    /** 段首全角空格缩进数（0..4）。 */
-    val readerParagraphIndent: Flow<Int> = pref(KEY_PARAGRAPH_INDENT, ReaderTypography.INDENT)
-    /** 段距（em，0..2.0），实际空白高度 = 值 × 字号。 */
-    val readerParagraphSpacing: Flow<Float> = pref(KEY_PARAGRAPH_SPACING, ReaderTypography.PARAGRAPH)
-    /** 字距（em，-0.5..0.5），实际间距 = 值 × 字号。 */
-    val readerLetterSpacing: Flow<Float> = pref(KEY_LETTER_SPACING, ReaderTypography.LETTER)
+    private fun Preferences.readerSettings() = ReaderPrefsState(
+        fontSize = this[KEY_FONT_SIZE] ?: ReaderTypography.SIZE.toFloat(),
+        lineHeight = ReaderTypography.lineSpacing(this[KEY_LINE_HEIGHT] ?: ReaderTypography.LINE, legacyMultiplier = true),
+        fontFamily = this[KEY_FONT_FAMILY] ?: ReaderTypography.FAMILY,
+        readerTheme = ReaderThemeMode.from(this[KEY_READER_THEME] ?: ReaderThemeMode.PAPER.value),
+        pageMode = ReaderPageMode.from(this[KEY_PAGE_MODE] ?: ReaderPageMode.SCROLL.value),
+        dualPageMode = ReaderDualPageMode.from(this[KEY_DUAL_PAGE] ?: ReaderDualPageMode.LANDSCAPE_OR_TABLET.value),
+        brightness = this[KEY_BRIGHTNESS] ?: 1f,
+        followSystem = this[KEY_FOLLOW_SYSTEM] ?: false,
+        customFontPath = this[KEY_CUSTOM_FONT_PATH].orEmpty(),
+        fontWeight = this[KEY_FONT_WEIGHT] ?: ReaderTypography.WEIGHT,
+        paragraphIndent = this[KEY_PARAGRAPH_INDENT] ?: ReaderTypography.INDENT,
+        paragraphSpacing = this[KEY_PARAGRAPH_SPACING] ?: ReaderTypography.PARAGRAPH,
+        letterSpacing = this[KEY_LETTER_SPACING] ?: ReaderTypography.LETTER,
+        chineseConvert = this[KEY_CHINESE_CONVERT] ?: 0,
+        appLanguage = AppLanguage.from(this[KEY_APP_LANGUAGE]),
+        volumeKeyPaging = this[KEY_VIEWER_VOLUME_KEY_PAGING] ?: false,
+    )
+
+    val readerSettings = data.map { it.readerSettings() }.distinctUntilChanged()
+    val readerFontSize = readerSettings.map { it.fontSize }.distinctUntilChanged()
 
     val dynamicColor: Flow<Boolean> = pref(KEY_DYNAMIC_COLOR, true)
     val colorStyleEnabled: Flow<Boolean> = pref(KEY_COLOR_STYLE, false)
@@ -277,36 +278,38 @@ class UserPreferences @Inject constructor(
         enumPref(KEY_IMAGE_CACHE_LIMIT, ImageCacheLimit.MB_256.value, ImageCacheLimit::from)
 
     suspend fun setReaderFontSize(value: Float) = setPref(KEY_FONT_SIZE, value)
-    suspend fun setReaderLineSpacing(value: Float) = setPref(KEY_LINE_HEIGHT, value)
-    suspend fun setReaderFontFamily(value: String) = setPref(KEY_FONT_FAMILY, value)
-    suspend fun setReaderManualTheme(value: ReaderThemeMode) {
-        context.dataStore.edit {
-            it[KEY_READER_THEME] = value.value
-            it[KEY_FOLLOW_SYSTEM] = false
-        }
-    }
-
-    suspend fun setReaderPageMode(value: ReaderPageMode) = setPref(KEY_PAGE_MODE, value.value)
-    suspend fun setReaderDualPageMode(value: ReaderDualPageMode) = setPref(KEY_DUAL_PAGE, value.value)
-    suspend fun setReaderBrightness(value: Float) = setPref(KEY_BRIGHTNESS, value)
-    suspend fun setReaderFollowSystem(value: Boolean) = setPref(KEY_FOLLOW_SYSTEM, value)
     suspend fun setReaderCustomFontPath(value: String) = setPref(KEY_CUSTOM_FONT_PATH, value)
-    suspend fun setReaderFontWeight(value: Int) = setPref(KEY_FONT_WEIGHT, value)
-    suspend fun setReaderChineseConvert(value: Int) = setPref(KEY_CHINESE_CONVERT, value)
-    suspend fun setReaderParagraphIndent(value: Int) = setPref(KEY_PARAGRAPH_INDENT, value)
-    suspend fun setReaderParagraphSpacing(value: Float) = setPref(KEY_PARAGRAPH_SPACING, value)
-    suspend fun setReaderLetterSpacing(value: Float) = setPref(KEY_LETTER_SPACING, value)
-    suspend fun resetReaderTypography() {
-        // 一次清除排版覆盖项，由各偏好流恢复初始值，保留导入字体文件和阅读模式。
+
+    suspend fun editReader(change: ReaderEdit) {
         context.dataStore.edit { prefs ->
-            prefs.remove(KEY_FONT_SIZE)
-            prefs.remove(KEY_LINE_HEIGHT)
-            prefs.remove(KEY_FONT_FAMILY)
-            prefs.remove(KEY_FONT_WEIGHT)
-            prefs.remove(KEY_PARAGRAPH_INDENT)
-            prefs.remove(KEY_PARAGRAPH_SPACING)
-            prefs.remove(KEY_LETTER_SPACING)
-            prefs.remove(KEY_DUAL_PAGE)
+            if (change === ReaderEdit.ResetTypography) {
+                prefs.remove(KEY_FONT_SIZE)
+                prefs.remove(KEY_LINE_HEIGHT)
+                prefs.remove(KEY_FONT_FAMILY)
+                prefs.remove(KEY_FONT_WEIGHT)
+                prefs.remove(KEY_PARAGRAPH_INDENT)
+                prefs.remove(KEY_PARAGRAPH_SPACING)
+                prefs.remove(KEY_LETTER_SPACING)
+                prefs.remove(KEY_DUAL_PAGE)
+                return@edit
+            }
+            // 在同一事务中重放单次编辑，未修改的旧行距、字体路径等原值按原样保留。
+            val old = prefs.readerSettings()
+            val next = change.apply(old)
+            if (old.fontSize != next.fontSize) prefs[KEY_FONT_SIZE] = next.fontSize
+            if (old.lineHeight != next.lineHeight) prefs[KEY_LINE_HEIGHT] = next.lineHeight
+            if (old.fontFamily != next.fontFamily) prefs[KEY_FONT_FAMILY] = next.fontFamily
+            if (old.readerTheme != next.readerTheme) prefs[KEY_READER_THEME] = next.readerTheme.value
+            if (old.pageMode != next.pageMode) prefs[KEY_PAGE_MODE] = next.pageMode.value
+            if (old.dualPageMode != next.dualPageMode) prefs[KEY_DUAL_PAGE] = next.dualPageMode.value
+            if (old.brightness != next.brightness) prefs[KEY_BRIGHTNESS] = next.brightness
+            if (old.followSystem != next.followSystem) prefs[KEY_FOLLOW_SYSTEM] = next.followSystem
+            if (old.fontWeight != next.fontWeight) prefs[KEY_FONT_WEIGHT] = next.fontWeight
+            if (old.chineseConvert != next.chineseConvert) prefs[KEY_CHINESE_CONVERT] = next.chineseConvert
+            if (old.paragraphIndent != next.paragraphIndent) prefs[KEY_PARAGRAPH_INDENT] = next.paragraphIndent
+            if (old.paragraphSpacing != next.paragraphSpacing) prefs[KEY_PARAGRAPH_SPACING] = next.paragraphSpacing
+            if (old.letterSpacing != next.letterSpacing) prefs[KEY_LETTER_SPACING] = next.letterSpacing
+            if (old.volumeKeyPaging != next.volumeKeyPaging) prefs[KEY_VIEWER_VOLUME_KEY_PAGING] = next.volumeKeyPaging
         }
     }
 

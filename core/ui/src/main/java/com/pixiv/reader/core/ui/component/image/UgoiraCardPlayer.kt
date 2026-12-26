@@ -1,15 +1,12 @@
 package com.pixiv.reader.core.ui.component.image
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import com.pixiv.reader.core.network.ugoira.UgoiraFrame
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,29 +22,21 @@ fun UgoiraCardPlayer(
     // 按 illustId 绑定进度与帧缓存，避免列表项复用同一槽位时残留旧作品动图
     val progress = remember(illustId) { MutableStateFlow<Float?>(null) }
     val progressValue by progress.collectAsState()
-    var frames by remember(illustId) { mutableStateOf<List<UgoiraFrame>?>(null) }
-
-    LaunchedEffect(illustId) {
-        // 快速滑过瀑布流时不立即拉取与解压 zip，停留超过 250ms 再开始准备帧
+    UgoiraPlayback(
+        key = illustId to loader,
+        modifier = modifier,
+        maxDecodeSize = maxDecodeSize,
+        contentScale = ContentScale.Crop,
+        loading = { progressValue?.let { UgoiraProgress(it, Modifier.fillMaxSize(), compact = true) } },
+    ) {
+        // 快速滑过时不拉取压缩包。
         delay(UGOIRA_CARD_LOAD_DEBOUNCE_MS)
         progress.value = 0f
         try {
-            frames = loader.prepare(illustId) { p -> progress.value = p }
+            loader.prepare(illustId) { progress.value = it }
         } finally {
             progress.value = null
         }
-    }
-
-    val ready = frames
-    if (!ready.isNullOrEmpty()) {
-        UgoiraPlayer(
-            frames = ready,
-            modifier = modifier,
-            maxDecodeSize = maxDecodeSize,
-            contentScale = ContentScale.Crop,
-        )
-    } else {
-        progressValue?.let { UgoiraProgress(it, modifier, compact = true) }
     }
 }
 

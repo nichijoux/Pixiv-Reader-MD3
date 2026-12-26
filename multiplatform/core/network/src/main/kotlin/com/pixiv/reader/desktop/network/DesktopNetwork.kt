@@ -1,6 +1,8 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.download.PixivImages
 import com.pixiv.api.auth.DesktopOAuth
+import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.api.auth.DesktopOAuthFailure
 import com.pixiv.reader.shared.SignInFailure
 import com.pixiv.reader.shared.SignInProblem
@@ -279,6 +281,9 @@ class DesktopSources internal constructor(initial: DesktopConnection) {
     val books = object : BookSource {
         override suspend fun read(id: Long, source: String, conversion: Int): Book =
             connection.books.read(id, source, conversion)
+
+        override fun convert(document: NovelDocument, mode: Int, checkActive: () -> Unit) =
+            connection.books.convert(document, mode, checkActive)
     }
     val media = object : MediaSource {
         override suspend fun read(url: String, maxBytes: Int) =

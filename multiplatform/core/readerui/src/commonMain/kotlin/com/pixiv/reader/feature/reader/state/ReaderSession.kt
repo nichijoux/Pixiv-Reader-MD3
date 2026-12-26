@@ -1,0 +1,317 @@
+package com.pixiv.reader.feature.reader.state
+
+import com.pixiv.reader.core.common.ToggleUiState
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.ReaderEdit
+import com.pixiv.reader.core.network.novel.ChapterDirectory
+import com.pixiv.reader.core.network.translate.TranslationClient
+import com.pixiv.reader.core.novel.model.NovelDocument
+import com.pixiv.reader.feature.reader.data.translateReaderChunks
+import com.pixiv.reader.shared.Book
+import com.pixiv.reader.shared.ReadingPlace
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+sealed interface ReaderLoadState {
+    data object Loading : ReaderLoadState
+    data object Empty : ReaderLoadState
+    data class Ready(val book: Book) : ReaderLoadState
+    data class Error(val cause: Exception) : ReaderLoadState
+}
+
+// 一次打开绑定一个来源和登录代次。换章时宿主替换会话，只有已登记的离场写入可以继续。
+class ReaderSession<T : Any>(
+    parent: CoroutineScope,
+    val novelId: Long,
+    val offline: Boolean,
+    private val current: () -> Boolean,
+    private val read: suspend (Long) -> Book?,
+    private val directory: (Long) -> ChapterDirectory<T>,
+    private val chapter: (T) -> ReaderTocItem,
+    private val filters: Flow<FeedFilter>,
+    private val restore: suspend (Book) -> ReadingPlace?,
+    private val stage: (ReadingPlace, Int) -> suspend () -> Unit,
+    private val writeScope: CoroutineScope,
+    private val marker: ReaderMarkerSync,
+    private val lookupMarker: suspend () -> Int?,
+    private val markResult: suspend (Result<Boolean>) -> Unit,
+    translator: TranslationClient,
+    converter: ReaderDocumentConverter,
+    preferences: Flow<ReaderPrefsState>,
+    private val persist: (ReaderEdit) -> Unit,
+    initial: ReaderPrefsState = ReaderPrefsState(),
+    private val positionWrites: Mutex = Mutex(),
+    private val saveDelay: Long = 800L,
+    private val restoreMarkerPosition: Boolean = true,
+    private val recordOnExit: Boolean = true,
+    private val singleChapter: String? = null,
+    private val account: () -> Boolean = current,
+    private val visible: (Book) -> Boolean = { true },
+    private val onFailure: (Throwable) -> Unit = {},
+) {
+    private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
+    private val _state = MutableStateFlow<ReaderLoadState>(ReaderLoadState.Loading)
+    val state = _state.asStateFlow()
+    val book get() = (_state.value as? ReaderLoadState.Ready)?.book
+    private var loaded: Book? = null
+    private var loading: Job? = null
+    private var pending: Job? = null
+    private var staged: (suspend () -> Unit)? = null
+    private var toEnd = false
+    private val _prefs = MutableStateFlow(initial)
+    val prefs = _prefs.asStateFlow()
+    private val _display = MutableStateFlow<NovelDocument?>(null)
+    val display = _display.asStateFlow()
+
+    private val _toc = MutableStateFlow<List<ReaderTocItem>>(emptyList())
+    val toc = _toc.asStateFlow()
+    private val _tocLoading = MutableStateFlow(false)
+    val tocLoading = _tocLoading.asStateFlow()
+    private val _watched = MutableStateFlow<Boolean?>(null)
+    val watched = _watched.asStateFlow()
+    private val _lookup = MutableStateFlow(ReaderMarkerLookupState.CHECKING)
+    val lookup = _lookup.asStateFlow()
+    val markState = marker.state.asStateFlow()
+    val progress = ReaderProgress()
+    val tocIndex = combine(toc, progress.visibleOffset) { entries, offset ->
+        if (entries.firstOrNull()?.novelId == -1L) entries.headingIndexAt(offset)
+        else entries.indexOfFirst { it.novelId == novelId }
+    }.stateIn(scope, SharingStarted.Eagerly, -1)
+
+    val search = ReaderSearchSession(scope) { book?.document }
+    val translation = ReaderTranslationController(
+        scope, translator.settings, { book?.document?.takeIf { current() } },
+        translator::language, translator::host,
+    ) { text, approved, target ->
+        translateReaderChunks(text, approved.providerEnum) { translator.translate(it, target, approved) }
+    }
+
+    init {
+        scope.launch {
+            preferences.catch { if (it is Exception) onFailure(it) else throw it }.collect { next ->
+                _prefs.update { old ->
+                    if (next.brightness == 1f && old.brightness < 1f) next.copy(manualBrightness = old.brightness)
+                    else if (next.brightness == 1f && next.manualBrightness == .7f) next.copy(manualBrightness = old.manualBrightness)
+                    else next
+                }
+            }
+        }
+        scope.launch {
+            combine(translator.settings, prefs.map { it.appLanguage }.distinctUntilChanged()) { _, _ -> Unit }
+                .collect { translation.refreshConsent() }
+        }
+        scope.launch {
+            combine(state, prefs.map { it.chineseConvert }.distinctUntilChanged()) { value, mode ->
+                (value as? ReaderLoadState.Ready)?.book?.document to mode
+            }.collectLatest { (document, mode) ->
+                _display.value = document ?: return@collectLatest
+                if (mode in 1..2) {
+                    _display.value = withContext(Dispatchers.Default) {
+                        converter.convert(document, mode) { ensureActive() }
+                    }
+                }
+            }
+        }
+    }
+
+    fun edit(save: Boolean = true, change: ReaderEdit) {
+        _prefs.update(change::apply)
+        if (save) persist(change)
+    }
+
+    fun fontSize(value: Float, save: Boolean = true) = edit(save) { it.copy(fontSize = value) }
+    fun brightness(value: Float, save: Boolean = true) = edit(save) { it.withBrightness(value) }
+
+    fun load(atEnd: Boolean = toEnd) {
+        if (!scope.isActive || loading?.isActive == true || book != null) return
+        toEnd = atEnd
+        loading = scope.launch {
+            _state.value = ReaderLoadState.Loading
+            try {
+                // 只有恢复位置失败时复用已打开的文件，重试不再读 URI 或重建目录。
+                val content = loaded ?: read(novelId)?.also {
+                    ensureActive()
+                    check(if (offline) account() else current())
+                    loaded = it
+                    scope.launch { buildDirectory(it) }
+                }
+                if (content == null) {
+                    ensureActive()
+                    if (current()) _state.value = ReaderLoadState.Empty
+                    return@launch
+                }
+                val saved = positionWrites.withLock { restore(content) }
+                ensureActive()
+                check(if (offline) account() else current())
+                val length = content.document.textLength
+                val remote = !offline && novelId > 0L && visible(content)
+                val useMarker = remote && saved == null && !toEnd && restoreMarkerPosition
+                if (remote && !useMarker) scope.launch { findMarker() }
+                val offset = when {
+                    toEnd -> length
+                    saved != null -> saved.offset
+                    useMarker -> estimateCharFromOfficialPage(findMarker() ?: 1, length, content.work?.pageCount ?: 1)
+                    else -> 0
+                }
+                ensureActive()
+                check(if (offline) account() else current())
+                progress.update(content.document, offset, toEnd || saved?.percentage == 100 || offset >= length && length > 0)
+                _state.value = ReaderLoadState.Ready(content)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                _state.value = ReaderLoadState.Error(e)
+                onFailure(e)
+            }
+        }
+    }
+
+    private suspend fun buildDirectory(content: Book) {
+        if (!visible(content)) return
+        val headings = content.document.documentHeadings()
+        val series = content.seriesId?.takeIf { !offline && it > 0L }
+        if (series == null) {
+            _toc.value = if (offline || headings.isNotEmpty() || singleChapter == null) headings else
+                listOf(ReaderTocItem(content.title.ifBlank { singleChapter }, novelId))
+            return
+        }
+        _tocLoading.value = true
+        try {
+            val chapters = directory(series)
+            filters.map { it.withoutNovelLanguage() }.distinctUntilChanged().collectLatest { rules ->
+                if (!current()) return@collectLatest
+                val visible = chapters.load { rules }
+                currentCoroutineContext().ensureActive()
+                if (!current()) return@collectLatest
+                _watched.value = visible.watched
+                val entries = visible.chapters.map(chapter)
+                _toc.value = entries.ifEmpty { headings }
+                _tocLoading.value = false
+                val index = entries.indexOfFirst { it.novelId == novelId }
+                coroutineScope {
+                    for (step in listOf(-1, 1)) {
+                        val id = entries.adjacentChapter(index, step, pageEdge = true)?.novelId ?: continue
+                        launch {
+                            if (current()) readerResult { read(id) }.onFailure(onFailure)
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (current()) _toc.value = headings
+            onFailure(e)
+        } finally {
+            _tocLoading.value = false
+        }
+    }
+
+    private suspend fun findMarker(): Int? {
+        if (!marker.active) return null
+        val result = withTimeoutOrNull(10_000L) { readerResult { lookupMarker() } }
+        if (!marker.active) return null
+        if (result?.isSuccess != true) {
+            _lookup.value = ReaderMarkerLookupState.FAILED
+            return null
+        }
+        val page = result.getOrThrow()
+        marker.restore(page)
+        _lookup.value = ReaderMarkerLookupState.READY
+        return page
+    }
+
+    private fun officialPage(book: Book) =
+        estimateOfficialPage(progress.offset, book.document.textLength, book.work?.pageCount ?: 1)
+
+    fun toggleMark() {
+        val content = book ?: return
+        if (!scope.isActive || offline || !marker.active || marker.state.value.inFlight) return
+        when (_lookup.value) {
+            ReaderMarkerLookupState.CHECKING -> return
+            ReaderMarkerLookupState.FAILED -> {
+                _lookup.value = ReaderMarkerLookupState.CHECKING
+                scope.launch { findMarker() }
+                return
+            }
+            ReaderMarkerLookupState.READY -> Unit
+        }
+        val old = marker.state.value
+        val add = !old.isOn
+        marker.state.value = if (add) ToggleUiState.TURNING_ON else ToggleUiState.TURNING_OFF
+        scope.launch {
+            try {
+                val result = readerResult {
+                    marker.set(if (add) officialPage(content) else null)
+                    add
+                }
+                if (marker.active) {
+                    marker.state.value = if (result.isSuccess) ToggleUiState.from(add) else old
+                    markResult(result)
+                }
+            } catch (e: CancellationException) {
+                if (marker.active) marker.state.value = old
+                throw e
+            }
+        }
+    }
+
+    // 翻译跟随真实可见段落。滚动不足 50 字时目录仍会更新，但不重新排队写库。
+    fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean) {
+        val content = book ?: return
+        if (!scope.isActive || !account()) return
+        translation.follow(offset)
+        if (!progress.update(content.document, offset, atEnd, scrolling)) return
+        if (!offline) marker.schedule(officialPage(content))
+        pending?.cancel()
+        val write = snapshot(content)
+        staged = write
+        pending = scope.launch {
+            delay(saveDelay)
+            save(write)
+            if (staged === write) staged = null
+        }
+    }
+
+    private fun snapshot(content: Book): suspend () -> Unit {
+        val order = if (content.seriesId != null) toc.value.indexOfFirst { it.novelId == novelId } + 1 else 0
+        return stage(
+            ReadingPlace(novelId, content.sourceKey, progress.offset, content.title, progress.percentage.value,
+                content.cover, content.seriesId ?: 0, order),
+            progress.restoreOffset,
+        )
+    }
+
+    private suspend fun save(write: suspend () -> Unit) {
+        readerResult { positionWrites.withLock { if (account()) write() } }.onFailure(onFailure)
+    }
+
+    fun flush() {
+        marker.flush()
+        pending?.cancel()
+        val content = book ?: return
+        if (!account()) return
+        val write = if (recordOnExit) snapshot(content) else staged ?: return
+        staged = null
+        // 在离场线程立即排进同一把锁；下一次打开不能越过这次提交。
+        writeScope.launch(start = CoroutineStart.UNDISPATCHED) { save(write) }
+    }
+
+    fun close() {
+        marker.close()
+        search.close()
+        translation.stop()
+        scope.cancel()
+    }
+}
+
+inline fun <T> readerResult(action: () -> T): Result<T> = try {
+    Result.success(action())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}

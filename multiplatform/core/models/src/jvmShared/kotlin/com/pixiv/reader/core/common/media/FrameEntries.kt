@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.common.media
 
+import java.io.File
+import java.util.zip.ZipFile
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -47,5 +49,59 @@ class FrameEntries(manifest: FrameManifest, bytes: Long, private val active: () 
     fun finish() {
         active()
         if (missing.isNotEmpty()) throw IOException("Missing animation frame")
+    }
+}
+
+// 文件条目按 ZIP 实际顺序检查，播放和导出仍按元数据索引。宿主只控制文件复用和发布。
+fun FrameEntries.readArchive(
+    file: File,
+    read: (ZipEntry, InputStream) -> Long = { entry, input -> copy(entry, input, null) },
+) {
+    ZipFile(file).use { source ->
+        val entries = source.entries()
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            visit(entry) { source.getInputStream(entry).use { input -> read(entry, input) } }
+        }
+    }
+    finish()
+}
+
+// 按元数据下标拉取帧，允许相同文件重复出现。只有编码器读完全部帧且封口成功才允许发布。
+class EncodingFrames<T : Any>(
+    count: Int,
+    duration: (Int) -> Int,
+    private val dimensions: (Int) -> Pair<Int, Int>,
+    private val decode: (Int) -> T?,
+    private val active: () -> Unit,
+) {
+    init {
+        require(count in 1..ANIMATION_FRAME_LIMIT)
+        active()
+    }
+
+    val delays = IntArray(count, duration)
+    val size = checkedSize(0)
+    private var next = 0
+
+    private fun checkedSize(index: Int): Pair<Int, Int> {
+        val size = dimensions(index)
+        val (width, height) = size
+        require(width > 0 && height > 0 && width.toLong() * height <= ANIMATION_FRAME_PIXELS)
+        return size
+    }
+
+    fun frame(index: Int): T {
+        active()
+        check(index == next && index in delays.indices)
+        if (index != 0) checkedSize(index)
+        val image = requireNotNull(decode(index))
+        next++
+        return image
+    }
+
+    fun finish(output: File) {
+        active()
+        check(next == delays.size && output.isFile && output.length() > 0L)
     }
 }

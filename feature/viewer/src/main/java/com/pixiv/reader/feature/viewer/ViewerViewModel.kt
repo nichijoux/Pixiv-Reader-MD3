@@ -16,7 +16,8 @@ import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.common.config.Tour
-import com.pixiv.reader.core.network.model.IllustPageInfo
+import com.pixiv.reader.core.common.LoadState
+import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.reader.core.network.model.snapshotPayload
 import com.pixiv.reader.core.network.model.toPages
@@ -29,7 +30,6 @@ import com.pixiv.reader.core.data.IllustRepository
 import com.pixiv.reader.core.data.withPageSizes
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
-import com.pixiv.reader.core.network.ugoira.UgoiraState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -73,20 +73,9 @@ class ViewerViewModel @Inject constructor(
     private val illustId: Long = savedStateHandle.get<Long>("illustId") ?: 0L
     val initialPage: Int = savedStateHandle.get<Int>("page") ?: 0
 
-    private val _illust = MutableStateFlow<Illust?>(null)
-    val illust: StateFlow<Illust?> = _illust.asStateFlow()
-
-    private val _isLoading = MutableStateFlow(true)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
-    private val _loadError = MutableStateFlow<String?>(null)
-    val loadError: StateFlow<String?> = _loadError.asStateFlow()
-
-    private val _pages = MutableStateFlow<List<IllustPageInfo>>(emptyList())
-    val pages: StateFlow<List<IllustPageInfo>> = _pages.asStateFlow()
-
-    private val _ugoiraState = MutableStateFlow<UgoiraState>(UgoiraState.Idle)
-    val ugoiraState: StateFlow<UgoiraState> = _ugoiraState.asStateFlow()
+    private var illust: Illust? = null
+    private val _content = MutableStateFlow<LoadState<List<ViewerPage>>>(LoadState.Loading)
+    val content = _content.asStateFlow()
 
     /** 由详情 is_bookmarked 初始化，[toggleBookmark] 驱动转移。 */
     private val _bookmarkState = MutableStateFlow(ToggleUiState.OFF)
@@ -96,9 +85,11 @@ class ViewerViewModel @Inject constructor(
     private val _isEditorSaving = MutableStateFlow(false)
     val isEditorSaving: StateFlow<Boolean> = _isEditorSaving.asStateFlow()
 
-    private val _isOriginal = MutableStateFlow(false)
-    val isOriginal: StateFlow<Boolean> = _isOriginal.asStateFlow()
-    private var manualOriginal: Boolean? = null
+    val display = combine(
+        userPreferences.illustDisplay.catch { emit(IllustDisplayConfig()) }, networkMonitor.isUnmetered,
+    ) { display, unmetered ->
+        display.copy(isUnmeteredNetwork = unmetered)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), IllustDisplayConfig())
 
     /** 与「我的」页浏览设置共用同一偏好。 */
     val viewerOrientation: StateFlow<ViewerOrientation> =
@@ -118,20 +109,13 @@ class ViewerViewModel @Inject constructor(
     private var loadJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            combine(userPreferences.illustDisplay.catch { emit(IllustDisplayConfig()) }, networkMonitor.isUnmetered) { display, unmetered ->
-                display.copy(isUnmeteredNetwork = unmetered)
-            }.collect { display ->
-                _isOriginal.value = display.shouldUseOriginalDetail(manualOriginal)
-            }
-        }
         // 同步跨页收藏覆写流，防止从详情或列表变更后查看器心形图标过时。
         viewModelScope.launch {
             favoriteActions.illustBookmarks
                 .map { it[illustId] }
                 .distinctUntilChanged()
                 .collect { bookmarked ->
-                    if (illustId <= 0L || bookmarked == null || _illust.value?.id != illustId) return@collect
+                    if (illustId <= 0L || bookmarked == null || illust?.id != illustId) return@collect
                     if (!_bookmarkState.value.inFlight && _bookmarkState.value.isOn != bookmarked) {
                         _bookmarkState.value = ToggleUiState.from(bookmarked)
                         bookmarkEditor.onTargetLoaded(bookmarked)
@@ -141,52 +125,41 @@ class ViewerViewModel @Inject constructor(
         load()
     }
 
-    /**
-     * 加载作品、页面和动图数据，并将网页尺寸合并到同一次加载的页面列表。
-     */
     fun load() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _isLoading.value = true
-            _loadError.value = null
-            // 尺寸可并发获取，详情成功发布页面后再取结果进行合并。
+            val previous = (_content.value as? LoadState.Content)?.data?.map { it.info }.orEmpty()
+            _content.value = LoadState.Loading
             val sizes = async { loadRealSizes() }
-            val ill = try {
-                illustrations.detail(illustId)
+            try {
+                val item = illustrations.detail(illustId)
+                currentCoroutineContext().ensureActive()
+                val pages = item?.toPages().orEmpty().resolveViewerPages(previous)
+                if (item == null || (!item.isGif() && pages.isEmpty())) {
+                    sizes.cancel()
+                    _content.value = LoadState.Error()
+                    return@launch
+                }
+                if (session.snapshot().generation != ownerGeneration) return@launch
+                illust = item
+                val work = item.work()
+                _content.value = LoadState.Content(work.viewerPages(loaded = pages))
+                val bookmarked = favoriteActions.illustBookmarks.value[item.id] ?: work.bookmarked
+                _bookmarkState.value = ToggleUiState.from(bookmarked)
+                favoriteActions.setIllustBookmarkState(item.id, bookmarked)
+                bookmarkEditor.onTargetLoaded(bookmarked)
+                val measured = pages.withPageSizes(sizes.await(), requireSameCount = true)
+                currentCoroutineContext().ensureActive()
+                if (measured !== pages && session.snapshot().generation == ownerGeneration) {
+                    _content.value = LoadState.Content(work.viewerPages(loaded = measured))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                currentCoroutineContext().ensureActive()
-                // ErrorBox 兜底本地化文案，避免无意义英文硬编码与双重弹窗报错
-                _loadError.value = e.message?.takeIf { it.isNotBlank() } ?: ""
-                null
-            }
-            currentCoroutineContext().ensureActive()
-            val previousPages = _pages.value
-            val pages = ill?.toPages().orEmpty().resolveViewerPages(previousPages)
-            if (ill == null || (!ill.isGif() && pages.isEmpty())) {
                 sizes.cancel()
-                _loadError.value = _loadError.value.orEmpty()
-                _isLoading.value = false
-                return@launch
+                currentCoroutineContext().ensureActive()
+                _content.value = LoadState.Error(e.message?.takeIf(String::isNotBlank))
             }
-            _illust.value = ill
-            _pages.value = pages.ifEmpty { previousPages }
-            _isLoading.value = false
-            val bookmarked = favoriteActions.illustBookmarks.value[ill.id] ?: (ill.is_bookmarked == true)
-            _bookmarkState.value = ToggleUiState.from(bookmarked)
-            favoriteActions.setIllustBookmarkState(ill.id, bookmarked)
-            bookmarkEditor.onTargetLoaded(bookmarked)
-            if (ill.isGif()) {
-                _ugoiraState.value = UgoiraState.Loading()
-                launch { loadUgoira() }
-            } else {
-                _ugoiraState.value = UgoiraState.Idle
-            }
-
-            val realSizes = sizes.await()
-            currentCoroutineContext().ensureActive()
-            _pages.value = _pages.value.withPageSizes(realSizes, requireSameCount = true)
         }
     }
 
@@ -200,32 +173,13 @@ class ViewerViewModel @Inject constructor(
         emptyList()
     }
 
-    /**
-     * 读动图帧，仅在所属加载任务仍有效时发布。
-     */
-    private suspend fun loadUgoira() {
-        val frames = try {
-            ugoiraLoader.prepare(illustId).orEmpty()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "读取动图失败", e)
-            emptyList()
-        }
-        // 刷新或退出后，旧任务不得发布帧或发送失败通知。
-        currentCoroutineContext().ensureActive()
-        if (frames.isEmpty()) {
-            _ugoiraState.value = UgoiraState.Failed
-            sendMessage(UiMessage(R.string.viewer_msg_ugoira_load_failed))
-        } else {
-            _ugoiraState.value = UgoiraState.Ready(frames)
-        }
+    internal suspend fun animation() = ugoiraLoader.prepare(illustId)
+
+    internal fun animationFailed(error: Exception) {
+        Log.w(TAG, "读取动图失败", error)
+        trySendMessage(UiMessage(R.string.viewer_msg_ugoira_load_failed))
     }
 
-    /**
-     * [ToggleUiState] 状态机：进行中保留旧文案禁用防连点，失败回滚；断网自动入队待同步。
-     * 成功静默（图标即时反馈），仅刷新收藏态与编辑器回显；失败发通知。
-     */
     fun toggleBookmark() {
         runToggle(
             _bookmarkState,
@@ -250,10 +204,7 @@ class ViewerViewModel @Inject constructor(
         ) { bookmarkEditor.save() }
     }
 
-    fun toggleOriginal() {
-        val next = !_isOriginal.value
-        manualOriginal = next
-        _isOriginal.value = next
+    fun originalChanged(next: Boolean) {
         viewModelScope.launch {
             sendMessage(UiMessage(if (next) R.string.viewer_msg_loaded_original else R.string.viewer_msg_switched_preview))
         }
@@ -283,14 +234,9 @@ class ViewerViewModel @Inject constructor(
         }
     }
 
-    fun wallpaper(page: IllustPageInfo) {
+    fun wallpaper(url: String) {
         fun current() = session.snapshot().generation == ownerGeneration
         if (!current()) return
-        val url = page.image(preferOriginal = true)
-        if (url.isNullOrBlank()) {
-            trySendMessage(UiMessage(R.string.viewer_msg_wallpaper_failed_generic))
-            return
-        }
         viewModelScope.launch {
             sendMessage(UiMessage(R.string.viewer_msg_wallpaper_setting))
             try {
@@ -324,43 +270,24 @@ class ViewerViewModel @Inject constructor(
     }
 
     fun download(index: Int) {
-        if (index !in _pages.value.indices) return
-        val illust = _illust.value
-        enqueueDownload(
-            entry = DownloadEntryEntity(
-                targetId = illustId,
-                targetType = "illust",
-                title = illust?.title,
-                coverUrl = illust?.bestCoverUrl,
-                pageCount = _pages.value.size,
-                width = illust?.width ?: 0,
-                height = illust?.height ?: 0,
-                payloadJson = illust?.snapshotPayload(),
-            ),
-            pageIndex = index,
-        )
+        val pages = (_content.value as? LoadState.Content)?.data ?: return
+        if (index in pages.indices) enqueueDownload(index, pages.size)
     }
 
-    /**
-     * MP4 / ZIP 帧包后台导出（Range 断点续传 + 有限重试），进度见下载管理页。
-     */
-    fun downloadGif(format: UgoiraExportFormat) {
-        val illust = _illust.value
-        enqueueDownload(
-            entry = DownloadEntryEntity(
-                targetId = illustId,
-                targetType = "ugoira",
-                title = illust?.title,
-                coverUrl = illust?.bestCoverUrl,
-                format = format.format,
-                width = illust?.width ?: 0,
-                height = illust?.height ?: 0,
-                payloadJson = illust?.snapshotPayload(),
-            ),
-        )
-    }
+    fun downloadGif(format: UgoiraExportFormat) = enqueueDownload(animation = format)
 
-    private fun enqueueDownload(entry: DownloadEntryEntity, pageIndex: Int? = null) {
+    private fun enqueueDownload(pageIndex: Int? = null, count: Int = 0, animation: UgoiraExportFormat? = null) {
+        val item = illust ?: return
+        if (session.snapshot().generation != ownerGeneration) return
+        val entry = DownloadEntryEntity(
+            targetId = illustId,
+            targetType = if (animation == null) "illust" else "ugoira",
+            title = item.title,
+            coverUrl = item.bestCoverUrl,
+            width = item.width,
+            height = item.height,
+            payloadJson = item.snapshotPayload(),
+        ).let { if (animation == null) it.copy(pageCount = count) else it.copy(format = animation.format) }
         val ownerUid = session.loggedInUid
         viewModelScope.launch {
             try {
@@ -380,20 +307,5 @@ class ViewerViewModel @Inject constructor(
 
     private companion object {
         const val TAG = "ViewerViewModel"
-    }
-}
-
-// 整组无图时进入重试态。个别页缺图时保留原页码，避免下载和尺寸回填错位。
-internal fun List<IllustPageInfo>.resolveViewerPages(previousPages: List<IllustPageInfo>): List<IllustPageInfo> {
-    if (none { !it.displayUrl.isNullOrBlank() || !it.originalUrl.isNullOrBlank() }) return emptyList()
-    return mapIndexed { index, page ->
-        val original = page.originalUrl?.takeIf(String::isNotBlank)
-        val display = page.image(preferOriginal = false)
-        val previous = previousPages.getOrNull(index)
-        when {
-            previous != null && previous.originalUrl == original && previous.displayUrl == display -> previous
-            page.originalUrl == original && page.displayUrl == display -> page
-            else -> page.copy(originalUrl = original, displayUrl = display)
-        }
     }
 }

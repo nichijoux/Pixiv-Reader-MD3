@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.novel.util
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 /** 宿主确定容量与有效期。检查和替换在同一把锁内，过期预读不能挤掉当前会话的正文。 */
 class ChapterCache<T : Any>(private val limit: Int) {
     private class Entry<T>(val value: T, val current: () -> Boolean)
@@ -11,6 +14,16 @@ class ChapterCache<T : Any>(private val limit: Int) {
         if (entry.current()) return entry.value
         items.remove(id)
         return null
+    }
+
+    // 网络与解析在锁外进行。取消后即使底层读取正常返回，也不能淘汰当前章节。
+    suspend fun load(id: Long, valid: (T) -> Boolean, read: suspend (Long) -> T?): T? {
+        this[id]?.let { return it }
+        val value = read(id) ?: return null
+        currentCoroutineContext().ensureActive()
+        check(valid(value))
+        put(id, value) { valid(value) }
+        return value
     }
 
     @Synchronized

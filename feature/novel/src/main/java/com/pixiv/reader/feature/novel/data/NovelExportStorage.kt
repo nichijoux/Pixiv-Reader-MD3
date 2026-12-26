@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.data
 
+import com.pixiv.reader.core.novel.export.copyForExport
 import android.content.ContentValues
 import android.content.Context
 import android.util.Log
@@ -119,7 +120,7 @@ internal class NovelExportStorage(
         check(expected > 0L) { context.getString(R.string.novel_export_write_failed) }
         return writeExportFile(fileName, mime, novelId, existingOwnPath, marker, expected) { output ->
             val copied = staged.inputStream().use { input ->
-                input.copyForExport(jobContext) { buffer, count -> output.write(buffer, 0, count) }
+                input.copyForExport(output) { ensureDownloadActive(jobContext) }
             }
             check(copied == expected) { context.getString(R.string.novel_export_write_failed) }
         }

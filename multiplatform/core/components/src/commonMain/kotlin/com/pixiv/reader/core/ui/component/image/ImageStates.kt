@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -144,6 +145,30 @@ fun UgoiraFrameContent(
         } else {
             loadingContent?.invoke()
         }
+    }
+}
+
+@Composable
+fun ImageFeedback(
+    failed: Boolean,
+    showProgress: Boolean,
+    placeholder: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    viewer: Boolean = false,
+    offline: Boolean = false,
+    pageNumber: Int? = null,
+    retry: (() -> Unit)? = null,
+) {
+    when {
+        failed && retry == null -> PixivImageErrorContent(placeholder)
+        failed && viewer -> ViewerRetry(
+            onRetry = requireNotNull(retry),
+            overlayLabel = if (offline) stringResource(Res.string.offline_image_missing) else null,
+        )
+        failed -> IconButton(onClick = requireNotNull(retry)) {
+            Icon(Icons.Filled.Refresh, stringResource(Res.string.retry), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        showProgress && viewer -> ViewerLoading(pageNumber = pageNumber)
+        showProgress -> PixivImageLoadingContent(placeholder)
     }
 }
 

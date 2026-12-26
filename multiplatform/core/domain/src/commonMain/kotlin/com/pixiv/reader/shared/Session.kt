@@ -180,17 +180,6 @@ data class Preferences(
     )
 }
 
-data class ReadingPlace(
-    val novelId: Long,
-    val sourceKey: String,
-    val offset: Int,
-    val title: String,
-    val percentage: Int = 0,
-    val coverUrl: String? = null,
-    val seriesId: Long = 0,
-    val chapterOrder: Int = 0,
-)
-
 class RemovedCards(val count: Int, val restore: suspend () -> Unit)
 
 interface Library {
