@@ -1,5 +1,10 @@
 package com.pixiv.reader.core.ui.component.card
 
+import com.pixiv.reader.shared.Work
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,16 +45,23 @@ data class CreatorProfile(
     val isFollowed: Boolean = false,
 )
 
+fun Work.creatorProfile(accepts: (Work) -> Boolean) = CreatorProfile(
+    id = creator.id, name = creator.name, avatarUrl = creator.avatar, isFollowed = creator.followed,
+    covers = previews.orEmpty().mapNotNull { item -> if (accepts(item)) item.cardCover ?: item.cover else null },
+)
+
 @Composable
 fun CreatorProfileLayout(
     profile: CreatorProfile,
-    followed: Boolean,
-    onToggle: () -> Unit,
+    followed: Boolean?,
+    onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     followEnabled: Boolean = true,
-    image: @Composable (String?, String?, Modifier) -> Unit,
+    image: CardImage = pixivCardResources.image,
 ) {
+    var local by remember(profile.id, profile.isFollowed) { mutableStateOf(profile.isFollowed) }
+    val active = followed ?: local
     val hasCovers = profile.covers.isNotEmpty()
     Column(
         modifier = modifier
@@ -111,9 +123,12 @@ fun CreatorProfileLayout(
             )
             Spacer(Modifier.width(10.dp))
             FollowPillButton(
-                isFollowed = followed,
+                isFollowed = active,
                 enabled = followEnabled,
-                onClick = onToggle,
+                onClick = {
+                    if (followed == null) local = !active
+                    onToggle(!active)
+                },
             )
         }
     }

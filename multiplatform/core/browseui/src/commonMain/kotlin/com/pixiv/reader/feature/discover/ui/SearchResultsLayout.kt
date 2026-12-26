@@ -1,32 +1,27 @@
 package com.pixiv.reader.feature.discover.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.pixiv.reader.core.ui.component.list.SelectableResults
+import com.pixiv.reader.core.ui.component.list.ResultCard
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
+import com.pixiv.reader.core.ui.component.input.PageSelection
+import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.feature.discover.state.SearchFilters
+import com.pixiv.reader.feature.discover.state.SearchSession
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
-import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.PagedUiState
-import com.pixiv.reader.core.ui.component.list.loadMoreFooter
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.state.TabLoadPhase
 import com.pixiv.reader.feature.discover.state.TabSearchStatus
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
 @Composable
-fun <T> SearchPagedSection(
+private fun <T> SearchPagedSection(
     paged: PagedUiState<T>,
     status: TabSearchStatus,
     onRetry: () -> Unit,
@@ -34,7 +29,7 @@ fun <T> SearchPagedSection(
     skeleton: @Composable () -> Unit,
     hasActiveFilters: Boolean = false,
     onClearFilters: (() -> Unit)? = null,
-    content: @Composable (items: List<T>, hasMore: Boolean, isLoadingMore: Boolean, error: String?) -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val (items, isLoading, isLoadingMore, hasMore, error) = paged
 
@@ -51,54 +46,40 @@ fun <T> SearchPagedSection(
         } else {
             EmptySearchResults(hasMore, hasActiveFilters, onLoadMore, onClearFilters)
         }
-        else -> content(items, hasMore, isLoadingMore, error)
+        else -> content()
     }
 }
 
 @Composable
-fun <T> SearchPagedColumn(
+fun <T> SearchResultList(
+    session: SearchSession,
+    type: SearchType,
     paged: PagedUiState<T>,
-    status: TabSearchStatus,
-    onRetry: () -> Unit,
-    onLoadMore: () -> Unit,
-    skeleton: @Composable () -> Unit,
-    topPadding: Dp,
-    bottomPadding: Dp,
-    key: (Int, T) -> Any,
-    hasActiveFilters: Boolean = false,
-    onClearFilters: (() -> Unit)? = null,
+    idOf: (T) -> Long,
+    selection: PageSelection<Long>?,
     itemFilter: ((T) -> Boolean)? = null,
-    itemContent: @Composable (T) -> Unit,
+    grid: LazyStaggeredGridState? = null,
+    list: LazyListState? = null,
+    pinch: Boolean = false,
+    itemContent: ResultCard<T>,
 ) {
-    SearchPagedSection(paged, status, onRetry, onLoadMore, skeleton, hasActiveFilters, onClearFilters) { items, hasMore, isLoadingMore, error ->
-        val visible = remember(items, itemFilter) {
-            if (itemFilter == null) items else items.filter(itemFilter)
-        }
-        val listState = rememberLazyListState()
-        LazyListPrefetchEffect(listState, visible.size, hasMore, isLoadingMore, error, onLoadMore)
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Spacing.lg,
-                top = topPadding,
-                end = Spacing.lg,
-                bottom = bottomPadding + navBarBottom + LocalNavBarBottomPadding.current,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-        ) {
-            if (visible.isEmpty() && items.isNotEmpty() && !isLoadingMore) {
-                item(key = "filtered_empty") {
-                    EmptyBox(
-                        text = stringResource(Res.string.content_filtered_empty),
-                        hint = stringResource(Res.string.content_filtered_count_hint, items.size),
-                    )
-                }
+    val status by session.status(type).collectAsState()
+    val onLoadMore = { session.more(type) }
+    val books = type == SearchType.NOVEL
+    val filters = status.plan?.savedSnapshot?.filters
+    SearchPagedSection(
+        paged, status, onRetry = { session.prefetch(type, force = true) }, onLoadMore = onLoadMore,
+        hasActiveFilters = filters != null && filters != SearchFilters(),
+        onClearFilters = { session.applyFilters(SearchFilters(), force = true) },
+        skeleton = {
+            when (type) {
+                SearchType.ILLUST -> IllustWaterfallSkeleton()
+                SearchType.NOVEL -> NovelSearchSkeleton()
+                SearchType.USER -> UserSearchSkeleton()
             }
-            itemsIndexed(visible, key = key) { _, item -> itemContent(item) }
-            loadMoreFooter(hasMore, isLoadingMore, onLoadMore, error)
-        }
+        },
+    ) {
+        SelectableResults(paged, type == SearchType.ILLUST, books, false, idOf, selection, itemFilter, grid, list, pinch, onLoadMore, itemContent)
     }
 }
 

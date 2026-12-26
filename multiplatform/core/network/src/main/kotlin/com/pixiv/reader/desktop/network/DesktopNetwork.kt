@@ -19,7 +19,7 @@ import com.pixiv.api.network.PixivWebApi
 import com.pixiv.api.network.PixivLang
 import com.pixiv.reader.core.common.config.AppLanguage
 import com.pixiv.api.network.PixivNetwork
-import com.pixiv.reader.core.data.SeriesDetailCache
+import com.pixiv.reader.core.data.SeriesCaches
 import com.pixiv.reader.shared.Accounts
 import com.pixiv.reader.shared.Book
 import com.pixiv.reader.shared.BookSource
@@ -314,8 +314,7 @@ class DesktopConnection internal constructor(
         private set
     private val searchClient = lazy { SourceSearch(network) }
     internal val search by searchClient
-    internal val novelSeries = SeriesDetailCache()
-    internal val mangaSeries = SeriesDetailCache()
+    internal val seriesCaches = SeriesCaches(generation)
     val catalog: Catalog = DesktopCatalog { this }
     val books: BookSource = DesktopBooks(this)
     val media: MediaSource = PixivImages(clients.imageClient, ::isCurrent)

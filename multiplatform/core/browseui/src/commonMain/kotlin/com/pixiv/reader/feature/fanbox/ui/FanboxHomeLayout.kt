@@ -1,5 +1,13 @@
 package com.pixiv.reader.feature.fanbox.ui
 
+import com.pixiv.reader.feature.fanbox.state.FanboxSession
+import com.pixiv.reader.core.ui.component.layout.PanePlaceholder
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,23 +94,30 @@ private enum class FanboxHomeTab(val labelRes: UiStringId) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FanboxHomeLayout(
+    session: FanboxSession,
     onBack: () -> Unit,
     onOpenPost: (String) -> Unit,
     onOpenWeb: (String, String) -> Unit,
-    postsState: FanboxPosts,
-    creators: LoadState<List<FanboxCreatorPreview>>,
-    creatorsRefreshing: Boolean,
-    selectedPostId: String?,
-    onSelect: (String?) -> Unit,
-    refreshPosts: () -> Unit,
-    retry: () -> Unit,
-    loadMorePosts: () -> Unit,
-    loadCreators: (Boolean) -> Unit,
-    login: () -> Unit,
+    onOpenImage: (FanboxPostPreview, String, String) -> Unit,
+    onExternal: (String) -> Unit,
+    formatBytes: (Long) -> String,
     formatMetric: (Int) -> String,
     snackbarHost: @Composable () -> Unit = {},
-    detailPane: @Composable () -> Unit,
 ) {
+    val home = requireNotNull(session.home)
+    val postsState by home.posts.collectAsState()
+    val creators by home.creators.result.collectAsState()
+    val creatorsRefreshing by home.creators.refreshing.collectAsState()
+    var requested by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedPostId = postsState.visiblePostId(requested)
+    LaunchedEffect(home, selectedPostId) { session.select(selectedPostId) }
+    LaunchedEffect(postsState, requested) {
+        if (!postsState.loading && selectedPostId == null) requested = null
+    }
+    fun onSelect(id: String?) {
+        if (id != null && selectedPostId == id) session.select(id)
+        requested = id
+    }
     Scaffold(
         topBar = {
             BackTopAppBar(
@@ -131,18 +146,18 @@ fun FanboxHomeLayout(
                             when (tab) {
                                 FanboxHomeTab.POSTS -> PostsPage(
                                     state = postsState,
-                                    onRefresh = refreshPosts,
-                                    onRetry = retry,
-                                    onLoadMore = loadMorePosts,
+                                    onRefresh = home::refreshPosts,
+                                    onRetry = home::retry,
+                                    onLoadMore = home::loadMorePosts,
                                     formatMetric = formatMetric,
                                     onOpenPost = { id -> if (detailPaneEnabled) onSelect(id) else onOpenPost(id) },
-                                    onLoginAgain = login,
+                                    onLoginAgain = { onOpenWeb("${FANBOX_WEB_URL}login", "") },
                                 )
                                 FanboxHomeTab.CREATORS -> CreatorsPage(
                                     state = creators,
                                     isRefreshing = creatorsRefreshing,
-                                    onRefresh = { loadCreators(true) },
-                                    onRetry = { loadCreators(false) },
+                                    onRefresh = { home.loadCreators(true) },
+                                    onRetry = { home.loadCreators(false) },
                                     onOpenCreator = { creatorId, name ->
                                         onOpenWeb("${FANBOX_WEB_URL}@$creatorId", name)
                                     },
@@ -152,7 +167,12 @@ fun FanboxHomeLayout(
                     }
                 }
             },
-            detailPane = detailPane,
+            detailPane = {
+                if (selectedPostId == null) PanePlaceholder(stringResource(Res.string.fanbox_pane_placeholder))
+                else FanboxArticlePage(
+                    selectedPostId, session.article, null, onOpenWeb, onOpenImage, onExternal, formatBytes,
+                )
+            },
         )
     }
 }

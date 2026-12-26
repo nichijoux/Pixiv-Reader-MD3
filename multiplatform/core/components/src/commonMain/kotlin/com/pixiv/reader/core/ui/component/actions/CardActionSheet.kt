@@ -56,6 +56,13 @@ import com.pixiv.reader.shared.design.ModalBottomSheet
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.pixiv.reader.core.interaction.FilterTarget
+import com.pixiv.reader.core.interaction.LocalResult
+import com.pixiv.reader.core.interaction.WorkActions
+import com.pixiv.reader.core.common.model.optional
+import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
+import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,6 +105,7 @@ interface CardSheetTarget {
     val targetId: Long
     val title: String?
     val coverUrl: String?
+    val authorId: Long?
     val authorName: String?
     val tags: List<String>
 }
@@ -106,22 +114,48 @@ interface CardSheetTarget {
 @Composable
 fun <T : CardSheetTarget> CardActionSheet(
     target: T,
-    inReadLater: Boolean,
-    isBlocked: Boolean,
-    isAuthorBlocked: Boolean,
-    mutedTags: Set<String>,
-    canEditBookmark: Boolean,
+    work: WorkActions,
+    rules: CardBlockRules,
+    bookmarkKnown: Boolean,
+    readLater: Boolean?,
+    notification: NotificationHostState?,
+    perform: (suspend () -> Unit) -> Unit,
+    changeLater: suspend (Boolean) -> LocalResult?,
+    changeFilter: suspend (FilterTarget, Boolean) -> LocalResult?,
+    copy: suspend (label: String, text: String) -> Unit,
+    share: suspend (String) -> Unit,
     onDownloadIllust: (() -> Unit)?,
     onEditBookmark: () -> Unit,
-    onCopyId: () -> Unit,
-    onCopyLink: () -> Unit,
-    onShareLink: () -> Unit,
-    onToggleReadLater: () -> Unit,
-    onToggleBlock: () -> Unit,
-    onToggleBlockAuthor: (() -> Unit)?,
-    onToggleMutedTag: (String) -> Unit,
     onDismiss: (T) -> Unit,
+    lookupLater: (suspend () -> Boolean)? = null,
+    copiedType: NotificationType = NotificationType.Info,
 ) {
+    val author = target.authorId?.takeIf { it > 0L }
+    val isBlocked = rules.blocked(work.key)
+    val isAuthorBlocked = author != null && rules.authorBlocked(author)
+    val mutedTags = rules.mutedTags
+    val canEditBookmark = work.canBookmark && bookmarkKnown
+    var restored by remember(work.key) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(work.key, readLater) {
+        if (readLater == null && lookupLater != null) restored = optional(lookupLater)
+    }
+    val inReadLater = readLater ?: restored ?: false
+    val undo = stringResource(Res.string.action_undo)
+    val blockedText = stringResource(if (isBlocked) Res.string.card_msg_unblocked else Res.string.card_msg_blocked)
+    val authorText = stringResource(if (isAuthorBlocked) Res.string.card_msg_author_unblocked else Res.string.card_msg_author_blocked)
+    val added = stringResource(Res.string.card_msg_read_later_added)
+    val removed = stringResource(Res.string.card_msg_read_later_removed)
+    val copiedId = stringResource(Res.string.card_msg_id_copied, target.targetId)
+    val copiedLink = stringResource(Res.string.card_msg_link_copied)
+
+    fun notifyChange(message: String, result: LocalResult?) {
+        if (result != null) notification?.show(message, NotificationType.Success, undo) { perform(result.undo) }
+    }
+
+    fun toggleFilter(filter: FilterTarget, enabled: Boolean, message: String) {
+        perform { notifyChange(message, changeFilter(filter, enabled)) }
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetScope = rememberCoroutineScope()
     val haptic = rememberHapticCue()
@@ -179,7 +213,10 @@ fun <T : CardSheetTarget> CardActionSheet(
                         onClick = {
                             if (isDismissing) return@QuickUtilityButton
                             haptic(PixivHaptics.HapticCue.SELECT)
-                            onCopyId()
+                            perform {
+                                copy("pixiv_id", target.targetId.toString())
+                                notification?.show(copiedId)
+                            }
                             dismissSheet()
                         },
                         modifier = Modifier.weight(1f),
@@ -190,7 +227,10 @@ fun <T : CardSheetTarget> CardActionSheet(
                         onClick = {
                             if (isDismissing) return@QuickUtilityButton
                             haptic(PixivHaptics.HapticCue.SELECT)
-                            onCopyLink()
+                            perform {
+                                copy("pixiv_url", work.url)
+                                notification?.show(copiedLink, copiedType)
+                            }
                             dismissSheet()
                         },
                         modifier = Modifier.weight(1f),
@@ -201,7 +241,7 @@ fun <T : CardSheetTarget> CardActionSheet(
                         onClick = {
                             if (isDismissing) return@QuickUtilityButton
                             haptic(PixivHaptics.HapticCue.SELECT)
-                            dismissSheet(afterHide = onShareLink)
+                            dismissSheet { perform { share(work.share(target.title)) } }
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -214,7 +254,7 @@ fun <T : CardSheetTarget> CardActionSheet(
                     ),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (onDownloadIllust != null) {
+                        if (onDownloadIllust != null && work.canDownload) {
                             CardActionRow(
                                 icon = Icons.Filled.Download,
                                 title = stringResource(Res.string.card_action_download),
@@ -246,7 +286,10 @@ fun <T : CardSheetTarget> CardActionSheet(
                             accent = if (inReadLater) SettingAccentOrange else SettingAccentBlue,
                             onClick = {
                                 if (isDismissing) return@CardActionRow
-                                onToggleReadLater()
+                                perform {
+                                    val previous = readLater ?: restored ?: lookupLater?.invoke() ?: false
+                                    notifyChange(if (previous) removed else added, changeLater(!previous))
+                                }
                                 dismissSheet()
                             },
                         )
@@ -269,11 +312,11 @@ fun <T : CardSheetTarget> CardActionSheet(
                             destructive = !isBlocked,
                             onClick = {
                                 if (isDismissing) return@CardActionRow
-                                onToggleBlock()
+                                toggleFilter(FilterTarget.Work(work.key), !isBlocked, blockedText)
                                 dismissSheet()
                             },
                         )
-                        if (onToggleBlockAuthor != null) {
+                        if (author != null) {
                             CardActionRow(
                                 icon = if (isAuthorBlocked) Icons.Filled.PersonOutline else Icons.Filled.PersonOff,
                                 title = stringResource(
@@ -284,7 +327,7 @@ fun <T : CardSheetTarget> CardActionSheet(
                                 destructive = !isAuthorBlocked,
                                 onClick = {
                                     if (isDismissing) return@CardActionRow
-                                    onToggleBlockAuthor()
+                                    toggleFilter(FilterTarget.Author(author, target.authorName), !isAuthorBlocked, authorText)
                                     dismissSheet()
                                 },
                             )
@@ -330,11 +373,14 @@ fun <T : CardSheetTarget> CardActionSheet(
                                 ) {
                                     uniqueTags.forEach { tag ->
                                         val isMuted = tag.trim().lowercase() in mutedTags
+                                        val message = stringResource(
+                                            if (isMuted) Res.string.card_msg_tag_unmuted else Res.string.card_msg_tag_muted, tag,
+                                        )
                                         FilterChip(
                                             selected = isMuted,
                                             onClick = {
                                                 haptic(PixivHaptics.HapticCue.TOGGLE)
-                                                onToggleMutedTag(tag)
+                                                toggleFilter(FilterTarget.Tag(tag), !isMuted, message)
                                             },
                                             label = {
                                                 Text(

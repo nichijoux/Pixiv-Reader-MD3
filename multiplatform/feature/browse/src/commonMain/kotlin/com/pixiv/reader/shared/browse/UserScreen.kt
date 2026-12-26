@@ -1,42 +1,33 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.detail.state.DetailSnapshot
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.core.common.model.UserPages
+import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.interaction.FilterTarget
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.PaneSelection
-import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
-import com.pixiv.reader.feature.user.state.UserSection
 import com.pixiv.reader.feature.user.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: () -> Unit) {
+internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> Unit, close: () -> Unit) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
     val prefs by app.library.preferences.collectAsState()
     val id = work.id
-    val user = work.authorInfo?.takeIf { it.id == id && !failed && !work.muted }
+    val user = profile.work?.authorInfo?.takeIf { it.id == id && !work.muted }
     val self = id == session.active?.uid
     val localBlocked = id in prefs.blockedUsers
-    val title = user?.name ?: stringResource(Res.string.user_title_default)
-    val state = remember(id) { BrowseState(Query(Feed.USER_WORKS, id = id)) }
+    val pages = rememberUserPages(id)
+    val menu = remember(id) { WorkMenu() }
+    WorkMenuHost(menu)
     val detail = remember(id) { PaneSelection<Work> { left, right -> left.key == right.key } }
     val selected = detail.selected?.takeIf { user != null }
-    var showBatch by rememberSaveable(id) { mutableStateOf(false) }
-    var confirmBlock by rememberSaveable(id) { mutableStateOf(false) }
     val blocks by app.remoteBlocks.states.collectAsState()
     var available by remember(id, session.webVersion, session.connectionVersion) { mutableStateOf(false) }
     val remoteBlock = blocks[id]?.isOn.takeIf { available }
@@ -44,7 +35,6 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
     LaunchedEffect(id, self, user != null, app.catalog, session.webVersion, session.connectionVersion) {
         if (user == null) {
             available = false
-            detail.close()
             return@LaunchedEffect
         }
         if (!self) available = try {
@@ -62,145 +52,101 @@ internal fun UserScreen(work: Work, failed: Boolean, retry: () -> Unit, close: (
             app.remoteBlocks.change(id, next) { app.catalog.changeUserBlock(id, next) }.getOrThrow()
         }
     }
-    val pager = rememberPagerState(pageCount = { UserSection.entries.size })
-    val scope = rememberCoroutineScope()
-    val confirmedZeroWorks = user?.hasNoWorks == true
-    val openBatch = { showBatch = true }
-    val openBookmarks = { app.navigate(Destination.Listing(Query(Feed.BOOKMARKS, id = id))) }
-    val openFollowing = { app.navigate(Destination.Listing(Query(Feed.FOLLOWING_USERS, id = id))) }
-    val actions = userDetailActions(
-        detailOpen = selected != null,
-        confirmedZeroWorks = confirmedZeroWorks,
-        onOpenBookmarks = openBookmarks,
-        onOpenFollowing = openFollowing,
-        onDownload = openBatch,
-    )
-    Scaffold(
-        topBar = {
-            UserPageTopBar(
-                title = title,
-                onBack = detailPaneBackAction(selected, close),
-                hasUser = user != null,
-                isSelf = self,
-                isLocalBlocked = localBlocked,
-                confirmedZeroWorks = confirmedZeroWorks,
-                onToggleLocalBlock = {
-                    app.runTask {
-                        app.localActions.filter(FilterTarget.Author(id, work.creator.name), !localBlocked)
-                    }
+    fun open(item: Work, pane: Boolean) {
+        when {
+            item.kind == Kind.USER -> app.navigate(Destination.Detail(item))
+            item.kind == Kind.SERIES && !item.novelSeries ->
+                app.navigate(Destination.Listing(Query(Feed.MANGA_SERIES, id = item.id)))
+            else -> detail.open(item, pane) { current ->
+                if (current.kind == Kind.SERIES) {
+                    app.navigate(Destination.Listing(Query(Feed.SERIES, id = current.id)))
+                } else app.navigate(Destination.Detail(current))
+            }
+        }
+    }
+    UserProfilePage(
+        profile, pages, self, work.creator.followed, app.busy("follow:$id"), localBlocked,
+        remoteBlock == true, remoteBlock == null || blocking, close, retry,
+        toggleFollow = { app.follow(work.creator, privateOnly = it) },
+        toggleBlock = ::toggleBlock,
+        toggleLocalBlock = {
+            app.runTask { app.localActions.filter(FilterTarget.Author(id, work.creator.name), !localBlocked) }
+        },
+        onOpenCover = { app.navigate(Destination.Viewer(work.copy(cover = it))) },
+        onOpenUserBookmarks = { app.navigate(Destination.Listing(Query(Feed.BOOKMARKS, id = id))) },
+        onOpenUserFollowing = { app.navigate(Destination.Listing(Query(Feed.FOLLOWING_USERS, id = id))) },
+        formatCount = { app.actions.count(it.toInt()) },
+        formatCharacters = app.actions::novelCount,
+        selected = selected, closeDetail = detail::close, backDetail = detail::back,
+        openSeries = ::open,
+        openAuthor = { app.openDetail(it, Kind.USER) },
+        card = { row, _, dual, modifier ->
+            FeedCard(row, menu, prefs, selected?.key == row.key, null, { open(it, dual) }, modifier)
+        },
+        detailPane = {
+            detail.Content { current ->
+                if (current.kind == Kind.SERIES) {
+                    NovelSeriesScreen(remember(current.id) { BrowseState(Query(Feed.SERIES, id = current.id)) }, detail::push)
+                } else WorkDetail(current, close = detail::back, onRelated = detail::push, onSeries = detail::push)
+            }
+        },
+        batch = { author, dismiss ->
+            val batches by app.downloads.batches.collectAsState()
+            UserBatchDownloadLayout(
+                user = author,
+                activeBatch = batches.any { it.targetUserId == id && it.isActive },
+                defaultExcludeR18 = prefs.hideAdult,
+                defaultLimit = 20,
+                onStart = { options ->
+                    dismiss()
+                    app.runTask { app.downloads.startBatch(author, options) }
                 },
-                onDownload = openBatch.takeIf { actions.isEmpty() },
+                onOpenDownloads = { app.navigate(Destination.Downloads) },
+                onDismiss = dismiss,
             )
         },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        ListDetailOverlay(
-            selected = selected,
-            onClose = detail::close,
-            onBack = detail::back,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            listContent = { width, pane ->
-                AdaptiveContentBox(maxWidth = width) {
-                    when {
-                        user == null && failed -> Feedback(Res.string.detail_load_retry, retry = retry)
-                        user == null -> UserProfileSkeleton()
-                        else -> UserSectionLayout(
-                            pagerState = pager,
-                            actions = actions,
-                            onSelect = { tab, manga -> state.choose(tab.query(id, manga)) },
-                            profile = {
-                                UserProfileRow(
-                                    user = user, isSelf = self, isFollowed = work.creator.followed,
-                                    isFollowing = app.busy("follow:$id"),
-                                    isBlocked = remoteBlock == true, isBlocking = remoteBlock == null || blocking,
-                                    onToggleFollow = { app.follow(work.creator) },
-                                    onFollowPrivately = { app.follow(work.creator, privateOnly = true) },
-                                    onToggleBlock = { if (remoteBlock == true) toggleBlock() else confirmBlock = true },
-                                    onOpenAvatar = { app.navigate(Destination.Viewer(work.copy(cover = it))) },
-                                )
-                            },
-                            details = {
-                                UserProfileDetails(
-                                    user = user, formatCount = { app.actions.count(it.toInt()) },
-                                    onScrollToSection = { scope.launch { pager.animateScrollToPage(it.ordinal) } },
-                                    onOpenUserBookmarks = openBookmarks,
-                                    onOpenUserFollowing = openFollowing,
-                                )
-                            },
-                        ) { section, manga, active ->
-                            UserWorks(state, section, id, manga, active, selected) { item ->
-                                when {
-                                    item.kind == Kind.USER -> app.navigate(Destination.Detail(item))
-                                    item.kind == Kind.SERIES && !item.novelSeries ->
-                                        app.navigate(Destination.Listing(Query(Feed.MANGA_SERIES, id = item.id)))
-                                    else -> detail.open(item, pane) { work ->
-                                        if (work.kind == Kind.SERIES) {
-                                            app.navigate(Destination.Listing(Query(Feed.SERIES, id = work.id)))
-                                        } else app.navigate(Destination.Detail(work))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            detailPane = {
-                if (user != null) detail.Content { current ->
-                    if (current.kind == Kind.SERIES) {
-                        NovelSeriesScreen(remember { BrowseState(Query(Feed.SERIES, id = current.id)) }, detail::push)
-                    } else {
-                        WorkDetail(current, close = detail::back, onRelated = detail::push, onSeries = detail::push)
-                    }
-                }
-            },
-        )
-    }
-    if (confirmBlock) ConfirmDialog(
-        title = stringResource(Res.string.user_block_confirm_title, title),
-        message = stringResource(Res.string.user_block_confirm_message),
-        confirmText = stringResource(Res.string.user_block),
-        confirmEnabled = !blocking && remoteBlock == false,
-        variant = ConfirmDialogVariant.DANGER,
-        onConfirm = { confirmBlock = false; toggleBlock() },
-        onDismiss = { confirmBlock = false },
     )
-    if (showBatch && user != null) {
-        val batches by app.downloads.batches.collectAsState()
-        UserBatchDownloadLayout(
-            user = user,
-            activeBatch = batches.any { it.targetUserId == id && it.isActive },
-            defaultExcludeR18 = prefs.hideAdult,
-            defaultLimit = 20,
-            onStart = { options ->
-                showBatch = false
-                app.runTask { app.downloads.startBatch(user, options) }
-            },
-            onOpenDownloads = { app.navigate(Destination.Downloads) },
-            onDismiss = { showBatch = false },
-        )
-    }
-}
-
-private fun UserSection.query(id: Long, manga: Boolean) = when (this) {
-    UserSection.ILLUST -> Query(Feed.USER_WORKS, id = id, contentType = "illust")
-    UserSection.MANGA -> Query(Feed.USER_WORKS, id = id, contentType = "manga")
-    UserSection.NOVEL -> Query(Feed.USER_NOVELS, id = id)
-    UserSection.SERIES -> Query(if (manga) Feed.USER_MANGA_SERIES else Feed.USER_NOVEL_SERIES, id = id)
-    UserSection.RELATED -> Query(Feed.RELATED_USERS, id = id)
 }
 
 @Composable
-private fun UserWorks(
-    state: BrowseState, tab: UserSection, id: Long, manga: Boolean, active: Boolean, selected: Work?, open: (Work) -> Unit,
-) {
-    val query = tab.query(id, manga)
-    val empty = when (tab) {
-        UserSection.ILLUST, UserSection.MANGA -> Res.string.user_empty_illust
-        UserSection.NOVEL -> Res.string.user_empty_novel
-        UserSection.SERIES -> if (manga) Res.string.user_empty_manga_series else Res.string.user_empty_series
-        UserSection.RELATED -> Res.string.user_empty_related
+internal fun rememberUserPages(id: Long, initialPrivate: Boolean = false): UserPages<Work> {
+    val app = LocalApp.current
+    val session by app.accounts.state.collectAsState()
+    val prefs by app.library.preferences.collectAsState()
+    val filter = remember(prefs) { prefs.feedFilter(Query(Feed.USER_WORKS)) }
+    return key(id, app.catalog, session.generation, session.connectionVersion) {
+        val scope = rememberCoroutineScope()
+        val pages = remember {
+            UserPages<Work>(
+                scope, id, session.active?.uid ?: 0L, { it },
+                fetch = { request, cursor ->
+                    val result = app.catalog.fetch(request.query(), cursor)
+                    PageBatch(result.items, result.cursor)
+                },
+                enrich = { ids, target -> app.catalog.fillSeries(target, ids, true) },
+                initialFilter = filter, filterAll = true, initialPrivate = initialPrivate,
+            )
+        }
+        LaunchedEffect(filter) { pages.filter(filter) }
+        pages
     }
-    key(query) {
-        FeedList(query, state.results(query), selected, open, Modifier.fillMaxSize(), empty = empty, currentPage = active)
+}
+
+private fun UserListRequest.query(): Query {
+    val feed = when (list) {
+        UserList.ILLUSTRATIONS, UserList.MANGA -> Feed.USER_WORKS
+        UserList.NOVELS -> Feed.USER_NOVELS
+        UserList.NOVEL_SERIES -> Feed.USER_NOVEL_SERIES
+        UserList.MANGA_SERIES -> Feed.USER_MANGA_SERIES
+        UserList.RELATED -> Feed.RELATED_USERS
+        UserList.BOOKMARK_USERS -> Feed.BOOKMARK_USERS
+        UserList.FOLLOWING -> Feed.FOLLOWING_USERS
+        UserList.BOOKMARKS -> Feed.BOOKMARKS
+        UserList.BOOKMARK_NOVELS -> Feed.BOOKMARK_NOVELS
     }
+    return Query(feed, id = target, contentType = when (list) {
+        UserList.MANGA -> "manga"
+        UserList.ILLUSTRATIONS -> "illust"
+        else -> ""
+    }, privateOnly = restrict == "private")
 }

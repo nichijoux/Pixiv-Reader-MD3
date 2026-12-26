@@ -1,14 +1,12 @@
 package com.pixiv.reader.core.comment.state
 
-import com.pixiv.reader.core.interaction.CommentComposer
+import com.pixiv.reader.core.interaction.CommentSession
+import com.pixiv.reader.core.network.feed.workComments
+import com.pixiv.reader.core.network.feed.publishComment
 import com.pixiv.reader.core.interaction.CommentDrafts
 import com.pixiv.reader.core.interaction.CommentSlice
-import com.pixiv.reader.core.interaction.CommentThread
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.CoroutineStart
-import android.util.Log
 import androidx.lifecycle.SavedStateHandle
-import com.pixiv.reader.core.detail.state.DetailSelection
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Comment
 import com.pixiv.api.model.Stamp
@@ -24,13 +22,8 @@ import com.pixiv.reader.core.comment.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-
-private const val TAG = "CommentList"
 
 internal object AndroidCommentData : CommentData<Comment> {
     override val Comment.commentId get() = id
@@ -62,31 +55,18 @@ class CommentListViewModel @Inject constructor(
     private val pixivRepository: PixivRepository,
     private val sessionRepository: SessionRepository,
     private val userPreferences: UserPreferences,
-    private val textTranslator: TextTranslator,
+    textTranslator: TextTranslator,
 ) : MessageViewModel() {
 
-    private var target: CommentTarget = CommentTarget.from(savedStateHandle.get<String>("type"))
-    private var targetId: Long = savedStateHandle.get<Long>("targetId") ?: 0L
-
-    /** 当前登录用户 id（未登录为 0），用于判定「自己的评论」以暴露删除入口。 */
     val ownUid: Long get() = sessionRepository.session.loggedInUid
-
-    private val selection = DetailSelection(targetId, target.apiValue)
-    private val workKey get() = "${target.apiValue}:$targetId"
+    private var target = CommentTarget.from(savedStateHandle.get<String>("type"))
+    private var targetId = savedStateHandle.get<Long>("targetId") ?: 0L
     private val drafts = CommentDrafts(pixivRepository::interactionVersion)
-    internal val composer = CommentComposer(workKey, AndroidCommentData, drafts)
-    internal val thread = CommentThread(viewModelScope, AndroidCommentData, pixivRepository::interactionVersion)
-
-    private val _translations = MutableStateFlow<Map<Long, String>>(emptyMap())
-    val translations: StateFlow<Map<Long, String>> = _translations.asStateFlow()
-
-    private val _translatingIds = MutableStateFlow<Set<Long>>(emptySet())
-    val translatingIds: StateFlow<Set<Long>> = _translatingIds.asStateFlow()
-
-    /** 加载失败则面板只显示文本表情。 */
-    private val _stamps = MutableStateFlow<List<Stamp>>(emptyList())
-    val stamps: StateFlow<List<Stamp>> = _stamps.asStateFlow()
-    private var stampsRequested = false
+    internal val comments = CommentSession<Comment, Stamp>(
+        viewModelScope, AndroidCommentData, drafts, pixivRepository::interactionVersion, textTranslator.client,
+    ) {
+        trySendMessage(UiMessage(R.string.comment_translate_failed, type = MessageType.ERROR))
+    }
 
     init {
         viewModelScope.launch {
@@ -95,143 +75,46 @@ class CommentListViewModel @Inject constructor(
                 userPreferences.commentFilterRules,
                 userPreferences.blockedUserIds,
                 sessionRepository.activeUid,
-            ) { spam, rules, blocked, uid -> thread.filter(uid, blocked, spam, rules) }.collect()
+            ) { spam, rules, blocked, uid -> comments.thread.filter(uid, blocked, spam, rules) }.collect()
         }
-        // 评论路由必有 type+targetId；排行右栏（无路由参数）不预载，等 switchTo
-        if (targetId > 0L) {
-            Log.d(TAG, "打开评论区 type=$target targetId=$targetId")
-            loadComments()
-            loadStamps()
-        }
+        if (targetId > 0) switchTo(target, targetId)
     }
 
-    /**
-     * 排行右栏选中项变化时调用：清空旧评论状态后重新加载；排序方向属用户偏好，不在切换时重置。
-     */
     fun switchTo(newTarget: CommentTarget, newTargetId: Long) {
-        if (!selection.switchTo(newTargetId, newTarget.apiValue)) return
+        if (newTargetId <= 0) return
         target = newTarget
         targetId = newTargetId
-        thread.clear()
-        composer.switchTo(workKey)
-        _translations.value = emptyMap()
-        _translatingIds.value = emptySet()
-        loadComments()
-        loadStamps()
-    }
-
-    /** 切换单条评论的译文显示：已有译文则收起，否则发起翻译并按评论 ID 缓存。 */
-    fun toggleTranslateComment(commentId: Long, rawText: String) {
-        if (commentId <= 0L) return
-        if (commentId in _translations.value) {
-            _translations.value = _translations.value - commentId
-            return
-        }
-        val text = rawText.trim()
-        if (text.isEmpty() || commentId in _translatingIds.value) return
-        val current = selection.currentCheck()
-        _translatingIds.value = _translatingIds.value + commentId
-        viewModelScope.launch {
-            try {
-                textTranslator.translate(text)
-                    .onSuccess { translated ->
-                        if (current()) {
-                            _translations.value = _translations.value + (commentId to translated)
-                        }
-                    }
-                    .onFailure {
-                        if (current()) {
-                            trySendMessage(UiMessage(R.string.comment_translate_failed, type = MessageType.ERROR))
-                        }
-                    }
-            } finally {
-                if (current()) _translatingIds.value = _translatingIds.value - commentId
-            }
+        comments.select("${newTarget.apiValue}:$newTargetId", { pixivRepository.api.getStamps().stamps.orEmpty() }) { cursor, parent ->
+            val result = pixivRepository.api.workComments(newTarget == CommentTarget.NOVEL, newTargetId, cursor, parent)
+            CommentSlice(result.comments.orEmpty(), result.next_url)
         }
     }
 
-    /**
-     * 全屏评论页与 pane 各持一个 VM，贴纸目录每 VM 只请求一次。
-     */
-    private fun loadStamps() {
-        // 贴纸目录与作品无关，切换作品时沿用成功结果；失败时允许下次重试。
-        if (stampsRequested) return
-        stampsRequested = true
-        viewModelScope.launch {
-            runCatching { pixivRepository.api.getStamps() }
-                .onSuccess { _stamps.value = it.stamps }
-                .onFailure {
-                    stampsRequested = false
-                    if (it is CancellationException) throw it
-                }
-        }
-    }
-
-    fun loadComments() {
-        val type = target
-        val id = targetId
-        if (id <= 0L) return
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            thread.reload { cursor, parent ->
-                val api = pixivRepository.api
-                val result = when {
-                    cursor != null -> api.getNextComments(cursor)
-                    parent != null -> api.getCommentReplies(type.apiValue, parent)
-                    type == CommentTarget.ILLUST -> api.getIllustComments(id)
-                    else -> api.getNovelComments(id)
-                }
-                CommentSlice(result.comments.orEmpty(), result.next_url)
-            }
-        }
-    }
-
-    fun loadMoreComments() {
-        viewModelScope.launch { thread.loadMore() }
-    }
-
-    fun postComment(stampId: Long? = null) {
+    fun postComment(parent: Long?, stamp: Long?, published: (Boolean) -> Unit) {
         if (ownUid <= 0L || targetId <= 0L) return
-        val current = selection.currentCheck()
+        val current = comments.currentCheck()
         val type = target
         val id = targetId
-        val address = composer.target.value
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                val consumed = drafts.submit(address.work, address.parent, stampId) { text, parent, stamp ->
-                    if (!current()) throw CancellationException("Comment target changed")
-                    if (type == CommentTarget.ILLUST) pixivRepository.api.postIllustComment(id, text, parent, stamp)
-                    else pixivRepository.api.postNovelComment(id, text, parent, stamp)
-                } ?: return@launch
-                if (!current()) return@launch
-                composer.published(address, consumed)
-                thread.published(address.root)
-                trySendMessage(UiMessage(CoreR.string.core_comment_published, type = MessageType.SUCCESS))
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                if (current()) {
-                    trySendMessage(UiMessage(CoreR.string.core_comment_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
-                }
-            }
+        drafts.post(viewModelScope, comments.composer.target.value.work, parent, stamp, send = { text, reply, sticker ->
+            if (!current()) throw CancellationException("Comment target changed")
+            pixivRepository.api.publishComment(type == CommentTarget.NOVEL, id, text, reply, sticker)
+            if (!current()) throw CancellationException("Comment target changed")
+        }, failed = { error ->
+            if (current()) trySendMessage(UiMessage(CoreR.string.core_comment_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
+        }) { consumed ->
+            published(consumed)
+            trySendMessage(UiMessage(CoreR.string.core_comment_published, type = MessageType.SUCCESS))
         }
     }
 
     fun deleteComment(commentId: Long) {
-        val current = selection.currentCheck()
         val type = target.apiValue
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                val removed = thread.delete(commentId, ownUid, readOnly = false) {
-                    pixivRepository.api.deleteComment(type, commentId)
-                }
-                if (removed) sendMessage(UiMessage(CoreR.string.core_comment_deleted, type = MessageType.SUCCESS))
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                if (current()) {
-                    sendMessage(UiMessage(CoreR.string.core_comment_delete_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
-                }
-            }
+        comments.delete(commentId, ownUid, readOnly = false, send = {
+            pixivRepository.api.deleteComment(type, commentId)
+        }, failed = { error ->
+            trySendMessage(UiMessage(CoreR.string.core_comment_delete_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
+        }) {
+            trySendMessage(UiMessage(CoreR.string.core_comment_deleted, type = MessageType.SUCCESS))
         }
     }
 }

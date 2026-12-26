@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.fanbox.ui
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -86,6 +88,30 @@ import com.pixiv.reader.feature.fanbox.state.FanboxPostState
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import kotlinx.coroutines.launch
+
+@Composable
+fun FanboxArticlePage(
+    id: String,
+    controller: FanboxPostController,
+    onBack: (() -> Unit)?,
+    onOpenWeb: (String, String) -> Unit,
+    onOpenImage: (FanboxPostPreview, String, String) -> Unit,
+    onExternal: (String) -> Unit,
+    formatBytes: (Long) -> String,
+) {
+    val state by controller.state.collectAsState()
+    key(id) {
+        FanboxPostLayout(
+            id, state, controller, onBack, onOpenWeb,
+            onOpenImage = { url, name ->
+                val current = controller.state.value
+                if (current.id == id) current.post.postOrNull?.let { onOpenImage(it, url, name) }
+            },
+            openLink = { url, title -> openFanboxLink(url, title, onOpenWeb, onExternal) },
+            formatBytes = formatBytes,
+        )
+    }
+}
 
 @Composable
 fun FanboxPostLayout(

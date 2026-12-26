@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.network.novel.optionalNovelImage
 import com.pixiv.reader.core.network.novel.parseOnlineNovel
 import com.pixiv.reader.core.network.novel.resolvePixivImages

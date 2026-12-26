@@ -1,5 +1,13 @@
 package com.pixiv.reader.feature.notification
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CoroutineScope
+import com.pixiv.reader.core.network.model.PIXIV_MESSAGES_URL
+import com.pixiv.reader.core.ui.component.list.asPage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +66,31 @@ import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
+
+@Composable
+fun NotificationFeed(
+    inbox: InboxController,
+    onBack: () -> Unit,
+    onOpenUser: (Long) -> Unit,
+    onOpenIllust: (Long) -> Unit,
+    onOpenNovel: (Long) -> Unit,
+    onOpenGroup: ((Long, String?) -> Unit)?,
+    onOpenMessages: (String) -> Unit,
+    unsupported: () -> Unit,
+    scope: CoroutineScope = rememberCoroutineScope(),
+) {
+    val frame by key(inbox) { inbox.state.collectAsState() }
+    LaunchedEffect(inbox) { inbox.load(scope) }
+    NotificationPage(
+        state = frame.asPage(), item = { it }, onBack = onBack,
+        onRetry = { inbox.load(scope) }, onLoadMore = { inbox.load(scope, more = true) },
+        groupTitle = inbox.groupTitle, signedIn = inbox.signedIn(),
+        onOpenMessages = { onOpenMessages(PIXIV_MESSAGES_URL) },
+    ) { item ->
+        val group = onOpenGroup.takeIf { inbox.groupTitle == null }
+        if (!item.openNotificationLink(group, onOpenUser, onOpenIllust, onOpenNovel)) unsupported()
+    }
+}
 
 @Composable
 fun <T> NotificationPage(

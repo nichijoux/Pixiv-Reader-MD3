@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.download
 
+import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.MessageType
+import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.network.download.IllustBatchEnqueueResult
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
@@ -50,6 +53,15 @@ class IllustDownloadEnqueuer @Inject constructor(
         return downloads.enqueueIfNeeded(pending, request) { previous ->
             isCompleteIllustArtifact(previous, pending.pageCount, pageIndex)
         } == Submission.ENQUEUED
+    }
+
+    suspend fun enqueueSelection(items: List<Illust>, selected: Set<Long>): UiMessage? {
+        val targets = items.filter { it.id in selected }
+        if (targets.isEmpty()) return null
+        val result = enqueue(targets)
+        return if (result.enqueued > 0) UiMessage(
+            CoreR.string.core_msg_batch_selected_enqueued, listOf(result.enqueued), MessageType.SUCCESS,
+        ) else UiMessage(CoreR.string.core_msg_batch_selected_all_done)
     }
 
     suspend fun enqueue(illusts: List<Illust>): IllustBatchEnqueueResult = withContext(NonCancellable + Dispatchers.IO) {

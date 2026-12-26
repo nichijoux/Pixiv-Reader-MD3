@@ -132,21 +132,19 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         val results = state.results(query)
         SideEffect { state.searchResults = results }
         val controller = rememberFeedController(query, preferences, results)
-        val selection by session.selection.collectAsState()
-        val batch = remember(controller, selection) { selection?.let { WorkSelection(controller, it) } }
         SearchResultsPager(
             session, options, submitted?.query() in saved,
             onSave = { search, add -> save(search.query(), add) },
             hasVisible = results.hasVisible, closeDetail = state.pane::close,
             canSelect = account.active != null,
-            selectionBar = { _, _ ->
-                if (batch != null) BatchControls(query, batch, session::exitSelection) { session.prefetch(type, true) }
+            selectionBar = { _, selection ->
+                BatchControls(controller, selection, session::exitSelection)
             },
         ) { page, current, active ->
             val target = if (page == type) query else session.plan(page)?.resultsQuery()
             if (target != null) FeedList(
                 target, state.results(target), state.selection, open,
-                selection = batch.takeIf { active != null }, currentPage = current, search = session,
+                selection = active, currentPage = current, search = session,
             )
         }
     }

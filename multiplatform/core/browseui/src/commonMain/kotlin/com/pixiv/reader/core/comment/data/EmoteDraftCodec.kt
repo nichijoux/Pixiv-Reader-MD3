@@ -38,27 +38,40 @@ fun encodeEmoteDraft(
     knownTags: Set<String>,
     mentionName: String? = null,
 ): List<EmoteSegment> {
-    val segments = mutableListOf<EmoteSegment>()
-    var start = 0
-    if (!mentionName.isNullOrEmpty() && draft.startsWith("@$mentionName ")) {
-        segments += EmoteSegment.Mention(mentionName)
-        start = mentionName.length + 2 // "@name "
+    return draftSegments(draft) { append ->
+        var start = 0
+        if (!mentionName.isNullOrEmpty() && draft.startsWith("@$mentionName ")) {
+            start = mentionName.length + 2
+            append(0, start, EmoteSegment.Mention(mentionName))
+        }
+        for (match in EMOTE_TAG_REGEX.findAll(draft, start)) {
+            val tag = match.groupValues[1]
+            if (tag in knownTags) append(match.range.first, match.range.last + 1, EmoteSegment.Emote(tag))
+        }
     }
-    for (match in EMOTE_TAG_REGEX.findAll(draft, start)) {
-        val tag = match.groupValues[1]
-        if (tag !in knownTags) continue
-        if (start < match.range.first) segments += EmoteSegment.Text(draft.substring(start, match.range.first))
-        segments += EmoteSegment.Emote(tag)
-        start = match.range.last + 1
-    }
-    if (start < draft.length) segments += EmoteSegment.Text(draft.substring(start))
-    return segments
 }
 
-fun List<EmoteSegment>.toDraftText(): String = joinToString(separator = "") { segment ->
-    when (segment) {
-        is EmoteSegment.Text -> segment.value
-        is EmoteSegment.Emote -> "(${segment.tag})"
-        is EmoteSegment.Mention -> "@${segment.name} "
+/** 两种编辑器都按原始偏移切分普通文本。空片段表示输入法留下的孤立占位符。 */
+fun draftSegments(
+    source: CharSequence,
+    scan: (append: (Int, Int, EmoteSegment?) -> Unit) -> Unit,
+): List<EmoteSegment> = buildList {
+    var start = 0
+    fun plain(end: Int) {
+        if (start < end) add(EmoteSegment.Text(source.substring(start, end)))
     }
+    scan { from, until, segment ->
+        plain(from)
+        if (segment != null) add(segment)
+        start = until
+    }
+    plain(source.length)
 }
+
+fun EmoteSegment.toDraftText(): String = when (this) {
+    is EmoteSegment.Text -> value
+    is EmoteSegment.Emote -> "($tag)"
+    is EmoteSegment.Mention -> "@$name "
+}
+
+fun List<EmoteSegment>.toDraftText(): String = joinToString(separator = "") { it.toDraftText() }

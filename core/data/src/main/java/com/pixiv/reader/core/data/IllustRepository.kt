@@ -23,6 +23,7 @@ class IllustRepository @Inject constructor(
 ) {
     suspend fun detail(id: Long) = client.api.artworkDetail(id)
     suspend fun pageSizes(id: Long) = client.webApi.getIllustPages(id).body.orEmpty()
+    suspend fun detailSizes(id: Long, pages: List<IllustPageInfo>) = pages.withPageSizes(pageSizes(id), requireSameCount = false)
     suspend fun related(id: Long, cursor: String? = null) = client.api.relatedArtwork(id, cursor)
 
     suspend fun recordVisit(illust: Illust) = history.replaceTop(

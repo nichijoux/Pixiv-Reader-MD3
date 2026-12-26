@@ -1,8 +1,11 @@
 package com.pixiv.reader.feature.home
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import com.pixiv.reader.core.ui.component.grid.HomeChannels
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
+import com.pixiv.reader.core.ui.component.grid.GridIllustCard
+import com.pixiv.reader.core.ui.component.list.FeedPage
+import com.pixiv.api.model.Illust
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,15 +15,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.grid.IllustrationFeed
-import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
@@ -55,54 +52,28 @@ fun HomeRoute(
     LaunchedEffect(tourActive) {
         if (tourActive) pane.close()
     }
-    ListDetailScaffold(
-        selected = pane.selected,
-        onClose = pane::close,
-        snackbarHost = { NotificationHost(notificationHost) },
-        topBar = {
-            HomeTopBar(
-                activePage = tab.ordinal,
-                onOpenNotifications = onOpenNotifications,
-                modifier = Modifier.heroReturnChrome(),
-                searchBarVisible = searchBarVisible,
-            ) { visibility ->
-                HomeSearchBar(
-                    onClick = onOpenSearch,
-                    modifier = modifier
-                        .fillMaxWidth()
-                        .searchBarHeroBounds(
-                            key = SEARCH_BAR_HERO_KEY,
-                            animatedVisibilityScope = visibility,
-                            enabled = searchBarHeroEnabled,
-                        ),
-                )
-            }
+    val filter = LocalContentFilter.current
+    val refreshing by viewModel.refreshingTabs.collectAsStateWithLifecycle()
+    HomeChannels<Illust, TrendingTag>(
+        selected = pane.selected, onClose = pane::close,
+        active = tab.ordinal, onSelect = { viewModel.selectTab(HomeTab.entries[it]) },
+        tags = trendingTags, tagKey = { it.tag.orEmpty() + it.translated_name.orEmpty() },
+        tagLabel = { it.translated_name ?: it.tag.orEmpty() }, search = onOpenSearch,
+        searchTag = onSearchTag, notifications = onOpenNotifications,
+        feed = { index, current ->
+            val page = HomeTab.entries[index]
+            FeedPage(viewModel.pagedFor(page).collectAsPagedUiState(current),
+                { viewModel.retry(page) }, { viewModel.loadMore(page) }, page in refreshing)
         },
-        listContent = { detailPaneEnabled ->
-            Column(
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                HomeFeedPages(
-                    tab.ordinal, { viewModel.selectTab(HomeTab.entries[it]) }, trendingTags,
-                    tagKey = { it.tag.orEmpty() + it.translated_name.orEmpty() },
-                    tagLabel = { it.displayName() }, onSearchTag = onSearchTag, reselectKey = reselectKey,
-                ) { page, current, scroll ->
-                    val pageTab = HomeTab.entries[page]
-                    HomeFeedContent(
-                        pageTab = pageTab,
-                        current = current,
-                        viewModel = viewModel,
-                        onOpenIllust = { id ->
-                            pane.open(id, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust)
-                        },
-                        onOpenUser = onOpenUser,
-                        scrollToTopKey = scroll,
-                        onSearchTag = onSearchTag,
-                    )
-                }
-            }
+        refresh = { viewModel.pullRefresh(HomeTab.entries[it]) }, id = Illust::id,
+        filterKey = filter, visible = if (filter.isActive) filter::accepts else null,
+        searchModifier = modifier, searchVisible = searchBarVisible, searchHero = searchBarHeroEnabled,
+        reselect = reselectKey, messages = { NotificationHost(notificationHost) },
+        card = { item, items, dual ->
+            GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, onOpenIllust) },
+                viewModel::toggleIllustFavorite, onOpenUser, onSearchTag)
         },
-        detailPane = {
+        detail = {
             pane.Content { target ->
                 IllustDetailWithCommentsPane(
                     selectedId = target.id,
@@ -114,41 +85,3 @@ fun HomeRoute(
         },
     )
 }
-
-@Composable
-private fun HomeFeedContent(
-    pageTab: HomeTab,
-    current: Boolean,
-    viewModel: HomeViewModel,
-    onOpenIllust: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    scrollToTopKey: Int = 0,
-    onSearchTag: (String) -> Unit = {},
-) {
-    val state = viewModel.pagedFor(pageTab).collectAsPagedUiState(current)
-    val refreshingTabs by viewModel.refreshingTabs.collectAsStateWithLifecycle()
-    val isRefreshing = pageTab in refreshingTabs
-
-    IllustrationFeed(
-        page = state,
-        isRefreshing = isRefreshing,
-        onRefresh = { viewModel.pullRefresh(pageTab) },
-        onRetry = { viewModel.retry(pageTab) },
-    ) {
-        IllustWaterfallGrid(
-            illusts = state.items,
-            onItemClick = onOpenIllust,
-            onLoadMore = { viewModel.loadMore(pageTab) },
-            hasMore = state.hasMore,
-            isLoadingMore = state.isLoadingMore,
-            error = state.error,
-            onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
-            onOpenUser = onOpenUser,
-            onTagClick = onSearchTag,
-            scrollToTopKey = scrollToTopKey,
-            pinchToToggleCompactCard = true,
-        )
-    }
-}
-
-private fun TrendingTag.displayName(): String = translated_name ?: tag ?: ""

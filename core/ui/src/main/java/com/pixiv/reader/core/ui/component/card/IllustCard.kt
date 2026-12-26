@@ -1,42 +1,27 @@
 package com.pixiv.reader.core.ui.component.card
 
+import com.pixiv.reader.core.ui.component.actions.androidCardControls
+import com.pixiv.reader.core.network.model.cardWork
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.google.gson.Gson
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.format.formatCount
-import com.pixiv.reader.core.common.model.cardFields
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 import com.pixiv.reader.core.ui.component.actions.LocalCardActionsHost
-import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
-import com.pixiv.reader.core.ui.component.actions.LocalFavoriteState
-import com.pixiv.reader.core.ui.component.actions.rememberCardBlockGesture
-import com.pixiv.reader.core.ui.component.detail.HeroSeed
-import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
-import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
-import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
-import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.image.UgoiraCardPlayer
-import com.pixiv.reader.core.ui.component.layout.workDetailSelection
-import com.pixiv.reader.core.ui.theme.AppShapes
 
 /**
  * 封面按 `illust.width/height` 计算 `aspectRatio` 完整显示；无宽高时回退 [coverHeight] 固定高度 + Crop
  * 可能裁剪中间，调用方应尽量提供宽高。[browseItems] 仅在点击进入详情时读取，沿用列表的内容筛选。
  */
-// scope 实际用到了（maxWidth 作为 ugoira 解码上限），IDE 误报"scope 未使用"
 @Composable
 fun IllustCard(
     illust: Illust,
@@ -57,97 +42,29 @@ fun IllustCard(
     browseItems: (() -> List<Illust>)? = null,
     coverPreview: (@Composable () -> String?)? = null,
 ) {
-    // 基于根宿主单次采集快照按 ID 精准派生，零协程订阅且仅命中卡片重组
-    val favoriteState = LocalFavoriteState.current
-    val favoriteActions = LocalFavoriteActions.current
-    val favoriteOverride by remember(favoriteState, illust.id) {
-        derivedStateOf { favoriteState?.illustBookmarks?.value?.get(illust.id) }
-    }
-    var localFavorite by remember(illust.id, illust.is_bookmarked) {
-        mutableStateOf(illust.is_bookmarked == true)
-    }
-    val bookmarkKnown = favoriteOverride != null || onBookmarkUnknown == null
-    val favorite = favoriteOverride ?: (bookmarkKnown && localFavorite)
-    val gson = PAYLOAD_GSON
     val actions = LocalCardActionsHost.current
-    val heroMorphEnabled = LocalHeroMorphEnabled.current
-    val displayConfig = LocalIllustDisplayConfig.current
-    val card = remember(illust, displayConfig.thumbQuality) { illust.cardFields(displayConfig.thumbQuality) }
-    val ratio = coverAspectRatio(illust.width, illust.height)
-    val block = rememberCardBlockGesture(
-        targetType = "illust",
-        targetId = illust.id,
-        title = { illust.title },
-        payload = { gson.toJson(illust.copy(is_bookmarked = null)) },
-        coverUrl = { card.cover },
-        authorId = illust.user?.id,
-        authorName = { illust.user?.name },
+    val config = LocalIllustDisplayConfig.current
+    val card = remember(illust, config.thumbQuality) { illust.cardWork(config.thumbQuality) }
+    val locale = LocalLocale.current.platformLocale
+    val controls = androidCardControls(
+        targetId = card.id, title = card.title, coverUrl = card.cover,
+        authorId = illust.user?.id, authorName = illust.user?.name,
+        tags = card.tags, serverMuted = card.muted, favorite = card.bookmarked, localOnly = localOnly,
+        payload = { illust.copy(is_bookmarked = null) },
         onClick = {
-            // 离线查看器不经过详情页，不会消费或清理在线封面快照。
-            if (coverPreview == null) {
-                if (browseItems != null) {
-                    IllustBrowseSessionStore.publish(browseItems(), illust.id, actions?.blockRules ?: CardBlockRules.Empty)
-                }
-                HeroSeedStore.seed(
-                    key = illustCoverKey(illust.id),
-                    value = HeroSeed(
-                        coverUrl = card.cover.orEmpty(),
-                        aspectRatio = ratio,
-                        title = card.title,
-                        author = illust.user?.name,
-                    ),
-                    activateHero = heroMorphEnabled,
-                )
+            if (coverPreview == null && browseItems != null) {
+                IllustBrowseSessionStore.publish(browseItems(), card.id, actions?.blockRules ?: CardBlockRules.Empty)
             }
             onClick()
         },
-        tags = card.tags,
-        serverMuted = illust.is_muted == true,
-        illust = illust,
-        isBookmarked = favorite.takeIf { bookmarkKnown },
-        localOnly = localOnly,
+        onToggle = onToggleFavorite, onUnknown = onBookmarkUnknown, illust = illust,
+        aspectRatio = coverAspectRatio(card.width, card.height), preview = coverPreview == null,
     )
-    val bookmark = onToggleFavorite?.takeUnless { localOnly || illust.id <= 0L }?.let { toggle ->
-        CardBookmark(
-            checked = favorite,
-            toggle = {
-                if (!bookmarkKnown) {
-                    onBookmarkUnknown()
-                } else {
-                    val next = !favorite
-                    if (favoriteState == null && favoriteActions == null) localFavorite = next
-                    toggle(next)
-                }
-            },
-            edit = actions?.takeIf { bookmarkKnown }?.let { controller ->
-                { controller.openQuickBookmark("illust", illust.id, favorite) }
-            },
-        )
-    }
-    val count = card.bookmarks.toLong()
-    IllustCardLayout(
-        resources = pixivCardResources,
-        title = card.title,
-        coverUrl = if (coverPreview == null) card.cover else coverPreview(),
-        aspectRatio = ratio,
-        coverHeight = coverHeight,
-        author = illust.user?.let { CardAuthor(it.name, card.authorAvatar) },
-        tags = card.tags,
-        isAi = card.isAi,
-        pageCount = card.pageCount,
-        bookmarkCount = if (count > 0) formatCount(count, LocalLocale.current.platformLocale) else null,
-        block = block,
-        bookmark = bookmark,
-        onOpenAuthor = onOpenAuthor,
-        onTagClick = onTagClick,
-        modifier = modifier,
-        compact = displayConfig.compactCard,
-        rank = rank,
-        selectionMode = selectionMode,
-        selected = selected,
-        onToggleSelect = onToggleSelect,
-        detailSelection = Modifier.workDetailSelection(illust.id, false, selectionMode, AppShapes.cardLarge),
-        coverModifier = Modifier.heroBoundsModifier(illustCoverKey(illust.id), onlyWhenActive = true),
+    ArtworkCard(
+        work = card, controls = controls, onOpenAuthor = onOpenAuthor, onTagClick = onTagClick,
+        formatCount = { formatCount(it.toLong(), locale) }, coverHeight = coverHeight, compact = config.compactCard,
+        modifier = modifier, coverUrl = if (coverPreview == null) card.cover else coverPreview(),
+        rank = rank, selectionMode = selectionMode, selected = selected, onToggleSelect = onToggleSelect,
         download = download,
         animation = if (ugoiraLoader != null && illust.isGif()) {
             { maxDecodeSize ->
@@ -161,6 +78,3 @@ fun IllustCard(
         } else null,
     )
 }
-
-// Gson 线程安全，共享单例避免每张卡片组合重复创建
-private val PAYLOAD_GSON = Gson()

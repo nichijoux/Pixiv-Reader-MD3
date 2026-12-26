@@ -13,9 +13,9 @@ class ComicWorkDetailViewModel @Inject constructor(
     comicRepository: ComicRepository,
 ) : ViewModel() {
 
-    private val workId: Long = savedStateHandle["workId"] ?: 0L
-
-    val controller = ComicWorkController(viewModelScope, comicRepository, workId)
+    val controller = ComicWorkController(
+        viewModelScope, comicRepository.catalog, savedStateHandle.get<Long>("workId") ?: 0L,
+    )
 
     init {
         controller.start()

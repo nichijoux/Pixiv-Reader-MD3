@@ -228,14 +228,6 @@ fun ReaderApp(
     }
 }
 
-private fun AppUi.captionTranslation(): CaptionTranslation {
-    val translations = catalog.translations
-    return CaptionTranslation(
-        settings = translations.settings,
-        language = translations::language,
-        endpointHost = translations::host,
-        current = connectionCheck(),
-        translate = { text, approved, language -> translations.translate(text, language, approved) },
-        openBrowser = { text, language -> runTask { actions.openLink(translations.browserUrl(text, language)) } },
-    )
+private fun AppUi.captionTranslation() = CaptionTranslation(catalog.translations, connectionCheck()) { url ->
+    runTask { actions.openLink(url) }
 }

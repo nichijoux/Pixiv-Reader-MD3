@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.comic.ui
 
+import com.pixiv.reader.feature.comic.state.ComicHome
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -84,17 +87,13 @@ fun ComicHomeLayout(
     onBack: () -> Unit,
     onOpenWork: (Long) -> Unit,
     onOpenSearch: () -> Unit,
-    top: LoadState<ComicFront>,
-    topRefreshing: Boolean,
-    ranking: ComicRankingPage,
-    rankingRefreshing: Boolean,
-    loadTop: (Boolean) -> Unit,
-    refreshRanking: () -> Unit,
-    selectRankingMode: (ComicRankingMode) -> Unit,
-    selectLabel: (String) -> Unit,
-    retry: () -> Unit,
+    home: ComicHome,
     snackbarHost: @Composable () -> Unit = {},
 ) {
+    val top by home.top.result.collectAsState()
+    val topRefreshing by home.top.refreshing.collectAsState()
+    val ranking by home.ranking.collectAsState()
+    val rankingRefreshing by home.rankingRefreshing.collectAsState()
     Scaffold(
         topBar = {
             BackTopAppBar(
@@ -125,18 +124,18 @@ fun ComicHomeLayout(
                         ComicHomeTab.TOP -> ComicTopTab(
                             top = top,
                             isRefreshing = topRefreshing,
-                            onRefresh = { loadTop(true) },
+                            onRefresh = { home.loadTop(true) },
                             onOpenWork = onOpenWork,
-                            onRetry = { loadTop(false) },
+                            onRetry = { home.loadTop(false) },
                         )
                         ComicHomeTab.RANKING -> ComicRankingTab(
                             ranking = ranking,
                             isRefreshing = rankingRefreshing,
-                            onRefresh = refreshRanking,
+                            onRefresh = home::refreshRanking,
                             onOpenWork = onOpenWork,
-                            onSelectMode = selectRankingMode,
-                            onSelectLabel = selectLabel,
-                            onRetry = retry,
+                            onSelectMode = home::selectRankingMode,
+                            onSelectLabel = home::selectLabel,
+                            onRetry = home::retry,
                         )
                     }
                 }

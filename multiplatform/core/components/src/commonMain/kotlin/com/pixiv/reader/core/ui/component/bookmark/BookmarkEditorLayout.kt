@@ -27,6 +27,11 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
+import com.pixiv.reader.core.interaction.BookmarkForm
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +53,38 @@ import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
+
+@Composable
+fun BookmarkEditSheet(
+    editor: BookmarkForm,
+    saving: Boolean = false,
+    onDismiss: () -> Unit = editor::close,
+    onConfirm: () -> Unit,
+) {
+    val open by editor.isOpen.collectAsState()
+    if (!open) return
+    val state by editor.state.collectAsState()
+    val allTags by editor.allTags.collectAsState()
+    val tagsLoading by editor.tagsLoading.collectAsState()
+    val failed by editor.loadFailed.collectAsState()
+    if (failed) {
+        ConfirmDialog(
+            title = stringResource(Res.string.bookmark_edit_title),
+            confirmText = stringResource(Res.string.detail_load_retry),
+            onConfirm = editor::retry, onDismiss = onDismiss, variant = ConfirmDialogVariant.WARNING,
+        )
+        return
+    }
+    key(editor, state.opening) {
+        BookmarkEditorLayout(
+            visible = true, privateOnly = state.draft.privateOnly, savedTags = state.draft.tags,
+            allTags = (allTags + state.draft.tags).distinct(),
+            tagsLoading = tagsLoading || !state.ready, saving = saving || state.saving || !state.ready,
+            onDismiss = onDismiss, onRestrictChange = editor::setRestrict, onToggleTag = editor::toggleTag,
+            onCreateTag = editor::createTag, onConfirm = onConfirm,
+        )
+    }
+}
 
 /** 收藏编辑弹层（[visible] 为 false 时内部跳过组合，调用方可常驻挂载）。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)

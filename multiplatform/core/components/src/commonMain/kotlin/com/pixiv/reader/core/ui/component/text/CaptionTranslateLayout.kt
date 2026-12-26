@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.text
 
+import com.pixiv.reader.core.network.translate.TranslationClient
 import com.pixiv.reader.core.network.translate.TranslationSession
 import com.pixiv.reader.core.network.translate.TranslationState
 import com.pixiv.reader.core.network.translate.TranslationFailure
@@ -68,7 +69,16 @@ class CaptionTranslation(
     val endpointHost: (TranslationSettings) -> String? = { null },
     val current: () -> Boolean = { true },
     val openBrowser: (String, String) -> Unit,
-)
+) {
+    constructor(client: TranslationClient, current: () -> Boolean, openLink: (String) -> Unit) : this(
+        settings = client.settings,
+        language = client::language,
+        endpointHost = client::host,
+        current = current,
+        translate = { text, approved, language -> client.translate(text, language, approved) },
+        openBrowser = { text, language -> if (current()) openLink(client.browserUrl(text, language)) },
+    )
+}
 
 val LocalTextTranslator = staticCompositionLocalOf<CaptionTranslation?> { null }
 

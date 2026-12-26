@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.state
 
+import com.pixiv.reader.core.common.model.SeriesRequestGate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async

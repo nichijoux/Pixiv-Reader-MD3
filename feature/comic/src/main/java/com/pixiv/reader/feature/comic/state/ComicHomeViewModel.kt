@@ -14,7 +14,7 @@ class ComicHomeViewModel @Inject constructor(
     comicRepository: ComicRepository,
 ) : MessageViewModel() {
 
-    val home = ComicHome(viewModelScope, comicRepository) {
+    val home = ComicHome(viewModelScope, comicRepository.catalog) {
         trySendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
     }
 

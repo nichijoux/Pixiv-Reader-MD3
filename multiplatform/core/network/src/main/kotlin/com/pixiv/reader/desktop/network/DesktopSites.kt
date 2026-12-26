@@ -1,10 +1,10 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.SiteCalls
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.network.ComicApi
 import com.pixiv.api.network.FanboxApi
 import com.pixiv.reader.core.network.comic.ComicCatalog
-import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.*
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -15,10 +15,10 @@ import java.io.IOException
 internal class DesktopSites(
     private val connection: DesktopConnection,
     internal val cookie: String = "",
-) : ComicSource, FanboxSource, AutoCloseable {
+) : SiteCalls, AutoCloseable {
     private val lifetime = RequestLifetime()
 
-    private suspend fun <T> request(block: suspend () -> T) =
+    override suspend fun <T> request(block: suspend () -> T) =
         connection.request { lifetime.request(block) }
 
     override fun close() = lifetime.close()
@@ -50,32 +50,11 @@ internal class DesktopSites(
             .addConverterFactory(GsonConverterFactory.create()).build()
     }
 
-    private val comic by lazy {
-        ComicCatalog(service("comic.pixiv.net", "https://comic.pixiv.net").create(ComicApi::class.java))
+    val comic by lazy {
+        ComicCatalog(service("comic.pixiv.net", "https://comic.pixiv.net").create(ComicApi::class.java), this)
     }
-    private val fanbox by lazy { service("api.fanbox.cc", "https://www.fanbox.cc").create(FanboxApi::class.java) }
-
-    override suspend fun front() = request { comic.front() }
-
-    override suspend fun labels() = request { comic.labels() }
-
-    override suspend fun rankings(label: String, weekly: Boolean) = request { comic.rankings(label, weekly) }
-
-    override suspend fun find(text: String, page: Int) = request { comic.find(text, page) }
-
-    override suspend fun work(id: Long) = request { comic.work(id) }
-
-    override suspend fun chapters(id: Long, ascending: Boolean) = request { comic.chapters(id, ascending) }
-
-    override suspend fun posts(cursor: String?) = request {
-        fanbox.homePosts(fanboxSession(cookie) != null, cursor)
+    val fanbox by lazy {
+        val api = service(FANBOX_API_HOST, "https://www.fanbox.cc").create(FanboxApi::class.java)
+        FanboxCatalog(api, { fanboxSession(cookie) != null }, this)
     }
-
-    override suspend fun creators() = request { fanbox.recommendedCreators() }
-
-    override suspend fun article(postId: String) = request { fanbox.readArticle(postId) }
-
-    override suspend fun plans(creator: String) = request { fanbox.creatorPlans(creator) }
-
-    override suspend fun replies(postId: String) = request { fanbox.readOnlyReplies(postId) }
 }

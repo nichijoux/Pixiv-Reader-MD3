@@ -1,5 +1,8 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.network.novel.ChapterDirectory
+import com.pixiv.reader.core.network.novel.acceptsVolume
 import com.pixiv.reader.core.common.config.matchesBlock
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.network.novel.SeriesChapterPage
@@ -16,9 +19,24 @@ fun Work.allowedBy(settings: Preferences): Boolean =
         ) { it }
 
 /** 阅读器和整本下载使用同一份去重、过滤和分页规则。目录不完整时不得把部分章节当成整本。 */
-suspend fun Catalog.seriesDirectory(series: Long, settings: Preferences): SeriesDirectory {
+fun Catalog.chapterDirectory(series: Long): ChapterDirectory<Work> {
     require(series > 0)
-    val all = readSeriesContents<Work>(
+    return ChapterDirectory(Work::id, FeedFilter::acceptsVolume) { target ->
+        rawDirectory(target)
+    }.also { it.reset(series) }
+}
+
+suspend fun Catalog.seriesDirectory(series: Long, settings: Preferences): SeriesDirectory =
+    chapterDirectory(series).visibleDirectory(settings)
+
+suspend fun ChapterDirectory<Work>.visibleDirectory(settings: Preferences): SeriesDirectory {
+    val visible = load { settings.feedFilter(Query(Feed.SERIES)) }
+    val entries = visible.chapters.mapIndexed { index, row -> Chapter(row.id, row.title, index + 1, row.wordCount) }
+    return SeriesDirectory(entries, visible.filtered, visible.watched)
+}
+
+private suspend fun Catalog.rawDirectory(series: Long) =
+    readSeriesContents<Work>(
         maxPages = 501,
         maxChapters = 5000,
         keyOf = { row -> row.id.takeIf { it > 0 && row.isNovel && (row.seriesId == null || row.seriesId == series) } },
@@ -28,7 +46,3 @@ suspend fun Catalog.seriesDirectory(series: Long, settings: Preferences): Series
         require(header == null || header.kind == Kind.SERIES && header.novelSeries && header.id == series)
         SeriesChapterPage(page.items, page.cursor, header?.pageCount ?: 0, page.watched)
     }
-    val visible = all.visible { it.allowedBy(settings) }
-    val entries = visible.chapters.mapIndexed { index, row -> Chapter(row.id, row.title, index + 1, row.wordCount) }
-    return SeriesDirectory(entries, visible.filtered, visible.watched)
-}

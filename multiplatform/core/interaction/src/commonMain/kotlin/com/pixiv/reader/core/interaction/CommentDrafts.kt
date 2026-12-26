@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.interaction
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import com.pixiv.reader.core.comment.state.CommentData
 import kotlinx.coroutines.CancellationException
@@ -31,6 +34,26 @@ class CommentDrafts(private val version: () -> InteractionVersion) {
         } else {
             revisions[key] = Any()
             mutable.value += key to value
+        }
+    }
+
+    fun post(
+        scope: CoroutineScope,
+        work: String,
+        parent: Long?,
+        stamp: Long?,
+        send: suspend (String, Long?, Long?) -> Unit,
+        failed: (Exception) -> Unit,
+        published: (Boolean) -> Unit,
+    ) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                submit(work, parent, stamp, send)?.let(published)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                failed(error)
+            }
         }
     }
 

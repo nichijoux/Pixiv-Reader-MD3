@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import androidx.compose.runtime.key
 import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.interaction.WorkActions
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -53,7 +53,7 @@ data class CardActionTarget(
     val payloadJson: String? = null,
     val payloadProvider: (() -> String?)? = null,
     override val coverUrl: String? = null,
-    val authorId: Long? = null,
+    override val authorId: Long? = null,
     override val authorName: String? = null,
     override val tags: List<String> = emptyList(),
     val illust: Illust? = null,
@@ -161,54 +161,25 @@ fun CardActionsHost(
     val menuTargetState = remember { mutableStateOf<CardActionTarget?>(null) }
     val notificationHostState = rememberNotificationHostState()
 
-    // 根部单次采集到 MutableState 且不在本组合体读 .value，状态变动零触发宿主重组，仅精准唤醒命中卡片
-    val blockedIdsState = remember(actions) { mutableStateOf(actions?.blockedIds?.value.orEmpty()) }
-    val blockedUserIdsState = remember(actions) { mutableStateOf(actions?.blockedUserIds?.value.orEmpty()) }
-    val mutedTagsState = remember(actions) { mutableStateOf(actions?.mutedTags?.value.orEmpty()) }
-    LaunchedEffect(actions) {
-        if (actions == null) return@LaunchedEffect
-        launch { actions.blockedIds.collect { blockedIdsState.value = it } }
-        launch { actions.blockedUserIds.collect { blockedUserIdsState.value = it } }
-        launch { actions.mutedTags.collect { mutedTagsState.value = it } }
-    }
-
-    val illustBookmarksState = remember(favoriteActions) {
-        mutableStateOf(favoriteActions?.illustBookmarks?.value.orEmpty())
-    }
-    val novelBookmarksState = remember(favoriteActions) {
-        mutableStateOf(favoriteActions?.novelBookmarks?.value.orEmpty())
-    }
-    val followStatesState = remember(favoriteActions) {
-        mutableStateOf(favoriteActions?.followStates?.value.orEmpty())
-    }
-    LaunchedEffect(favoriteActions) {
-        if (favoriteActions == null) return@LaunchedEffect
-        launch { favoriteActions.illustBookmarks.collect { illustBookmarksState.value = it } }
-        launch { favoriteActions.novelBookmarks.collect { novelBookmarksState.value = it } }
-        launch { favoriteActions.followStates.collect { followStatesState.value = it } }
-    }
-
-    val controller = remember(actions) {
-        actions?.let {
-            CardActionsController(
-                impl = it,
-                blockedIdsState = blockedIdsState,
-                blockedUserIdsState = blockedUserIdsState,
-                mutedTagsState = mutedTagsState,
-                openMenu = { menuTargetState.value = it },
-                showNotice = { text ->
-                    notificationHostState.show(text, type = NotificationType.Info)
-                },
-            )
+    // 在宿主集中订阅，只在卡片按 ID 读值时建立重组依赖。
+    val controller = actions?.let { impl ->
+        key(impl) {
+            val blocked = impl.blockedIds.collectAsStateWithLifecycle()
+            val users = impl.blockedUserIds.collectAsStateWithLifecycle()
+            val muted = impl.mutedTags.collectAsStateWithLifecycle()
+            remember {
+                CardActionsController(impl, blocked, users, muted, openMenu = { menuTargetState.value = it }) {
+                    notificationHostState.show(it, type = NotificationType.Info)
+                }
+            }
         }
     }
-    val favoriteStateHolder = remember(favoriteActions) {
-        favoriteActions?.let {
-            FavoriteStateHolder(
-                illustBookmarks = illustBookmarksState,
-                novelBookmarks = novelBookmarksState,
-                followStates = followStatesState,
-            )
+    val favoriteStateHolder = favoriteActions?.let { favorites ->
+        key(favorites) {
+            val artwork = favorites.illustBookmarks.collectAsStateWithLifecycle()
+            val novels = favorites.novelBookmarks.collectAsStateWithLifecycle()
+            val follows = favorites.followStates.collectAsStateWithLifecycle()
+            remember { FavoriteStateHolder(artwork, novels, follows) }
         }
     }
 
@@ -222,9 +193,7 @@ fun CardActionsHost(
                 CardActionSheetOverlay(
                     actions = actions,
                     menuTargetState = menuTargetState,
-                    blockedIdsState = blockedIdsState,
-                    blockedUserIdsState = blockedUserIdsState,
-                    mutedTagsState = mutedTagsState,
+                    controller = controller,
                     notificationHostState = notificationHostState,
                 )
                 QuickBookmarkOverlay(
@@ -247,9 +216,7 @@ fun CardActionsHost(
 private fun CardActionSheetOverlay(
     actions: CardActions,
     menuTargetState: MutableState<CardActionTarget?>,
-    blockedIdsState: State<Set<String>>,
-    blockedUserIdsState: State<Set<Long>>,
-    mutedTagsState: State<Set<String>>,
+    controller: CardActionsController,
     notificationHostState: NotificationHostState,
 ) {
     // 收起菜单不应取消已经确认的入队、持久化或通知操作。
@@ -259,13 +226,7 @@ private fun CardActionSheetOverlay(
     val context = LocalContext.current
     val resources = LocalResources.current
     val readLaterIds by actions.readLaterIds.collectAsStateWithLifecycle()
-    val blockedIds = blockedIdsState.value
-    val blockedUserIds = blockedUserIdsState.value
-    val mutedTags = mutedTagsState.value
-    val inReadLater = work.key in readLaterIds
-    val isBlocked = work.key in blockedIds
-    val validAuthorId = target.authorId?.takeIf { it > 0L }
-    val isAuthorBlocked = validAuthorId != null && validAuthorId in blockedUserIds
+    val rules = controller.blockRules
     fun perform(action: suspend () -> Unit) {
         scope.launch {
             try {
@@ -281,26 +242,16 @@ private fun CardActionSheetOverlay(
         }
     }
 
-    fun notifyChange(text: String, action: suspend () -> LocalResult?) {
-        perform {
-            val result = action() ?: return@perform
-            notificationHostState.show(
-                text = text,
-                type = NotificationType.Success,
-                actionText = resources.getString(R.string.action_undo),
-                onAction = { perform(result.undo) },
-            )
-        }
-    }
-
     CardActionSheet(
-        target = target,
-        inReadLater = inReadLater,
-        isBlocked = isBlocked,
-        isAuthorBlocked = isAuthorBlocked,
-        mutedTags = mutedTags,
-        canEditBookmark = work.canBookmark && target.isBookmarked != null,
-        onDownloadIllust = target.illust?.takeIf { work.canDownload }?.let { illust ->
+        target = target, work = work, rules = rules, bookmarkKnown = target.isBookmarked != null,
+        readLater = work.key in readLaterIds, notification = notificationHostState, perform = ::perform,
+        changeLater = { actions.setReadLater(target, it) }, changeFilter = actions::setFilter,
+        copy = { label, text -> copyTextToClipboard(context, label, text) },
+        share = { text ->
+            val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            context.startActivity(Intent.createChooser(intent, null))
+        },
+        onDownloadIllust = target.illust?.let { illust ->
             {
                 perform {
                     val res = actions.quickDownloadIllust(illust)
@@ -318,48 +269,6 @@ private fun CardActionSheetOverlay(
         },
         onEditBookmark = {
             target.isBookmarked?.let { actions.openQuickBookmark(target.targetType, target.targetId, it) }
-        },
-        onCopyId = {
-            perform {
-                copyTextToClipboard(context, "pixiv_id", target.targetId.toString())
-                notificationHostState.show(resources.getString(R.string.card_msg_id_copied, target.targetId))
-            }
-        },
-        onCopyLink = {
-            perform {
-                copyTextToClipboard(context, "pixiv_url", work.url)
-                notificationHostState.show(resources.getString(R.string.card_msg_link_copied))
-            }
-        },
-        onShareLink = {
-            perform {
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, work.share(target.title))
-                }
-                context.startActivity(Intent.createChooser(sendIntent, null))
-            }
-        },
-        onToggleReadLater = {
-            val message = if (inReadLater) R.string.card_msg_read_later_removed else R.string.card_msg_read_later_added
-            notifyChange(resources.getString(message)) { actions.setReadLater(target, !inReadLater) }
-        },
-        onToggleBlock = {
-            val message = if (isBlocked) R.string.card_msg_unblocked else R.string.card_msg_blocked
-            notifyChange(resources.getString(message)) { actions.setFilter(FilterTarget.Work(work.key), !isBlocked) }
-        },
-        onToggleBlockAuthor = validAuthorId?.let { authorId ->
-            {
-                val message = if (isAuthorBlocked) R.string.card_msg_author_unblocked else R.string.card_msg_author_blocked
-                notifyChange(resources.getString(message)) {
-                    actions.setFilter(FilterTarget.Author(authorId, target.authorName), !isAuthorBlocked)
-                }
-            }
-        },
-        onToggleMutedTag = { tag ->
-            val wasMuted = tag.trim().lowercase() in mutedTags
-            val message = if (wasMuted) R.string.card_msg_tag_unmuted else R.string.card_msg_tag_muted
-            notifyChange(resources.getString(message, tag)) { actions.setFilter(FilterTarget.Tag(tag), !wasMuted) }
         },
         onDismiss = { dismissed ->
             // 按引用比对避免旧菜单收起动画结束后误清空刚打开的新菜单

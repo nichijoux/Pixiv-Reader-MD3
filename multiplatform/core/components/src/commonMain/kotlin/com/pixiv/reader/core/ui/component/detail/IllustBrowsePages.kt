@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.detail
 
+import com.pixiv.reader.core.common.config.coverAspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,9 @@ fun <T, K : Any> Iterable<T>.browseWindow(target: K, limit: Int, key: (T) -> K?)
     }
     return if (selected < 0) emptyList() else window
 }
+
+fun previewSeed(cover: String?, width: Int, height: Int, title: String?, author: String?): HeroSeed? =
+    cover?.takeIf(String::isNotBlank)?.let { HeroSeed(it, coverAspectRatio(width, height), title, author) }
 
 /** 横滑会话只携带可见作品和各自的封面种子。 */
 data class IllustBrowseSession(

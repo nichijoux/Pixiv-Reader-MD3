@@ -1,16 +1,12 @@
 package com.pixiv.reader.core.ui.component.detail
 
+import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -30,7 +26,6 @@ import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.common.model.cardCoverUrl
 import com.pixiv.reader.core.common.config.coverAspectRatio
-import com.pixiv.reader.core.ui.component.layout.DetailActionOverlay
 
 /** 通用以图搜图菜单项（SauceNAO / Ascii2D），供作品详情与全屏查看器复用。 */
 @Composable
@@ -47,33 +42,10 @@ fun ReverseSearchMenuItems(
     }
 }
 
-class IllustDetailPagingState internal constructor(
-    internal val pagerState: PagerState,
-    internal val gridState: LazyStaggeredGridState,
-) {
-    val currentPage: Int get() = pagerState.currentPage
-
-    fun jumpToPage(page: Int) {
-        if (page !in 0 until pagerState.pageCount) return
-        pagerState.requestScrollToPage(page)
-        if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
-            gridState.requestScrollToItem(0)
-        }
-    }
-}
-
-@Composable
-fun rememberIllustDetailPagingState(pageCount: Int): IllustDetailPagingState {
-    val pagerState = rememberPagerState(pageCount = { pageCount.coerceAtLeast(1) })
-    val gridState = rememberLazyStaggeredGridState()
-    return remember(pagerState, gridState) { IllustDetailPagingState(pagerState, gridState) }
-}
-
 /**
  * 传入 [seed] 时即使 [pages] 为空也先渲染 pager 占位，确保 hero 共享元素自进入详情起由单一容器独占；
  * 需同时传 [heroIllustId] 在 [illust] 到达前锚定共享元素 key。
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun IllustDetailContent(
     illust: Illust?,
@@ -114,6 +86,7 @@ fun IllustDetailContent(
     onToggleRelatedFavorite: ((Long, Boolean) -> Unit)? = null,
     onOpenBookmarkUsers: (() -> Unit)? = null,
     pagingState: IllustDetailPagingState? = null,
+    projected: Work? = null,
 ) {
     val currentIllustId = illust?.id ?: heroIllustId ?: 0L
     val contentFilter = LocalContentFilter.current
@@ -124,93 +97,38 @@ fun IllustDetailContent(
         }
     }
     val paging = pagingState ?: rememberIllustDetailPagingState(pages.size)
-    val paneActions = if (showPaneActions && illust != null) {
-        illustDetailActions(
-            isBookmarked = isBookmarked,
-            isBookmarking = isBookmarking,
-            isPrivateBookmark = isPrivateBookmark,
-            favoriteScale = rememberFavoriteBounceScale(currentIllustId, isBookmarked),
-            seriesWatchlistState = seriesWatchlistState,
-            onToggleWatchlist = onToggleWatchlist?.takeIf { (illust.series?.id ?: 0L) > 0L },
-            onToggleBookmark = onToggleBookmark,
-            onBookmarkLongClick = onBookmarkLongClick,
-            onFullscreen = { onOpenViewer(if (illust.isGif()) 0 else paging.currentPage) },
-            onDownload = onDownload,
-            onOpenComments = onOpenComments,
-            paneStrings = strings,
-        )
-    } else emptyList()
-    DetailActionOverlay(paneActions, modifier) { actionPadding ->
-        IllustDetailGrid(
-            currentIllustId = currentIllustId,
-            strings = strings,
-            hasPager = pages.isNotEmpty() || seed != null,
-            canShowRelated = illust != null || filteredRelated.isNotEmpty(),
-            filteredRelated = filteredRelated,
-            hiddenCount = if (contentFilter.isActive) relatedItems.size else 0,
-            relatedId = { it.id },
-            animated = { it.isGif() },
-            relatedIsLoading = relatedIsLoading,
-            relatedIsLoadingMore = relatedIsLoadingMore,
-            relatedHasMore = relatedHasMore,
-            relatedError = relatedError,
-            onLoadMoreRelated = onLoadMoreRelated,
-            onRetryRelated = onRetryRelated,
-            gridState = paging.gridState,
-            bottomContentPadding = bottomContentPadding + actionPadding,
-            pager = {
-                val displayConfig = LocalIllustDisplayConfig.current
-                IllustPagePager(
-                    pages = pages,
-                    ugoiraState = ugoiraState,
-                    onPageChange = onPageChange,
-                    onOpenViewer = onOpenViewer,
-                    strings = strings,
-                    illustId = illust?.id ?: heroIllustId,
-                    placeholderUrl = illust?.cardCoverUrl(displayConfig.thumbQuality),
-                    // 用 illust 宽高兜底首页比例，避免 pages 补齐尺寸前落到 1.5f 导致接棒跳变
-                    fallbackRatio = illust?.let { coverAspectRatio(it.width, it.height) },
-                    seed = seed,
-                    state = paging.pagerState,
-                    onDoubleTapFavorite = if (illust != null && displayConfig.doubleTapBookmark) {
-                        { if (!isBookmarked && !isBookmarking) onToggleBookmark() }
-                    } else {
-                        null
-                    },
-                )
-            },
-            info = {
-                if (illust == null) {
-                    IllustInfoSkeleton(title = seed?.title, author = seed?.author)
-                } else {
-                    IllustInfoSection(
-                        illust = illust,
-                        strings = strings,
-                        onOpenUser = onOpenUser,
-                        onOpenIllust = onOpenIllust,
-                        onSearchTag = onSearchTag,
-                        isAuthorFollowed = isAuthorFollowed,
-                        isAuthorFollowing = isAuthorFollowing,
-                        onToggleFollowAuthor = onToggleFollowAuthor,
-                        paneActions = paneActions,
-                        expandableIntro = expandableIntro,
-                        onOpenNovel = onOpenNovel,
-                        onOpenBookmarkUsers = onOpenBookmarkUsers,
-                    )
-                }
-            },
-            card = { related, cardModifier ->
-                IllustCard(
-                    illust = related,
-                    onClick = { onOpenIllust(related.id) },
-                    browseItems = { filteredRelated },
-                    onToggleFavorite = onToggleRelatedFavorite?.let { cb ->
-                        { fav -> cb(related.id, fav) }
-                    },
-                    onOpenAuthor = { related.user?.id?.let(onOpenUser) },
-                    modifier = cardModifier,
-                )
-            },
-        )
-    }
+    ArtworkContent(
+        id = currentIllustId, loaded = illust != null, animated = illust?.isGif() == true,
+        hasPager = pages.isNotEmpty() || seed != null, seed = seed, strings = strings, paging = paging,
+        related = PagedUiState(filteredRelated, relatedIsLoading, relatedIsLoadingMore, relatedHasMore, relatedError),
+        relatedId = Illust::id, isAnimated = Illust::isGif, onRetryRelated = onRetryRelated,
+        onLoadMoreRelated = onLoadMoreRelated, inline = showPaneActions,
+        bookmarked = isBookmarked, bookmarking = isBookmarking, privateOnly = isPrivateBookmark,
+        watch = seriesWatchlistState, onWatch = onToggleWatchlist?.takeIf { (illust?.series?.id ?: 0L) > 0L },
+        onBookmark = onToggleBookmark, onEdit = onBookmarkLongClick, onDownload = onDownload,
+        onOpenViewer = onOpenViewer, onComments = onOpenComments, modifier = modifier,
+        hiddenCount = if (contentFilter.isActive) relatedItems.size else 0, padding = bottomContentPadding,
+        pager = { doubleTap ->
+            IllustPagePager(
+                pages = pages, ugoiraState = ugoiraState, onPageChange = onPageChange, onOpenViewer = onOpenViewer,
+                strings = strings, illustId = illust?.id ?: heroIllustId, seed = seed, state = paging.pagerState,
+                placeholderUrl = illust?.cardCoverUrl(LocalIllustDisplayConfig.current.thumbQuality),
+                fallbackRatio = illust?.let { coverAspectRatio(it.width, it.height) },
+                onDoubleTapFavorite = doubleTap,
+            )
+        },
+        info = { actions ->
+            IllustInfoSection(
+                illust, strings, onOpenUser, onSearchTag, isAuthorFollowed, isAuthorFollowing, onToggleFollowAuthor,
+                actions, expandableIntro, onOpenIllust, onOpenNovel, onOpenBookmarkUsers, projected,
+            )
+        },
+        card = { related, cardModifier ->
+            IllustCard(
+                illust = related, onClick = { onOpenIllust(related.id) }, browseItems = { filteredRelated },
+                onToggleFavorite = onToggleRelatedFavorite?.let { cb -> { fav -> cb(related.id, fav) } },
+                onOpenAuthor = { related.user?.id?.let(onOpenUser) }, modifier = cardModifier,
+            )
+        },
+    )
 }

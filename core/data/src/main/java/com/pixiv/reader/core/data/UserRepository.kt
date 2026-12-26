@@ -1,12 +1,12 @@
 package com.pixiv.reader.core.data
 
+import com.pixiv.reader.core.network.feed.userEntries
+import com.pixiv.reader.shared.Work
+import com.pixiv.api.model.Illust
 import kotlinx.coroutines.CancellationException
-import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.network.feed.userArtwork
 import com.pixiv.reader.core.network.feed.userBooks
-import com.pixiv.reader.core.network.feed.userMangaSeries
-import com.pixiv.reader.core.network.feed.userNovelSeries
 import com.pixiv.reader.core.network.feed.userPeople
 import com.pixiv.reader.core.network.feed.userProfile
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
@@ -20,6 +20,7 @@ class UserRepository @Inject constructor(
 ) {
     val accountId = client.pixivApi.session.loggedInUid
 
+    suspend fun profile(userId: Long) = detail(userId).profileWork()
     suspend fun detail(userId: Long) = client.api.userProfile(userId)
     suspend fun followed(userId: Long) = detail(userId).user?.is_followed
     suspend fun blocked(userId: Long): Boolean? {
@@ -28,12 +29,12 @@ class UserRepository @Inject constructor(
         return response.takeIf { it.error == false }?.body?.isBlocking
     }
 
-    suspend fun recordVisit(user: User) = history.replaceTop(
+    suspend fun recordVisit(user: Work) = history.replaceTop(
         BrowseHistoryEntity(
             targetType = "user",
             targetId = user.id,
-            title = user.name,
-            coverUrl = user.profile_image_urls?.best(),
+            title = user.title,
+            coverUrl = user.cover,
         ),
     )
 
@@ -50,6 +51,6 @@ class UserRepository @Inject constructor(
     suspend fun artwork(request: UserListRequest, cursor: String?) = client.api.userArtwork(request, cursor)
     suspend fun books(request: UserListRequest, cursor: String?) = client.api.userBooks(request, cursor)
     suspend fun people(request: UserListRequest, cursor: String?) = client.api.userPeople(request, cursor)
-    suspend fun novelSeries(request: UserListRequest, cursor: String?) = client.api.userNovelSeries(request, cursor)
-    suspend fun mangaSeries(request: UserListRequest, cursor: String?) = client.api.userMangaSeries(request, cursor)
+    suspend fun <T : Any> entries(request: UserListRequest, cursor: String?, row: (Work, Illust?) -> T) =
+        client.api.userEntries(request, cursor, row)
 }

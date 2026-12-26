@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.fanbox
 
+import com.pixiv.reader.core.network.SiteCalls
 import com.pixiv.api.model.FanboxPost
 import com.pixiv.api.network.FanboxApi
 import kotlinx.coroutines.CancellationException
@@ -14,6 +15,24 @@ internal const val FANBOX_SESSION_KEY = "FANBOXSESSID"
 internal fun fanboxSession(cookie: String?): String? =
     cookie?.splitToSequence(';')?.map { it.trim() }?.firstOrNull { it.startsWith("$FANBOX_SESSION_KEY=") }
         ?.substringAfter('=')?.takeIf { it.isNotBlank() }
+
+class FanboxCatalog(
+    private val api: FanboxApi,
+    private val hasSession: () -> Boolean,
+    private val calls: SiteCalls,
+    private val withBody: (suspend (String) -> FanboxPost?)? = null,
+) : FanboxSource {
+    override suspend fun posts(cursor: String?): FanboxFeedPage? = try {
+        calls.request { api.homePosts(hasSession(), cursor) }
+    } catch (_: FanboxLoginRequired) {
+        null
+    }
+
+    override suspend fun creators() = calls.request { api.recommendedCreators() }
+    override suspend fun article(postId: String) = calls.request { api.readArticle(postId, withBody) }
+    override suspend fun plans(creator: String) = calls.request { api.creatorPlans(creator) }
+    override suspend fun replies(postId: String) = calls.request { api.readOnlyReplies(postId) }
+}
 
 // 动态需要站点登录，推荐作者可匿名读取。只向原接口原样续传服务端游标。
 suspend fun FanboxApi.homePosts(signedIn: Boolean, cursor: String?): FanboxFeedPage? {

@@ -49,8 +49,10 @@ fun PixivImage(
     onLoaded: ((Int, Int) -> Unit)? = null,
     transparent: Boolean = false,
     pageNumber: Int? = null,
+    onFailed: (() -> Unit)? = null,
 ) {
     if (downloaded == null && url.isNullOrBlank()) {
+        if (onFailed != null) LaunchedEffect(url) { onFailed() }
         Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh))
         return
     }
@@ -79,6 +81,7 @@ fun PixivImage(
     Box(background, Alignment.Center) {
         when {
             result != null -> Image(result, contentDescription, Modifier.fillMaxSize(), contentScale = contentScale)
+            failed && onFailed != null -> LaunchedEffect(source, attempt) { onFailed() }
             failed && transparent -> ViewerRetry(
                 onRetry = { attempt++ },
                 overlayLabel = if (downloaded != null) stringResource(Res.string.offline_image_missing) else null,

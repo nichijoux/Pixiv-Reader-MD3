@@ -1,56 +1,17 @@
 package com.pixiv.reader.feature.illust
 
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.pager.rememberPagerState
+import com.pixiv.reader.core.detail.ui.BoundIllustDetail
+import com.pixiv.reader.core.detail.ui.controls
+import com.pixiv.reader.core.detail.ui.detailMessages
+import com.pixiv.reader.core.ui.component.detail.rememberDetailSeed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.api.PixivConstants
-import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.detail.state.IllustViewModel
-import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
-import com.pixiv.reader.core.ui.component.detail.HeroSeed
-import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
-import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
-import com.pixiv.reader.core.ui.component.detail.IllustBrowsePages
-import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
-import com.pixiv.reader.core.ui.component.detail.IllustDetailSkeleton
-import com.pixiv.reader.core.ui.component.detail.IllustSwipePreviewPage
 import com.pixiv.reader.core.ui.component.detail.illustCoverKey
 import com.pixiv.reader.core.ui.component.detail.previewHeroSeed
-import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
-import com.pixiv.reader.core.ui.component.detail.rememberIllustDetailPagingState
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
-import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.component.layout.BottomBarPanelState
-import com.pixiv.reader.core.ui.component.layout.DetailPageScaffold
-import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
-import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
-import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
-import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
-import kotlinx.coroutines.launch
 
 @Composable
 fun IllustDetailRoute(
@@ -63,223 +24,21 @@ fun IllustDetailRoute(
     onSearchTag: (String) -> Unit,
     viewModel: IllustViewModel = hiltViewModel(),
 ) {
-    val filter = LocalContentFilter.current
-    LaunchedEffect(viewModel, filter) { viewModel.updateRelatedFilter(filter) }
-    val detailState by viewModel.uiState.collectAsStateWithLifecycle()
-    val illust = detailState.illust
-    // 取路由参数而非 illust.id：数据未到时也要能定位 hero key
-    val routeIllustId = detailState.illustId
-    // 路由首次组合锁定初始作品 ID 与横滑会话，后续横滑切图复用本路由实例且不影响返回栈上层会话
-    val initialRouteId = viewModel.illustId
-    val browseSession = viewModel.browseSession
-    val sessionIds = remember(browseSession) { browseSession?.illustIds ?: listOf(initialRouteId) }
-    val hasSwipeSession = sessionIds.size > 1
-    val illustPagerState = rememberPagerState(
-        initialPage = (browseSession?.initialIndex ?: 0).coerceIn(0, (sessionIds.size - 1).coerceAtLeast(0)),
-        pageCount = { sessionIds.size },
-    )
-    val pages = detailState.pages
-    val ugoiraState by viewModel.ugoiraState.collectAsStateWithLifecycle()
-    val error = detailState.error
-    val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
-    val isBookmarked = bookmarkState.isOn
-    val isBookmarking = bookmarkState.inFlight
-    val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    // 微标只读已提交生效的 committedRestrict，不跟弹层里的未确认选择
-    val committedRestrict by viewModel.bookmarkEditor.committedRestrict.collectAsStateWithLifecycle()
-    val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
-    val isPrivateBookmark = isBookmarked && committedRestrict == PixivConstants.RESTRICT_PRIVATE
-    // illust.series 非空才显示追更按钮
-    val seriesId = illust?.series?.id?.takeIf { it > 0L }
-    val seriesWatchlistState by viewModel.seriesWatchlistState.collectAsStateWithLifecycle()
-
-    val activeIllust = illust?.takeIf { it.id == routeIllustId }
-    val activePages = if (activeIllust != null) pages else emptyList()
-    val pagingState = key(routeIllustId) { rememberIllustDetailPagingState(activePages.size) }
-    val currentPage = pagingState.currentPage
-    val reverseImageUrl = activePages.getOrNull(currentPage)?.image(preferOriginal = false)
-        ?: activeIllust?.image_urls?.large
-        ?: activeIllust?.image_urls?.medium
-    val panelState = remember(routeIllustId) { BottomBarPanelState() }
-    var menuExpanded by remember { mutableStateOf(false) }
-    val navBarStyle = LocalBottomNavBarStyle.current
-    val autoHideController = rememberBottomBarAutoHideController()
-    LaunchedEffect(routeIllustId, navBarStyle) {
-        autoHideController.show()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val controls = viewModel.controls()
+    val initialId = viewModel.illustId
+    val seed = rememberDetailSeed(illustCoverKey(initialId))
+    val messages = viewModel.detailMessages()
+    val viewer = { index: Int -> onOpenViewer(state.id, index) }
+    val comments = { onOpenComments(state.id) }
+    IllustDetailPage(
+        state, controls, seed, onBack, viewer, comments, viewModel::download,
+        messages = { NotificationHost(messages) }, initialId = initialId, session = viewModel.browseSession,
+        switch = viewModel::switchTo, cached = { viewModel.detail.cached(it)?.previewHeroSeed() }, requestFocus = true,
+    ) { cover, paging, padding ->
+        BoundIllustDetail(
+            viewModel, state, controls, cover, viewer, onOpenUser, onOpenIllust, onSearchTag,
+            comments, { onOpenBookmarkUsers(state.id) }, paging = paging, padding = padding,
+        )
     }
-    val favoriteScale = rememberFavoriteBounceScale(routeIllustId, isBookmarked)
-    val notificationHostState = rememberNotificationHostState()
-    UiMessageEffect(viewModel.message, notificationHostState)
-    // 兜底清理：详情命中缓存或占位分支未组合时种子未消费，防过期封面被后续无关打开复用
-    val initialHeroKey = illustCoverKey(initialRouteId)
-    // 种子在 Route 层消费一次再下发手机/平板两条链路：各自 consume 会互抢（取出即删，第二个拿到 null）
-    val initialHeroSeed = remember(initialHeroKey) { HeroSeedStore.consume(initialHeroKey) }
-    DisposableEffect(initialHeroKey) {
-        onDispose { HeroSeedStore.clear(initialHeroKey) }
-    }
-    // 横滑落页后切换 ViewModel 目标并同步更新 hero activeKey，确保按返回时不会错位飞回原卡片
-    LaunchedEffect(hasSwipeSession, illustPagerState.settledPage) {
-        if (!hasSwipeSession) return@LaunchedEffect
-        val targetId = sessionIds.getOrNull(illustPagerState.settledPage) ?: return@LaunchedEffect
-        if (targetId != routeIllustId) {
-            panelState.dismiss()
-            HeroSeedStore.activate(illustCoverKey(targetId))
-            viewModel.switchTo(targetId)
-        }
-    }
-
-    val scope = rememberCoroutineScope()
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
-    val backOrClosePanel: () -> Unit = {
-        if (panelState.expanded) panelState.dismiss() else onBack()
-    }
-    DetailPageScaffold(
-        connection = autoHideController.connection,
-        modifier = Modifier
-            .fillMaxSize()
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.Escape -> {
-                        if (menuExpanded) menuExpanded = false else backOrClosePanel()
-                        true
-                    }
-                    Key.DirectionRight, Key.DirectionLeft -> {
-                        val step = if (event.key == Key.DirectionRight) 1 else -1
-                        val target = illustPagerState.currentPage + step
-                        if (!panelState.expanded && hasSwipeSession && target in sessionIds.indices) {
-                            scope.launch { illustPagerState.animateScrollToPage(target) }
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    else -> false
-                }
-            }
-            .focusRequester(focusRequester)
-            .focusable(),
-        topBar = {
-            IllustTitleBar(
-                onBack = backOrClosePanel,
-                sessionIndex = illustPagerState.currentPage,
-                sessionSize = sessionIds.size,
-                panelState = panelState,
-                menuExpanded = menuExpanded,
-                onMenuChange = { menuExpanded = it },
-                loaded = activeIllust != null,
-                isAnimated = activeIllust?.isGif() == true,
-                isBookmarked = isBookmarked,
-                reverseImageUrl = reverseImageUrl,
-                onDownload = viewModel::download,
-                onToggleBookmark = viewModel::toggleBookmark,
-                onOpenBookmarkSettings = viewModel.bookmarkEditor::open,
-            )
-        },
-        snackbarHost = { NotificationHost(notificationHostState) },
-    ) { detailBottomPadding ->
-        val twoPane = currentWindowSizeClass() != WindowSizeClass.Compact
-        val related = viewModel.relatedPaged.collectAsPagedUiState()
-
-        // 平板居中限宽，防止横屏下竖图封面按整屏宽放大导致 hero 目标矩形撑破视口
-        AdaptiveContentBox {
-            val activeUgoira = if (activeIllust != null) ugoiraState else com.pixiv.reader.core.network.ugoira.UgoiraState.Idle
-            val activeRelated = if (activeIllust != null) related.items else emptyList()
-
-            @Composable
-            fun ActiveDetailBody(pageSeed: HeroSeed?) {
-                // hero 元素必须恒组合且唯一：有种子时 pager 直接以占位封面承载 hero，
-                // 数据到达后同一容器原地转真图；skeleton 与 pager 互斥挂同 key 会重播进入动画
-                val hasPagerContent = activePages.isNotEmpty() || pageSeed != null
-                when {
-                    error != null && activeIllust == null -> ErrorBox(
-                        message = stringResource(error.res, *error.args.toTypedArray()),
-                        onRetry = viewModel::load,
-                    )
-                    // 深链进入（无种子且数据未到）：完整骨架兜底
-                    !hasPagerContent -> IllustDetailSkeleton()
-
-                    else -> IllustDetailContent(
-                        illust = activeIllust,
-                        pages = activePages,
-                        ugoiraState = activeUgoira,
-                        relatedItems = activeRelated,
-                        pagingState = pagingState,
-                        onOpenViewer = { onOpenViewer(activeIllust?.id ?: routeIllustId, it) },
-                        onOpenUser = onOpenUser,
-                        onOpenIllust = onOpenIllust,
-                        onSearchTag = onSearchTag,
-                        isAuthorFollowed = authorFollowState.isOn,
-                        isAuthorFollowing = authorFollowState.inFlight,
-                        onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                        isBookmarked = isBookmarked,
-                        isBookmarking = isBookmarking,
-                        onToggleBookmark = viewModel::toggleBookmark,
-                        onDownload = viewModel::download,
-                        onOpenComments = { onOpenComments(activeIllust?.id ?: routeIllustId) },
-                        expandableIntro = !twoPane,
-                        showPaneActions = false,
-                        modifier = Modifier.fillMaxSize(),
-                        seed = pageSeed,
-                        heroIllustId = routeIllustId.takeIf { it > 0L },
-                        bottomContentPadding = detailBottomPadding,
-                        relatedIsLoading = activeIllust != null && related.isLoading,
-                        relatedIsLoadingMore = activeIllust != null && related.isLoadingMore,
-                        relatedHasMore = activeIllust != null && related.hasMore,
-                        relatedError = if (activeIllust != null) related.error else null,
-                        onLoadMoreRelated = viewModel::loadMoreRelated,
-                        onRetryRelated = viewModel::loadRelated,
-                        onToggleRelatedFavorite = viewModel::toggleRelatedFavorite,
-                        onOpenBookmarkUsers = { onOpenBookmarkUsers(activeIllust?.id ?: routeIllustId) },
-                    )
-                }
-            }
-
-            IllustBrowsePages(
-                state = illustPagerState,
-                session = browseSession,
-                initialId = initialRouteId,
-                initialSeed = initialHeroSeed,
-                activeId = routeIllustId,
-                preview = { id, seed ->
-                    val cached = viewModel.cachedIllust(id)
-                    IllustSwipePreviewPage(seed ?: cached?.previewHeroSeed(), cached?.title)
-                },
-            ) { seed -> ActiveDetailBody(seed) }
-        }
-
-        val actionIllust = activeIllust
-        if (actionIllust != null) {
-            IllustActionBar(
-                isBookmarked = isBookmarked,
-                isBookmarking = isBookmarking,
-                isPrivateBookmark = isPrivateBookmark,
-                favoriteScale = favoriteScale,
-                seriesId = seriesId,
-                seriesWatchlistState = seriesWatchlistState,
-                pageCount = activePages.size,
-                currentPage = currentPage,
-                isAnimated = actionIllust.isGif(),
-                reverseImageUrl = reverseImageUrl,
-                panelState = panelState,
-                visible = autoHideController.isVisible,
-                quickActionsEnabled = !illustPagerState.isScrollInProgress && !menuExpanded,
-                onSelectPage = pagingState::jumpToPage,
-                onFullscreen = { onOpenViewer(actionIllust.id, if (actionIllust.isGif()) 0 else pagingState.currentPage) },
-                onOpenBookmarkSettings = viewModel.bookmarkEditor::open,
-                onToggleBookmark = viewModel::toggleBookmark,
-                onToggleWatchlist = viewModel::toggleSeriesWatchlist,
-                onDownload = viewModel::download,
-                onOpenComments = { onOpenComments(actionIllust.id) },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
-
-    BookmarkEditSheet(
-        editor = viewModel.bookmarkEditor,
-        saving = editorSaving,
-        onConfirm = viewModel::saveBookmarkEditor,
-    )
 }

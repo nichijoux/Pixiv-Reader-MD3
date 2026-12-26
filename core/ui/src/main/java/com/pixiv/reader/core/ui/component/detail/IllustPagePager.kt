@@ -1,24 +1,10 @@
 package com.pixiv.reader.core.ui.component.detail
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import com.pixiv.reader.core.common.config.coverAspectRatio
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -27,23 +13,9 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.ugoira.UgoiraState
-import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
-import com.pixiv.reader.core.ui.component.image.ImagePageId
-import com.pixiv.reader.core.ui.component.image.PageMeasurements
-import com.pixiv.reader.core.ui.component.image.PixivImage
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayer
 import com.pixiv.reader.core.ui.component.image.UgoiraProgress
-import com.pixiv.reader.core.ui.component.image.ViewerRetry
 
-private sealed interface PageImageState {
-    data object Loading : PageImageState
-
-    data object Loaded : PageImageState
-
-    data object Failed : PageImageState
-}
-
-// 种子与真图复用同一 Hero 容器，避免加载完成后重复播放转场。
 @Composable
 fun IllustPagePager(
     pages: List<IllustPageInfo>,
@@ -59,144 +31,33 @@ fun IllustPagePager(
     onDoubleTapFavorite: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val useOriginalDetail = LocalIllustDisplayConfig.current.shouldUseOriginalDetail()
-    fun pageImageUrl(page: IllustPageInfo?) = page?.image(useOriginalDetail)
-    val placeholderOnly = pages.isEmpty() && seed != null
-    val placeholderRatio = seed?.aspectRatio ?: fallbackRatio ?: 1.5f
-    val pagerState = state ?: rememberPagerState(
-        pageCount = { if (pages.isEmpty() && seed != null) 1 else pages.size },
-    )
-    val currentPage = pagerState.currentPage
-    LaunchedEffect(currentPage) { onPageChange(currentPage) }
-
-    val page0PreviewUrl = placeholderUrl?.takeIf { it.isNotBlank() }
-        ?: seed?.coverUrl?.takeIf { it.isNotBlank() }
-    var page0PreviewLoaded by remember(page0PreviewUrl) { mutableStateOf(false) }
-    val hasSeedPreview = !seed?.coverUrl.isNullOrBlank()
-    val hasVisiblePreview = currentPage == 0 && (page0PreviewLoaded || hasSeedPreview)
-
-    val current = pages.getOrNull(currentPage)
-    val measurements = remember(illustId) { PageMeasurements() }
-    val identity = ImagePageId(illustId ?: 0, currentPage, pageImageUrl(current))
-    // Coil 内存命中可同步回调，切页时也要同步换掉旧状态。
-    var imageState by remember(identity) { mutableStateOf<PageImageState>(PageImageState.Loading) }
-    var retryKey by remember(identity) { mutableIntStateOf(0) }
-    fun retry() {
-        imageState = PageImageState.Loading
-        retryKey++
-    }
-
-    val webRatio = current?.let { coverAspectRatio(it.width, it.height) }
-    val effectiveRatio = if (placeholderOnly) {
-        placeholderRatio
-    } else {
-        measurements.ratio(identity, webRatio, fallbackRatio ?: 1.5f)
-    }
-    // 整页大图未就绪前维持 surface 底色避免 Hero 接棒与加载期闪黑边，就绪后切黑底压 letterbox
-    val containerColor = if (placeholderOnly || imageState is PageImageState.Loading) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        Color.Black
-    }
-
-    val previewRequest = remember(context, page0PreviewUrl) {
-        page0PreviewUrl?.let {
-            ImageRequest.Builder(context)
-                .data(it)
-                .precision(Precision.INEXACT)
-                .build()
-        }
-    }
-    @Composable
-    fun PreviewUnderlay() {
-        if (previewRequest != null) {
-            AsyncImage(
-                model = previewRequest,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-                onSuccess = { page0PreviewLoaded = true },
-            )
-        }
-    }
-
-    IllustPagerFrame(
-        illustId = illustId,
-        pager = pagerState,
-        effectiveRatio = effectiveRatio,
-        containerColor = containerColor,
-        placeholderOnly = placeholderOnly,
-        isPageImageLoading = imageState is PageImageState.Loading,
-        hasVisiblePreview = hasVisiblePreview,
-        isUgoiraLoading = currentPage == 0 && ugoiraState is UgoiraState.Loading,
-        strings = strings,
-        onOpenViewer = onOpenViewer,
-        onDoubleTapFavorite = onDoubleTapFavorite,
-        heroModifier = if (illustId != null) Modifier.heroBoundsModifier(illustCoverKey(illustId)) else Modifier,
-        placeholder = { PreviewUnderlay() },
-    ) { index, pagerMaxWidth ->
-        val p = pages.getOrNull(index) ?: return@IllustPagerFrame
-        val targetUrl = pageImageUrl(p)
-        if (index == currentPage) {
-            Box {
-                // 仅第 1 页用已缓存的 medium 封面垫底，大图就绪前无空窗且避免多 P 后续页闪出封面图
-                if (index == 0) PreviewUnderlay()
-                val displayRequest = remember(context, targetUrl) {
-                    ImageRequest.Builder(context)
-                        .data(targetUrl)
-                        .precision(Precision.INEXACT)
-                        .build()
-                }
-                // 自增 retryKey 强制重建 AsyncImage 重新发起请求
-                key(retryKey) {
-                    AsyncImage(
-                        model = displayRequest,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                        onSuccess = { res ->
-                            val d = res.result.drawable
-                            measurements.record(identity, d.intrinsicWidth, d.intrinsicHeight)
-                            imageState = PageImageState.Loaded
-                        },
-                        onError = {
-                            imageState = PageImageState.Failed
-                        },
-                    )
-                }
-                // 动图封面失败不拦截播放，帧就绪后照常覆盖显示
-                if (imageState is PageImageState.Failed && ugoiraState !is UgoiraState.Ready) {
-                    ViewerRetry(onRetry = ::retry, overlayLabel = strings.loadRetry)
-                }
-                if (index == 0) {
-                    when (ugoiraState) {
-                        is UgoiraState.Ready -> {
-                            val maxDecodeSize =
-                                with(LocalDensity.current) { pagerMaxWidth.roundToPx() }
-                            UgoiraPlayer(
-                                frames = ugoiraState.frames,
-                                modifier = Modifier.fillMaxSize(),
-                                maxDecodeSize = maxDecodeSize,
-                                contentScale = ContentScale.Fit,
-                            )
-                        }
-
-                        is UgoiraState.Loading -> UgoiraProgress(
-                            progress = ugoiraState.progress,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        UgoiraState.Idle, UgoiraState.Failed -> Unit
-                    }
-                }
+    ArtworkPager(
+        pages = pages, onPageChange = onPageChange, onOpenViewer = onOpenViewer,
+        loadingAnimation = ugoiraState is UgoiraState.Loading, playingAnimation = ugoiraState is UgoiraState.Ready,
+        strings = strings, illustId = illustId, placeholderUrl = placeholderUrl, fallbackRatio = fallbackRatio,
+        seed = seed, state = state, onDoubleTapFavorite = onDoubleTapFavorite,
+        image = { url, loaded, failed ->
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url).precision(Precision.INEXACT).build()
             }
-        } else {
-            PixivImage(
-                url = targetUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
+            AsyncImage(
+                model = request, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                onSuccess = { image ->
+                    val drawable = image.result.drawable
+                    loaded(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                },
+                onError = { failed() },
             )
-        }
-    }
+        },
+        animation = { width ->
+            when (ugoiraState) {
+                is UgoiraState.Ready -> UgoiraPlayer(
+                    frames = ugoiraState.frames, modifier = Modifier.fillMaxSize(),
+                    maxDecodeSize = with(LocalDensity.current) { width.roundToPx() }, contentScale = ContentScale.Fit,
+                )
+                is UgoiraState.Loading -> UgoiraProgress(ugoiraState.progress, Modifier.fillMaxSize())
+                UgoiraState.Idle, UgoiraState.Failed -> Unit
+            }
+        },
+    )
 }

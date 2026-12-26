@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.watchlist
 
+import com.pixiv.reader.core.ui.state.pageBatch
 import com.pixiv.api.model.WatchlistResponse
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
@@ -112,6 +113,11 @@ class WatchlistPagingTest {
         assertEquals(listOf("new"), cursors)
         assertEquals(listOf(2L, 3L), state.items.value.map { it.id })
     }
+
+    private suspend fun PagedState<WatchlistSeries>.reloadWatchlist(
+        fetch: suspend () -> WatchlistResponse,
+        fetchNext: suspend (String) -> WatchlistResponse,
+    ) = controller.reloadWatchlist({ fetch().pageBatch() }, { fetchNext(it).pageBatch() })
 
     private fun response(vararg ids: Long) = WatchlistResponse(series = ids.map { WatchlistSeries(id = it) })
 }

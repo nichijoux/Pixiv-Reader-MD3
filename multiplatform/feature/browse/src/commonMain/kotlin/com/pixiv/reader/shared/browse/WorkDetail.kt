@@ -1,5 +1,13 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.core.detail.state.DetailController
+import com.pixiv.reader.core.detail.state.DetailSeries
+import com.pixiv.reader.core.detail.state.DetailSnapshot
+import com.pixiv.reader.core.detail.state.RelatedWorks
+import com.pixiv.reader.core.detail.state.detailType
+import com.pixiv.reader.core.ui.component.detail.DetailControls
+import com.pixiv.reader.core.ui.component.detail.DetailWithComments
 import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,10 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.ui.component.input.CompactFilterChip
-import com.pixiv.reader.core.ui.component.layout.DetailCommentsTransition
-import com.pixiv.reader.core.ui.component.text.CaptionLayout
 import com.pixiv.reader.core.ui.theme.*
-import com.pixiv.reader.feature.novel.ui.novelIntroStyle
 import com.pixiv.reader.feature.onboarding.ui.IllustDetailTourHost
 import com.pixiv.reader.feature.onboarding.ui.NovelDetailTourHost
 import com.pixiv.reader.shared.*
@@ -30,7 +35,6 @@ import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
-import com.pixiv.reader.core.detail.state.DetailSelection
 
 @Composable
 fun WorkDetail(
@@ -44,7 +48,7 @@ fun WorkDetail(
     val account by app.accounts.state.collectAsState()
     fun enabled(tour: Tour) = seed.allowedBy(prefs) && tour.visible(prefs.seenTours, account.active != null)
     when {
-        seed.kind == Kind.FANBOX -> FanboxPostPage(seed.id.toString(), inline = false, onBack = close)
+        seed.kind == Kind.FANBOX -> FanboxScreen(Query(Feed.FANBOX, id = seed.id), close)
         seed.isNovel -> NovelDetailTourHost(enabled(Tour.NOVEL), { app.completeTour(Tour.NOVEL) }) {
             DetailContent(seed, close, onRelated, onSeries)
         }
@@ -60,11 +64,38 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val session by app.accounts.state.collectAsState()
-    val selection = remember(session.generation) { DetailSelection(seed.id, seed.kind.name) }
-    var loaded by remember(seed.key, session.generation) { mutableStateOf<Work?>(null) }
-    var failed by remember(seed.key) { mutableStateOf(false) }
-    var retry by remember(seed.key) { mutableIntStateOf(0) }
-    var comments by remember(seed.key) { mutableStateOf(false) }
+    val target by rememberUpdatedState(seed)
+    val controller = key(app.catalog, session.generation, session.connectionVersion) {
+        val scope = rememberCoroutineScope()
+        remember {
+            val related = RelatedWorks<Work>(scope, Work::id, { filter, item ->
+                item.isImage && filter.accepts(Query(Feed.RELATED), item)
+            }) { id, cursor ->
+                val page = app.catalog.fetch(Query(Feed.RELATED, id = id), cursor)
+                PageBatch(page.items, page.cursor)
+            }
+            DetailController<Work>(
+                scope, 0, seed.detailType, fetch = { app.catalog.detail(target) }, project = { it },
+                rememberVisit = { item -> app.runTask { app.library.remember(item) } },
+                loadSeries = { work, id ->
+                    val page = app.catalog.fetch(Query(if (work.isNovel) Feed.SERIES else Feed.MANGA_SERIES, id = id))
+                    DetailSeries(page.watched, if (work.isNovel) page.items.distinctBy { it.id } else emptyList())
+                },
+                progress = { app.library.readingPlace(it, "")?.percentage },
+                related = related, bind = { if (it != null) app.update(it) },
+                allowExtras = { it.allowedBy(app.library.preferences.value) },
+            )
+        }
+    }
+    val result by key(controller) { controller.state.collectAsState() }
+    val state = result.takeIf { it.id == seed.id && it.type == seed.detailType } ?: DetailSnapshot<Work>(seed.id, seed.detailType)
+    val loaded = state.work
+    val failed = state.error != null
+    val filter = remember(prefs) { prefs.feedFilter(Query(Feed.RELATED)) }
+    LaunchedEffect(controller, seed.key, filter) {
+        controller.switchTo(seed.id, seed.detailType)
+        controller.related?.filter(filter)
+    }
     var menu by remember(seed.key, session.generation) { mutableStateOf(false) }
     var favorite by remember(seed.key, session.generation) { mutableStateOf(false) }
     var download by remember(seed.key, session.generation) { mutableStateOf(false) }
@@ -74,38 +105,24 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
     val exports = if (book && !blocked) rememberNovelExports(work.id, work.seriesId) else NovelExports()
     val content = book || work.isImage
     val inPane = onRelated != null && content
-    LaunchedEffect(selection, seed.key, retry, app.catalog, session.connectionVersion) {
-        selection.switchTo(seed.id, seed.kind.name)
-        failed = false
-        selection.load(
-            fetch = { id ->
-                app.catalog.detail(seed).also {
-                    require(it.id == id && (it.kind == seed.kind || it.isImage && seed.isImage))
-                }
-            },
-            show = { detail, _ ->
-                loaded = detail
-                app.update(detail)
-            },
-            failed = { failed = true },
-        )
-    }
-    LaunchedEffect(loaded, blocked) {
-        val item = loaded ?: return@LaunchedEffect
-        if (!blocked) app.runTask {
-            app.library.remember(item)
-        }
-    }
     if (work.kind == Kind.USER) {
-        UserScreen(work, failed, { retry++ }, close)
+        UserScreen(work, state, controller::reload, close)
         return
     }
     val listState = rememberLazyListState()
-    DetailCommentsTransition(
-        showComments = comments,
-        onCloseComments = { comments = false },
+    val watching = app.watchState(work.seriesId, book, state.series?.watching == true)
+    val author = work.creator
+    val controls = DetailControls(
+        work.bookmarked, app.busy(work), app.privateBookmark(work), author.followed,
+        author.id <= 0 || author.id == session.active?.uid || app.busy("follow:${author.id}"), watching,
+        bookmark = { app.bookmark(work, !work.bookmarked, prefs.privateFavorites) },
+        edit = { favorite = true }, follow = { app.follow(author) },
+        toggleWatch = { work.seriesId?.let { app.watch(it, book, !watching.isOn) } },
+    )
+    DetailWithComments(
+        work.key, openComments = {},
         comments = { onClose -> CommentPane(work, inline = onRelated != null, onClose = onClose) },
-    ) {
+    ) { showComments ->
         if (favorite) BookmarkDialog(work) { favorite = false }
         if (download) {
             if (work.isNovel) NovelExportSheet(work, exports, seriesPage = false) { download = false }
@@ -114,24 +131,14 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
         LaunchedEffect(work.key, work.bookmarked) {
             if (!blocked && content && work.bookmarked) app.loadBookmarkPrivacy(work)
         }
-        if (work.isImage && !blocked && (!failed || loaded != null)) {
-            IllustrationDetail(
-                work = work,
-                loaded = loaded != null,
-                onRelated = onRelated,
-                onComments = { comments = true },
-                onBookmarkOptions = { favorite = true },
-                onClose = close,
+        if (content && !blocked) {
+            if (book) NovelDetail(
+                work, state, seed, controls, listState, exports, onRelated, onSeries, close,
+                onDownload = { download = true }, onComments = showComments, onRetry = controller::reload,
+            ) else IllustrationDetail(
+                work, state, controls, requireNotNull(controller.related), onRelated, showComments, close, controller::reload,
             )
-            return@DetailCommentsTransition
-        }
-        if (book && !blocked && !failed && (loaded != null || seed.cover != null)) {
-            NovelDetail(
-                work, listState, exports, loaded = loaded != null, seedCover = seed.cardCover ?: seed.cover,
-                onRelated = onRelated, onSeries = onSeries, onClose = close, onDownload = { download = true },
-                onComments = { comments = true }, onBookmarkOptions = { favorite = true },
-            )
-            return@DetailCommentsTransition
+            return@DetailWithComments
         }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
@@ -166,17 +173,9 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
                     Feedback(Res.string.content_filtered_empty)
                     return@Column
                 }
-                if (content) {
-                    when {
-                        failed && loaded == null -> Feedback(Res.string.detail_load_retry, retry = { retry++ })
-                        loaded != null -> Feedback(Res.string.detail_load_retry, retry = { retry++ })
-                        else -> Feedback(Res.string.novel_title, loading = true)
-                    }
-                    return@Column
-                }
                 if (loaded == null && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failed) {
-                    TextButton(onClick = { retry++ }) { Text(stringResource(Res.string.detail_load_retry)) }
+                    TextButton(onClick = controller::reload) { Text(stringResource(Res.string.detail_load_retry)) }
                 }
                 LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).align(Alignment.CenterHorizontally), state = listState,
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
@@ -244,21 +243,6 @@ internal fun AppUi.openDetail(id: Long, kind: Kind) {
     if (id > 0) navigate(Destination.Detail(Work(id, kind, "", Creator(if (kind == Kind.USER) id else 0, ""))))
 }
 
-@Composable
-internal fun WorkCaption(work: Work, expandable: Boolean) {
-    val caption = work.captionHtml ?: work.caption
-    if (caption.isBlank()) return
-    val app = LocalApp.current
-    CaptionLayout(
-        work.key, caption, expandable,
-        style = if (work.isNovel) novelIntroStyle() else MaterialTheme.typography.bodyMedium,
-        expandLabel = stringResource(if (work.isNovel) Res.string.novel_intro_expand else Res.string.detail_expand),
-        collapseLabel = stringResource(if (work.isNovel) Res.string.novel_intro_collapse else Res.string.detail_collapse),
-        onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
-        onOpenNovel = { app.openDetail(it, Kind.NOVEL) },
-        onOpenUser = { app.openDetail(it, Kind.USER) },
-        onOpenUrl = { url ->
-            app.actions.resolveLink(url)?.let(app.navigate) ?: app.runTask { app.actions.openLink(url) }
-        },
-    )
+internal fun AppUi.openCaptionLink(url: String) {
+    actions.resolveLink(url)?.let(navigate) ?: runTask { actions.openLink(url) }
 }

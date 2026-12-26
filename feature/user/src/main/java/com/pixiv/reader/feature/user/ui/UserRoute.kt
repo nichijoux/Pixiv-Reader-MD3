@@ -1,14 +1,13 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.common.format.formatCountForNovel
+import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
+import com.pixiv.reader.core.ui.component.card.NovelCard
+import com.pixiv.reader.core.ui.component.card.toCreatorProfile
+import com.pixiv.reader.shared.novelCard
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -18,27 +17,14 @@ import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.comment.ui.MixedWorkDetailPane
 import com.pixiv.reader.core.comment.ui.NovelPaneSlot
 import com.pixiv.reader.core.comment.ui.SeriesPaneSlot
-import com.pixiv.reader.core.ui.component.feedback.EmptyBox
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
-import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
-import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
-import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.feature.user.R
-import com.pixiv.reader.feature.user.state.UserSection
 import com.pixiv.reader.feature.user.state.UserViewModel
-import kotlinx.coroutines.launch
 
-/**
- * 平板 Master-Detail：作品卡复用 core:ui [IllustDetailPane]，小说/系列 pane 经槽位由 app 组合根注入
- * （feature 之间禁止依赖，故不直接引用）。右栏互跳逐级返回。
- * 头部折叠由 NestedScrollConnection 接管：上滑先收简介+统计行，列表到顶后下滑先展开。
- */
 @Composable
 fun UserRoute(
     onBack: () -> Unit,
@@ -59,143 +45,54 @@ fun UserRoute(
     seriesDetailPane: SeriesPaneSlot,
     viewModel: UserViewModel = hiltViewModel(),
 ) {
-    val user by viewModel.user.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
-    val followState by viewModel.followState.collectAsStateWithLifecycle()
-    val isFollowed = followState.isOn
-    val isFollowing = followState.inFlight
-    val blockState by viewModel.blockState.collectAsStateWithLifecycle()
-    val isBlocked = blockState.isOn
+    val profile by viewModel.profile.state.collectAsStateWithLifecycle()
+    val follow by viewModel.followState.collectAsStateWithLifecycle()
+    val block by viewModel.blockState.collectAsStateWithLifecycle()
     val canToggleBlock by viewModel.canToggleBlock.collectAsStateWithLifecycle()
-    val isBlocking = blockState.inFlight || !canToggleBlock
-    val isLocalBlocked by viewModel.isLocalBlocked.collectAsStateWithLifecycle()
-    val seriesInfos by viewModel.seriesInfos.collectAsStateWithLifecycle()
-    val activeBatch by viewModel.activeBatch.collectAsStateWithLifecycle()
-    var showBatchSheet by rememberSaveable { mutableStateOf(false) }
-    var showBlockConfirm by remember(user?.id, isBlocked) { mutableStateOf(false) }
-
+    val localBlocked by viewModel.isLocalBlocked.collectAsStateWithLifecycle()
     val pane = rememberWorkDetailState()
-    val sections = UserSection.entries
-    // Pager 状态外提：统计格点击直接滚分区，SegmentedPager 复用同一状态
-    val pagerState = rememberPagerState(
-        pageCount = { sections.size },
-    )
-    val scope = rememberCoroutineScope()
+    val host = rememberNotificationHostState()
+    UiMessageEffect(viewModel.message, host)
 
-    val notificationHostState = rememberNotificationHostState()
-    UiMessageEffect(viewModel.message, notificationHostState)
-
-    val confirmedZeroWorks = user?.hasNoWorks == true
-    val openBatch = { showBatchSheet = true }
-    val actions = userDetailActions(
-        detailOpen = pane.selected != null,
-        confirmedZeroWorks = confirmedZeroWorks,
-        onOpenBookmarks = onOpenUserBookmarks,
-        onOpenFollowing = onOpenUserFollowing,
-        onDownload = openBatch,
-    )
-    ListDetailScaffold(
-        selected = pane.selected,
-        onClose = pane::close,
-        onBack = pane::back,
-        topBar = {
-            UserPageTopBar(
-                title = user?.name ?: stringResource(R.string.user_title_default),
-                onBack = detailPaneBackAction(pane.selected, onBack),
-                hasUser = user != null,
-                isSelf = viewModel.isSelf,
-                isLocalBlocked = isLocalBlocked,
-                confirmedZeroWorks = confirmedZeroWorks,
-                onToggleLocalBlock = viewModel::toggleLocalBlock,
-                onDownload = openBatch.takeIf { actions.isEmpty() },
-            )
+    UserProfilePage(
+        profile, viewModel.pages, viewModel.isSelf, follow.isOn, follow.inFlight, localBlocked,
+        block.isOn, block.inFlight || !canToggleBlock,
+        onBack, viewModel.profile::reload,
+        toggleFollow = { viewModel.toggleFollow(if (it) PixivConstants.RESTRICT_PRIVATE else PixivConstants.RESTRICT_PUBLIC) },
+        toggleBlock = viewModel::toggleBlock,
+        toggleLocalBlock = viewModel::toggleLocalBlock,
+        onOpenCover = onOpenCover,
+        onOpenUserBookmarks = onOpenUserBookmarks,
+        onOpenUserFollowing = onOpenUserFollowing,
+        formatCount = { formatCount(it) },
+        formatCharacters = { formatCountForNovel(it) },
+        selected = pane.selected, closeDetail = pane::close, backDetail = pane::back,
+        openSeries = { row, dual ->
+            if (row.novelSeries) pane.open(row.id, WorkPaneKind.SERIES, dual, onOpenSeries)
+            else onOpenMangaSeries(row.id)
         },
-        snackbarHost = {
-            // 沉浸式底部：Scaffold 已不垫内容，通知条需自行避开系统导航栏（不会双重避让）
-            NotificationHost(notificationHostState, modifier = Modifier.navigationBarsPadding())
-        },
-        listContent = { detailPaneEnabled ->
+        openAuthor = onOpenUser,
+        card = { entry, visible, dual, modifier ->
+            val work = entry.work
             when {
-                isLoading && user == null -> UserProfileSkeleton()
-                error != null && user == null -> error!!.let { msg ->
-                    ErrorBox(message = stringResource(msg.res, *msg.args.toTypedArray()), onRetry = viewModel::load)
-                }
-                user == null -> EmptyBox(stringResource(R.string.user_not_found))
-                else -> {
-                    val detail = checkNotNull(user)
-                    UserSectionLayout(
-                        pagerState = pagerState,
-                        actions = actions,
-                        onSelect = viewModel::selectSection,
-                        profile = {
-                            UserProfileRow(
-                                user = detail,
-                                isSelf = viewModel.isSelf,
-                                isFollowed = isFollowed,
-                                isFollowing = isFollowing,
-                                isBlocked = isBlocked,
-                                isBlocking = isBlocking,
-                                onToggleFollow = viewModel::toggleFollow,
-                                onFollowPrivately = { viewModel.toggleFollow(PixivConstants.RESTRICT_PRIVATE) },
-                                onToggleBlock = {
-                                    if (isBlocked) viewModel.toggleBlock() else showBlockConfirm = true
-                                },
-                                onOpenAvatar = onOpenCover,
-                            )
-                        },
-                        details = {
-                            UserProfileDetails(
-                                user = detail,
-                                formatCount = { formatCount(it) },
-                                onScrollToSection = { sec ->
-                                    scope.launch { pagerState.animateScrollToPage(sections.indexOf(sec)) }
-                                },
-                                onOpenUserBookmarks = onOpenUserBookmarks,
-                                onOpenUserFollowing = onOpenUserFollowing,
-                            )
-                        },
-                    ) { tab, manga, active ->
-                        val more = { if (active) viewModel.loadMore() }
-                        when (tab) {
-                            UserSection.ILLUST, UserSection.MANGA -> SectionIllust(
-                                paged = if (tab == UserSection.ILLUST) viewModel.illustPaged else viewModel.mangaPaged,
-                                onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust) },
-                                onOpenUser = onOpenUser,
-                                onToggleFavorite = viewModel::toggleIllustFavorite,
-                                onRetry = viewModel::retrySection,
-                                onLoadMore = more,
-                            )
-                            UserSection.NOVEL -> SectionNovel(
-                                paged = viewModel.novelPaged,
-                                onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, onOpenNovel) },
-                                onOpenUser = onOpenUser,
-                                onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries) },
-                                onToggleFavorite = { id, fav -> viewModel.toggleNovelFavorite(id, fav) },
-                                onTagClick = onNovelSearchTag ?: onSearchTag,
-                                onRetry = viewModel::retrySection,
-                                onLoadMore = more,
-                            )
-                            UserSection.SERIES -> SectionSeries(
-                                paged = viewModel.seriesPaged,
-                                infos = seriesInfos,
-                                mangaPaged = viewModel.mangaSeriesPaged,
-                                onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries) },
-                                onOpenMangaSeries = onOpenMangaSeries,
-                                onRetry = viewModel::retrySection,
-                                onLoadMore = more,
-                                mangaTab = manga,
-                            )
-                            UserSection.RELATED -> SectionRelatedUsers(
-                                paged = viewModel.relatedUsersPaged,
-                                onOpenUser = onOpenUser,
-                                onToggleFollow = viewModel::toggleFollowRelatedUser,
-                                onRetry = viewModel::retrySection,
-                                onLoadMore = more,
-                            )
-                        }
-                    }
-                }
+                work.isImage -> UserArtwork(
+                    entry, visible, { pane.open(it, WorkPaneKind.ILLUST, dual, onOpenIllust) },
+                    onOpenUser, viewModel::toggleIllustFavorite,
+                )
+                work.isNovel -> NovelCard(
+                    novel = work.novelCard(),
+                    onClick = { pane.open(work.id, WorkPaneKind.NOVEL, dual, onOpenNovel) },
+                    onOpenAuthor = { if (work.creator.id > 0) onOpenUser(work.creator.id) },
+                    onToggleFavorite = { viewModel.toggleNovelFavorite(work.id, it) },
+                    onTagClick = onNovelSearchTag ?: onSearchTag,
+                    onSeriesClick = { pane.open(it, WorkPaneKind.SERIES, dual, onOpenSeries) },
+                    modifier = modifier,
+                )
+                else -> CreatorProfileCard(
+                    profile = work.toCreatorProfile(),
+                    onToggleFollow = { viewModel.toggleFollowRelatedUser(work.id, it) },
+                    onClick = { onOpenUser(work.id) },
+                )
             }
         },
         detailPane = {
@@ -204,36 +101,18 @@ fun UserRoute(
                 onSearchTag, novelDetailPane, seriesDetailPane,
             )
         },
-    )
-
-    if (showBlockConfirm) {
-        val targetName = user?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.user_title_default)
-        ConfirmDialog(
-            title = stringResource(R.string.user_block_confirm_title, targetName),
-            message = stringResource(R.string.user_block_confirm_message),
-            confirmText = stringResource(R.string.user_block),
-            confirmEnabled = !isBlocking && !isBlocked,
-            variant = ConfirmDialogVariant.DANGER,
-            onConfirm = {
-                showBlockConfirm = false
-                viewModel.toggleBlock()
-            },
-            onDismiss = { showBlockConfirm = false },
-        )
-    }
-
-    if (showBatchSheet) {
-        user?.let { currentUser ->
+        batch = { user, dismiss ->
+            val active by viewModel.activeBatch.collectAsStateWithLifecycle()
             UserBatchDownloadSheet(
-                user = currentUser,
-                activeBatch = activeBatch,
+                user, activeBatch = active,
                 onStart = { spec ->
-                    showBatchSheet = false
+                    dismiss()
                     viewModel.startBatchDownload(spec)
                 },
                 onOpenDownloads = onOpenDownloads,
-                onDismiss = { showBatchSheet = false },
+                onDismiss = dismiss,
             )
-        }
-    }
+        },
+        messages = { NotificationHost(host, modifier = Modifier.navigationBarsPadding()) },
+    )
 }

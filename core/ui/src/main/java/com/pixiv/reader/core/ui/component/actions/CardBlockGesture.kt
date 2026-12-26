@@ -1,6 +1,13 @@
 package com.pixiv.reader.core.ui.component.actions
 
-import com.pixiv.reader.core.common.config.matchesBlock
+import com.pixiv.reader.core.ui.component.card.CardControls
+import com.pixiv.reader.core.ui.component.card.rememberCardControls
+import com.pixiv.reader.core.ui.component.detail.HeroSeed
+import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
+import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
+import com.pixiv.reader.core.ui.component.detail.illustCoverKey
+import com.pixiv.reader.core.ui.component.detail.novelCoverKey
+import com.google.gson.Gson
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -9,84 +16,67 @@ import androidx.compose.ui.platform.LocalResources
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.ui.R
 
-internal class CardBlockRules(
-    private val blockedIds: Set<String> = emptySet(),
-    private val blockedUserIds: Set<Long> = emptySet(),
-    private val mutedTags: Set<String> = emptySet(),
-) {
-    fun blocks(illust: Illust): Boolean =
-        blocks<com.pixiv.api.model.Tag?>("illust", illust.id, illust.user?.id, illust.is_muted == true, illust.tags.orEmpty()) {
-            it?.name?.takeIf(String::isNotBlank) ?: it?.translated_name
-        }
-
-    inline fun <T> blocks(
-        type: String,
-        id: Long,
-        authorId: Long?,
-        serverMuted: Boolean,
-        tags: List<T>,
-        tagName: (T) -> String?,
-    ): Boolean = matchesBlock(
-        serverMuted, if (blockedIds.isEmpty()) null else "$type:$id", authorId, tags,
-        blockedIds, blockedUserIds, mutedTags, normalized = true, tagName,
-    )
-
-    companion object {
-        val Empty = CardBlockRules()
+internal fun CardBlockRules.blocks(illust: Illust): Boolean =
+    blocks<com.pixiv.api.model.Tag?>("illust", illust.id, illust.user?.id, illust.is_muted == true, illust.tags.orEmpty()) {
+        it?.name?.takeIf(String::isNotBlank) ?: it?.translated_name
     }
-}
 
-/**
- * 屏蔽态首次点击改为「临时显示」且不透传原点击；已临时显示后再点击只弹提示，因为卡片仍在屏蔽名单内，
- * 直开详情会被拦下（需先长按菜单取消屏蔽）。长按则弹全局动作菜单（稍后再看/屏蔽）。
- */
+private val payloadGson = Gson()
+
 @Composable
-internal fun rememberCardBlockGesture(
-    targetType: String,
+internal fun androidCardControls(
     targetId: Long,
-    title: () -> String?,
-    payload: () -> String?,
+    title: String?,
+    coverUrl: String?,
+    authorId: Long?,
+    authorName: String?,
+    tags: List<String>,
+    serverMuted: Boolean,
+    favorite: Boolean,
+    localOnly: Boolean,
+    payload: () -> Any,
     onClick: () -> Unit,
-    coverUrl: () -> String? = { null },
-    authorId: Long? = null,
-    authorName: () -> String? = { null },
-    tags: List<String> = emptyList(),
-    serverMuted: Boolean = false,
+    onToggle: ((Boolean) -> Unit)?,
+    onUnknown: (() -> Unit)?,
     illust: Illust? = null,
-    isBookmarked: Boolean? = false,
-    localOnly: Boolean = false,
-): CardBlockGesture {
+    aspectRatio: Float? = 3f / 4f,
+    preview: Boolean = true,
+): CardControls {
+    val novel = illust == null
+    val type = if (novel) "novel" else "illust"
+    val favorites = LocalFavoriteState.current
+    val overrides = if (novel) favorites?.novelBookmarks else favorites?.illustBookmarks
+    val confirmed by remember(overrides, targetId) { derivedStateOf { overrides?.value?.get(targetId) } }
     val controller = LocalCardActionsHost.current
     val resources = LocalResources.current
-    val rawBlocked by remember(controller, targetType, targetId, authorId, serverMuted, tags) {
+    val hero = LocalHeroMorphEnabled.current
+    val blocked by remember(controller, type, targetId, authorId, serverMuted, tags) {
         derivedStateOf {
             val rules = controller?.blockRules ?: CardBlockRules.Empty
-            rules.blocks(targetType, targetId, authorId, serverMuted, tags) { it }
+            rules.blocks(type, targetId, authorId, serverMuted, tags) { it }
         }
     }
-    return rememberBlockedCard(
-        key = "$targetType:$targetId",
-        blocked = rawBlocked,
-        onClick = onClick,
+    return rememberCardControls(
+        key = "$type:$targetId", blocked = blocked, initial = favorite, confirmed = confirmed,
+        onClick = {
+            if (preview) HeroSeedStore.seed(
+                if (novel) novelCoverKey(targetId) else illustCoverKey(targetId),
+                HeroSeed(coverUrl.orEmpty(), aspectRatio, title, authorName), activateHero = hero,
+            )
+            onClick()
+        },
         onBlocked = { controller?.showMessage(resources.getString(R.string.card_msg_blocked_no_detail)) },
-        onLongClick = controller?.let { c ->
-            {
-                c.show(
-                    CardActionTarget(
-                        targetType = targetType,
-                        targetId = targetId,
-                        title = title(),
-                        payloadProvider = payload,
-                        coverUrl = coverUrl(),
-                        authorId = authorId,
-                        authorName = authorName(),
-                        tags = tags,
-                        illust = illust,
-                        isBookmarked = isBookmarked,
-                        localOnly = localOnly,
-                    ),
-                )
+        onMenu = controller?.let { host ->
+            { checked ->
+                host.show(CardActionTarget(
+                    targetType = type, targetId = targetId, title = title, coverUrl = coverUrl,
+                    authorId = authorId, authorName = authorName, tags = tags, illust = illust,
+                    payloadProvider = { payloadGson.toJson(payload()) }, isBookmarked = checked, localOnly = localOnly,
+                ))
             }
         },
+        onToggle = onToggle?.takeUnless { localOnly || targetId <= 0L },
+        onEdit = controller?.let { host -> { checked -> host.openQuickBookmark(type, targetId, checked) } },
+        onUnknown = onUnknown, localFeedback = favorites == null && LocalFavoriteActions.current == null,
     )
 }

@@ -1,275 +1,114 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.detail.state.DetailSnapshot
+import com.pixiv.reader.core.detail.state.RelatedWorks
+import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.list.asPage
+import com.pixiv.reader.core.network.download.UgoiraExportFormat
+import com.pixiv.reader.feature.illust.IllustDetailPage
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.ui.WindowSizeClass
-import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.ui.component.detail.*
-import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
-import com.pixiv.reader.core.ui.component.image.ImagePageId
-import com.pixiv.reader.core.ui.component.image.PageMeasurements
 import com.pixiv.reader.core.ui.component.layout.*
-import com.pixiv.reader.core.ui.component.layout.DetailPageScaffold
-import com.pixiv.reader.core.ui.theme.*
-import com.pixiv.reader.feature.illust.IllustActionBar
-import com.pixiv.reader.feature.illust.IllustTitleBar
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun IllustrationDetail(
     work: Work,
-    loaded: Boolean,
+    state: DetailSnapshot<Work>,
+    controls: DetailControls,
+    related: RelatedWorks<Work>,
     onRelated: ((Work) -> Unit)?,
     onComments: () -> Unit,
-    onBookmarkOptions: () -> Unit,
     onClose: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
-    val account by app.accounts.state.collectAsState()
-    val author = work.creator
     val strings = defaultIllustDetailStrings()
     val animated = work.kind == Kind.UGOIRA
-    val count = if (animated) 1 else maxOf(work.pages.size, work.originals.size, 1)
-    val pager = rememberPagerState { count }
-    val hasPager = animated || work.cover != null || work.pages.isNotEmpty() || work.originals.isNotEmpty()
-    val scope = rememberCoroutineScope()
-    val related = remember(work.id, app.catalog, prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers, prefs.blockedWorks) {
-        newController(app, Query(Feed.RELATED, id = work.id), prefs)
-    }
-    val state by related.collectFeedState()
-    LaunchedEffect(loaded, related) { if (loaded) related.load() }
-    val items = remember(work.id, state.items) {
-        state.items.filter { it.isImage && it.id != work.id }.distinctBy { it.id }
-    }
-    val menu = remember { WorkMenu() }
-    WorkMenuHost(menu)
-    val openViewer: (Int) -> Unit = { app.navigate(Destination.Viewer(work, it)) }
-    val bookmark = { app.bookmark(work, !work.bookmarked, prefs.privateFavorites) }
     val inline = onRelated != null
     val compact = currentWindowSizeClass() == WindowSizeClass.Compact
-    val grid = rememberLazyStaggeredGridState()
-    val panel = remember(work.key) { BottomBarPanelState() }
-    val favoriteScale = rememberFavoriteBounceScale(work.id, work.bookmarked)
-    var expanded by remember(work.key) { mutableStateOf(false) }
-    val reverse = ViewerPage(work, pager.currentPage, count).image(false)
-    val series = work.seriesId?.takeIf { it > 0 }
-    var initialWatch by remember(series) { mutableStateOf(false) }
-    val watching = app.watchState(series, novel = false, initialWatch)
-    val showSeriesAction = !inline || floatingDetailActionsEnabled
-    LaunchedEffect(series, showSeriesAction) {
-        if (series == null || !showSeriesAction) return@LaunchedEffect
-        try {
-            val page = app.catalog.fetch(Query(Feed.MANGA_SERIES, id = series))
-            initialWatch = page.watched == true
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            // 查询追更状态失败不影响作品本身。
-        }
+    val loaded = state.work != null
+    val page by related.state.collectAsState()
+    val menu = remember(work.key) { WorkMenu() }
+    WorkMenuHost(menu)
+    val viewer: (Int) -> Unit = { app.navigate(Destination.Viewer(work, it)) }
+    val seed = remember(work.key) {
+        previewSeed(work.cover ?: work.pages.firstOrNull(), work.width, work.height, work.title, work.creator.name)
     }
-    val back = {
-        when {
-            expanded -> expanded = false
-            panel.expanded -> panel.dismiss()
-            else -> onClose()
-        }
-    }
-    BackHandler(!inline && (expanded || panel.expanded), back)
-    fun download(format: ExportFormat) {
+    fun download(format: UgoiraExportFormat) {
         app.runTask {
-            app.downloads.enqueue(work, if (animated) format.value.lowercase() else "original")
+            app.downloads.enqueue(work, if (animated) format.export.value.lowercase() else "original")
             app.message(Res.string.desktop_queue_added)
         }
     }
-    val toggleWatchlist: () -> Unit = {
-        if (series != null) app.watch(series, novel = false, enabled = !watching.isOn)
-    }
-    val paneActions = if (inline && loaded) {
-        illustDetailActions(
-            isBookmarked = work.bookmarked,
-            isBookmarking = app.busy(work),
-            isPrivateBookmark = app.privateBookmark(work),
-            favoriteScale = favoriteScale,
-            seriesWatchlistState = watching,
-            onToggleWatchlist = if (series != null) toggleWatchlist else null,
-            onToggleBookmark = bookmark,
-            onBookmarkLongClick = onBookmarkOptions,
-            onFullscreen = { openViewer(pager.currentPage) },
-            onDownload = { download(ExportFormat.MP4) },
-            onOpenComments = onComments,
-            paneStrings = strings,
-        )
-    } else emptyList()
-    val body: @Composable (Dp) -> Unit = { detailPadding ->
-        if (!loaded && !hasPager) IllustDetailSkeleton() else {
-            IllustDetailGrid(
-                currentIllustId = work.id,
-                strings = strings,
-                hasPager = hasPager,
-                canShowRelated = loaded,
-                filteredRelated = items,
-                hiddenCount = 0,
-                relatedId = { it.id },
-                animated = { it.kind == Kind.UGOIRA },
-                relatedIsLoading = !state.loaded && state.busy,
-                relatedIsLoadingMore = state.loaded && state.busy,
-                relatedHasMore = state.cursor != null,
-                relatedError = if (state.error) stringResource(Res.string.load_more_failed_retry) else null,
-                onLoadMoreRelated = { scope.launch { related.load(true) } },
-                onRetryRelated = { scope.launch { related.load(state.cursor != null) } },
-                gridState = grid,
-                bottomContentPadding = detailPadding,
-                modifier = Modifier.fillMaxSize(),
-                pager = {
-                    val display = LocalIllustDisplayConfig.current
-                    val original = display.shouldUseOriginalDetail()
-                    val ratios = remember(work.id) { PageMeasurements() }
-                    val index = pager.currentPage.coerceIn(0, count - 1)
-                    val current = ViewerPage(work, index, count).image(original)
-                    val identity = ImagePageId(work.id, index, current)
-                    val fallback = coverAspectRatio(work.width, work.height) ?: 1.5f
-                    IllustPagerFrame(
-                        illustId = work.id,
-                        pager = pager,
-                        effectiveRatio = ratios.ratio(identity, null, fallback),
-                        containerColor = if (ratios[identity] == null) MaterialTheme.colorScheme.surface else Color.Black,
-                        placeholderOnly = !loaded,
-                        strings = strings,
-                        onOpenViewer = openViewer,
-                        onDoubleTapFavorite = if (display.doubleTapBookmark) ({
-                            if (!work.bookmarked && !app.busy(work)) bookmark()
-                        }) else null,
-                        pagerModifier = Modifier.contextMenu(loaded && !animated) { menu.actions = work },
-                        placeholder = {
-                            PixivImage(work.cover, Modifier.fillMaxSize(), work.title, ContentScale.Fit, transparent = true)
-                        },
-                    ) { page, _ ->
-                        if (animated) {
-                            AnimatedWork(work, playing = true, modifier = Modifier.fillMaxSize(), inViewer = false)
-                        } else {
-                            val url = ViewerPage(work, page, count).image(original)
-                            val pageId = ImagePageId(work.id, page, url)
-                            val preview = page == 0 && url != work.cover && work.cover != null && ratios[pageId] == null
-                            Box(Modifier.fillMaxSize()) {
-                                if (preview) PixivImage(work.cover, Modifier.fillMaxSize(), null, ContentScale.Fit, transparent = true)
-                                PixivImage(
-                                    url, Modifier.fillMaxSize(), work.title, ContentScale.Fit,
-                                    showProgress = !preview, transparent = true,
-                                    onLoaded = { width, height ->
-                                        ratios.record(pageId, width, height)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-                info = {
-                    if (!loaded) {
-                        IllustInfoSkeleton(title = work.title, author = author.name)
-                    } else {
-                        IllustInfoLayout(
-                            illustId = work.id,
-                            title = work.title,
-                            authorId = author.id.takeIf { it > 0 },
-                            authorName = author.name,
-                            avatarUrl = author.avatar,
-                            views = app.actions.count(work.views),
-                            bookmarks = app.actions.count(work.favorites),
-                            pageCount = work.pageCount,
-                            allTags = work.tags,
-                            strings = strings,
-                            onOpenUser = { app.navigate(Destination.Detail(Work(it, Kind.USER, author.name, author, author.avatar))) },
-                            onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH, it))) },
-                            isAuthorFollowed = author.followed,
-                            isAuthorFollowing = author.id <= 0 || author.id == account.active?.uid || app.busy("follow:${author.id}"),
-                            onToggleFollowAuthor = { app.follow(author) },
-                            paneActions = paneActions,
-                            onOpenBookmarkUsers = if (work.favorites > 0) ({
-                                app.navigate(Destination.Listing(Query(Feed.BOOKMARK_USERS, id = work.id)))
-                            }) else null,
-                        ) {
-                            WorkCaption(work, expandable = inline || compact)
-                            if (inline) work.seriesId?.let { SeriesLink(work, it) }
-                        }
-                    }
-                },
-                card = { item, modifier ->
-                    WorkCard(
-                        item, menu, prefs.compact, blocked = item.blockKey in prefs.blockedWorks,
-                        selected = false, selecting = false, rank = null, following = false,
-                        open = onRelated ?: { app.navigate(Destination.Detail(it)) }, modifier = modifier,
-                    )
-                },
-            )
+    @Composable
+    fun Content(paging: IllustDetailPagingState, padding: Dp) {
+        if (!loaded && state.error != null) {
+            ErrorBox(strings.loadRetry, onRetry)
+            return
         }
-    }
-    if (inline) {
-        DetailActionOverlay(paneActions, content = body)
-        return
-    }
-    val controller = rememberBottomBarAutoHideController()
-    LaunchedEffect(work.key, LocalBottomNavBarStyle.current) { controller.show() }
-    DetailPageScaffold(
-        connection = controller.connection,
-        topBar = {
-            IllustTitleBar(
-                onBack = back,
-                sessionIndex = 0,
-                sessionSize = 1,
-                panelState = panel,
-                menuExpanded = expanded,
-                onMenuChange = { expanded = it },
-                loaded = loaded,
-                isAnimated = animated,
-                isBookmarked = work.bookmarked,
-                reverseImageUrl = reverse,
-                onDownload = { download(it.export) },
-                onToggleBookmark = bookmark,
-                onOpenBookmarkSettings = onBookmarkOptions,
-            )
-        },
-    ) { detailPadding ->
-        AdaptiveContentBox { body(detailPadding) }
-        if (loaded) IllustActionBar(
-            isBookmarked = work.bookmarked,
-            isBookmarking = app.busy(work),
-            isPrivateBookmark = app.privateBookmark(work),
-            favoriteScale = favoriteScale,
-            seriesId = series,
-            seriesWatchlistState = watching,
-            pageCount = count,
-            currentPage = pager.currentPage,
-            isAnimated = animated,
-            reverseImageUrl = reverse,
-            panelState = panel,
-            visible = controller.isVisible,
-            quickActionsEnabled = !pager.isScrollInProgress && !expanded,
-            onSelectPage = { page ->
-                pager.requestScrollToPage(page)
-                grid.requestScrollToItem(0)
+        if (!loaded && seed == null) {
+            IllustDetailSkeleton()
+            return
+        }
+        ArtworkContent(
+            id = work.id, loaded = loaded, animated = animated, hasPager = seed != null || state.pages.isNotEmpty(),
+            seed = seed, strings = strings, paging = paging, inline = inline, padding = padding,
+            related = page.asPage(loaded, stringResource(Res.string.load_more_failed_retry), if (loaded) page.items else emptyList()),
+            relatedId = Work::id, isAnimated = { it.kind == Kind.UGOIRA },
+            onRetryRelated = related::retry, onLoadMoreRelated = related::more,
+            bookmarked = controls.bookmarked, bookmarking = controls.bookmarking, privateOnly = controls.privateOnly,
+            watch = controls.watch, onWatch = controls.toggleWatch.takeIf { (work.seriesId ?: 0) > 0 },
+            onBookmark = controls.bookmark, onEdit = controls.edit,
+            onDownload = { download(UgoiraExportFormat.MP4) }, onOpenViewer = viewer, onComments = onComments,
+            pager = { doubleTap ->
+                ArtworkPager(
+                    pages = state.pages, state = paging.pagerState, illustId = work.id,
+                    onPageChange = {}, onOpenViewer = viewer, onDoubleTapFavorite = doubleTap,
+                    strings = strings, placeholderUrl = work.cover, seed = seed,
+                    fallbackRatio = coverAspectRatio(work.width, work.height),
+                    gestures = Modifier.contextMenu(loaded && !animated) { menu.actions = work },
+                    loadingAnimation = animated, playingAnimation = animated,
+                    image = { url, success, failed ->
+                        PixivImage(url, Modifier.fillMaxSize(), work.title, ContentScale.Fit,
+                            transparent = true, onLoaded = success, onFailed = failed)
+                    },
+                    animation = { if (animated) AnimatedWork(work, playing = true, modifier = Modifier.fillMaxSize(), inViewer = false) },
+                )
             },
-            onFullscreen = { openViewer(pager.currentPage) },
-            onOpenBookmarkSettings = onBookmarkOptions,
-            onToggleBookmark = bookmark,
-            onToggleWatchlist = toggleWatchlist,
-            onDownload = { download(it.export) },
-            onOpenComments = onComments,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            info = { actions ->
+                ArtworkInfo(
+                    work, strings, app.actions::count, onOpenUser = { app.openDetail(it, Kind.USER) },
+                    onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH, it))) },
+                    followed = controls.followed, following = controls.following, onFollow = controls.follow,
+                    actions = actions, expandable = inline || compact,
+                    onOpenIllust = { app.openDetail(it, Kind.ILLUST) }, onOpenNovel = { app.openDetail(it, Kind.NOVEL) },
+                    onOpenBookmarkUsers = { app.navigate(Destination.Listing(Query(Feed.BOOKMARK_USERS, id = work.id))) },
+                    onOpenUrl = app::openCaptionLink,
+                ) { if (inline) work.seriesId?.let { SeriesLink(work, it) } }
+            },
+            card = { item, modifier ->
+                WorkCard(
+                    item, menu, prefs.compact, blocked = item.blockKey in prefs.blockedWorks,
+                    selected = false, selecting = false, rank = null, following = false,
+                    open = onRelated ?: { app.navigate(Destination.Detail(it)) }, modifier = modifier,
+                )
+            },
         )
+    }
+    if (inline) key(work.key) { Content(rememberIllustDetailPagingState(state.pages.size), 0.dp) }
+    else IllustDetailPage(state, controls, seed, onClose, viewer, onComments, ::download) { _, paging, padding ->
+        Content(paging, padding)
     }
 }

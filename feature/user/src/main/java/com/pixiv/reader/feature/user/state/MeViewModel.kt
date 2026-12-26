@@ -118,7 +118,7 @@ class MeViewModel @Inject constructor(
         textTranslator.testTranslation(draft, sampleText)
 
     /**
-     * 存在 ≠ 有效：cookie 过期后原生首页按 401 引导重登（FanboxHomeViewModel）。
+     * 存在 ≠ 有效：cookie 过期后原生首页按 401 引导重登（FanboxViewModel）。
      */
     fun hasFanboxSession(): Boolean = fanboxRepository.hasSession()
 

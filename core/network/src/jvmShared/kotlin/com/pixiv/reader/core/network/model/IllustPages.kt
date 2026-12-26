@@ -5,15 +5,6 @@ import com.pixiv.api.model.ImageUrls
 import com.pixiv.api.model.MetaPage
 import com.pixiv.reader.core.common.config.detailImage
 
-data class IllustPageInfo(
-    val displayUrl: String?,
-    val originalUrl: String?,
-    val width: Int = 0,
-    val height: Int = 0,
-) {
-    fun image(preferOriginal: Boolean) = detailImage(displayUrl, originalUrl, preferOriginal)
-}
-
 // 缺图保留原槽位。只有第一页能使用作品尺寸，预览地址不写入原图快照。
 fun Illust.toPages(): List<IllustPageInfo> {
     val pages: List<MetaPage?> = meta_pages.orEmpty()

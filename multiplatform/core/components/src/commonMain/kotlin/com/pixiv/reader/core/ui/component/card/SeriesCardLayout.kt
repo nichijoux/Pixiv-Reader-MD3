@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.card
 
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,6 +53,15 @@ data class SeriesCardData(
     val authorName: String? = null,
     val authorAvatarUrl: String? = null,
     val updatedAt: String? = null,
+)
+
+fun Work.seriesCard(info: SeriesDetailInfo? = null, mangaCover: String? = null) = SeriesCardData(
+    title = title, caption = caption.takeIf(String::isNotBlank) ?: info?.caption,
+    coverUrl = mangaCover ?: info?.coverUrl ?: cover, partsCount = pageCount,
+    totalChars = wordCount.takeIf { it > 0 } ?: info?.totalChars ?: 0,
+    isConcluded = concluded ?: info?.isConcluded,
+    authorName = creator.name.takeIf(String::isNotBlank), authorAvatarUrl = creator.avatar,
+    updatedAt = (date.takeIf(String::isNotBlank) ?: info?.updatedAt)?.take(10),
 )
 
 @OptIn(ExperimentalLayoutApi::class)

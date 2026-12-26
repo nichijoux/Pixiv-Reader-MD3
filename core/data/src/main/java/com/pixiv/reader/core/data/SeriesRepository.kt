@@ -14,14 +14,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 
-internal class SeriesCaches(val generation: Long = 0L) {
-    // 漫画和小说的系列 ID 分属不同命名空间，缓存和在途请求都不能混用。
-    val novelCache = SeriesDetailCache()
-    val novels = SeriesDetailLoader(novelCache)
-    val mangaCache = SeriesDetailCache()
-    val manga = SeriesDetailLoader(mangaCache)
-}
-
 @Singleton
 class SeriesRepository internal constructor(
     private val api: () -> AppApi,
@@ -73,7 +65,7 @@ class SeriesRepository internal constructor(
         concurrency: Int = 6,
         forceRefresh: Boolean = false,
     ) = currentCaches().run {
-        novels.backfillInfos(target, ids, concurrency, forceRefresh) { id ->
+        fill(ids, target, true, concurrency, forceRefresh) { id ->
             request { it.novelSeriesPage(id) }.toDetailInfo()
         }
     }

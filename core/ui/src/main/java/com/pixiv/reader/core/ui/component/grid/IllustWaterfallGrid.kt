@@ -68,23 +68,34 @@ fun IllustWaterfallGrid(
         visible = if (contentFilter.isActive) ({ contentFilter.accepts(it) }) else null,
         onLoadMore = onLoadMore,
     ) { illust, visibleIllusts ->
-        val coverHeight: Dp = fallbackCoverHeight(illust.id)
-        IllustCard(
-            illust = illust,
-            onClick = { onItemClick(illust.id) },
-            browseItems = { visibleIllusts },
-            coverHeight = coverHeight,
-            onToggleFavorite = onToggleFavorite?.let { cb -> { fav -> cb(illust.id, fav) } },
-            onBookmarkUnknown = onBookmarkUnknown?.let { cb -> { cb(illust.id) } },
-            onOpenAuthor = onOpenUser?.let { cb ->
-                { illust.user?.id?.let(cb) }
-            } ?: {},
-            onTagClick = onTagClick,
-            ugoiraLoader = ugoiraLoader,
-            selectionMode = selectionMode,
-            selected = illust.id in selectedIds,
-            onToggleSelect = onToggleSelect?.let { cb -> { cb(illust.id) } },
-            modifier = Modifier.fillMaxWidth(),
+        GridIllustCard(
+            illust, visibleIllusts, onItemClick, onToggleFavorite, onOpenUser, onTagClick,
+            ugoiraLoader, selectionMode, selectedIds, onToggleSelect, onBookmarkUnknown,
         )
     }
+}
+
+@Composable
+fun GridIllustCard(
+    illust: Illust,
+    visible: List<Illust>,
+    onItemClick: (Long) -> Unit,
+    onToggleFavorite: ((Long, Boolean) -> Unit)?,
+    onOpenUser: ((Long) -> Unit)?,
+    onTagClick: ((String) -> Unit)?,
+    ugoiraLoader: UgoiraLoader? = null,
+    selectionMode: Boolean = false,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelect: ((Long) -> Unit)? = null,
+    onBookmarkUnknown: ((Long) -> Unit)? = null,
+) {
+    IllustCard(
+        illust, { onItemClick(illust.id) }, Modifier.fillMaxWidth(), fallbackCoverHeight(illust.id),
+        onToggleFavorite = onToggleFavorite?.let { cb -> { fav -> cb(illust.id, fav) } },
+        onBookmarkUnknown = onBookmarkUnknown?.let { cb -> { cb(illust.id) } },
+        onOpenAuthor = { onOpenUser?.let { open -> illust.user?.id?.let(open) } },
+        onTagClick = onTagClick, ugoiraLoader = ugoiraLoader, browseItems = { visible },
+        selectionMode = selectionMode, selected = illust.id in selectedIds,
+        onToggleSelect = onToggleSelect?.let { cb -> { cb(illust.id) } },
+    )
 }

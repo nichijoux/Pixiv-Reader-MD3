@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.detail.state
 
+import com.pixiv.reader.shared.Creator
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.Kind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -55,6 +58,37 @@ class DetailLoadingTest {
         previous.join()
         assertEquals(listOf("card", "retry", "full"), shown)
         assertTrue(write())
+    }
+
+    @Test fun reusedIdKeepsTypedCacheAndIgnoresLateSeriesPreview() = runTest {
+        val author = Creator(31, "画师")
+        val image = Work(9, Kind.ILLUST, "图", author, seriesId = 1)
+        val novel = Work(9, Kind.NOVEL, "书", author, seriesId = 1)
+        val release = CompletableDeferred<Unit>()
+        val pending = CompletableDeferred<Unit>()
+        val requests = mutableListOf(image, novel)
+        var visits = 0
+        val controller = DetailController<Work>(
+            this, 0, "illust", fetch = { requests.removeAt(0) }, project = { it },
+            rememberVisit = {}, cacheLimit = 2,
+            loadSeries = { _, _ ->
+                if (++visits == 1) {
+                    pending.complete(Unit)
+                    withContext(NonCancellable) { release.await() }
+                    DetailSeries(false)
+                } else DetailSeries(true)
+            },
+        )
+        controller.switchTo(9)
+        pending.await()
+        controller.switchTo(9, "novel")
+        assertEquals(novel, controller.state.value.work)
+        controller.switchTo(9, "illust")
+        release.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertEquals(image, controller.state.value.work)
+        assertTrue(controller.state.value.series?.watching == true)
+        assertTrue(requests.isEmpty())
     }
 
     @Test fun closingThePageDiscardsAnUncooperativeResult() = runTest {

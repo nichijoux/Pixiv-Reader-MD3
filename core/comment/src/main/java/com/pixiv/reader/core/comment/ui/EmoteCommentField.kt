@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.comment.ui
 
+import com.pixiv.reader.core.comment.data.draftSegments
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -84,13 +85,7 @@ class EmoteFieldHandle internal constructor() : CommentEditor {
     }
 }
 
-/**
- * AndroidView 包装原生 [EditText]：中文拼音组合输入、光标与选区均为原生行为；缓冲区内每个表情/提及为
- * 1 个 [EMOTE_SENTINEL] 占位字符 + Span，退格一次即整块删除。对外仍以含 `(tag)` / `@昵称 ` 的纯文本草稿
- * 经 [onDraftChange] 双向同步（发布 API 协议不变）；表情图经 Coil 全局 loader（带 Referer）异步加载。
- *
- * 视觉由 Compose 侧注入：容器描边在外层完成，本组件只负责文字/hint 配色。
- */
+/** IME 和选区使用原生缓冲区，表情与提及各占一个字符，退格一次删除整个跨度。 */
 @Composable
 fun EmoteCommentField(
     draft: String,
@@ -207,36 +202,14 @@ private fun applyDraft(
 }
 
 /** 占位字符按 Span 还原，孤儿占位符丢弃。 */
-internal fun Editable.toSegments(): List<EmoteSegment> {
-    val segments = mutableListOf<EmoteSegment>()
-    val textBuffer = StringBuilder()
-    fun flush() {
-        if (textBuffer.isNotEmpty()) {
-            segments += EmoteSegment.Text(textBuffer.toString())
-            textBuffer.clear()
-        }
+internal fun Editable.toSegments(): List<EmoteSegment> = draftSegments(this) { append ->
+    for (index in indices) {
+        if (this[index] != EMOTE_SENTINEL) continue
+        val emote = getSpans(index, index + 1, EmoteImageSpan::class.java).firstOrNull()
+        val segment = if (emote != null) EmoteSegment.Emote(emote.tag)
+        else getSpans(index, index + 1, ReplyChipSpan::class.java).firstOrNull()?.let { EmoteSegment.Mention(it.name) }
+        append(index, index + 1, segment)
     }
-    for (i in 0 until length) {
-        if (this[i] == EMOTE_SENTINEL) {
-            val emote = getSpans(i, i + 1, EmoteImageSpan::class.java).firstOrNull()
-            val chip = getSpans(i, i + 1, ReplyChipSpan::class.java).firstOrNull()
-            when {
-                emote != null -> {
-                    flush()
-                    segments += EmoteSegment.Emote(emote.tag)
-                }
-                chip != null -> {
-                    flush()
-                    segments += EmoteSegment.Mention(chip.name)
-                }
-                else -> {} // 无 Span 的孤儿占位符直接丢弃，避免 \uFFFC 混入草稿文本
-            }
-        } else {
-            textBuffer.append(this[i])
-        }
-    }
-    flush()
-    return segments
 }
 
 internal fun Editable.toDraftText(): String = toSegments().toDraftText()

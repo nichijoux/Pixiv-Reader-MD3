@@ -31,10 +31,10 @@ class ComicSearchPagingTest {
                 else -> error("unexpected page: $keyword/$page")
             }
         }
-        state.loadComicSearch("A", fetch)
+        state.controller.loadComicSearch("A", fetch)
         val oldJob = launch { state.loadMore() }
         runCurrent()
-        state.loadComicSearch("B", fetch)
+        state.controller.loadComicSearch("B", fetch)
         val newJob = launch { state.loadMore() }
         runCurrent()
 
@@ -55,7 +55,7 @@ class ComicSearchPagingTest {
         val state = PagedState<ComicWork> { it.id }
         val calls = mutableListOf<Int>()
         var failed = false
-        state.loadComicSearch("A") { _, page ->
+        state.controller.loadComicSearch("A") { _, page ->
             calls += page
             if (page == 2 && !failed) {
                 failed = true
@@ -76,10 +76,10 @@ class ComicSearchPagingTest {
     @Test
     fun `首载失败后使用相同入口重试并从第一页恢复游标`() = runTest {
         val state = PagedState<ComicWork> { it.id }
-        state.loadComicSearch("A") { _, _ -> error("failed") }
+        state.controller.loadComicSearch("A") { _, _ -> error("failed") }
         assertEquals("failed", state.error.value)
         val calls = mutableListOf<Int>()
-        state.loadComicSearch("A") { _, page ->
+        state.controller.loadComicSearch("A") { _, page ->
             calls += page
             if (page == 1) works(100L) else emptyList()
         }
@@ -95,7 +95,7 @@ class ComicSearchPagingTest {
         for (size in listOf(0, 29)) {
             val state = PagedState<ComicWork>()
             var calls = 0
-            state.loadComicSearch("A") { _, _ ->
+            state.controller.loadComicSearch("A") { _, _ ->
                 calls++
                 works(100L).take(size)
             }
@@ -110,13 +110,13 @@ class ComicSearchPagingTest {
         val state = PagedState<ComicWork> { it.id }
         val old = CompletableDeferred<List<ComicWork>>()
         val pages = mutableListOf<Int>()
-        state.loadComicSearch("A") { _, page ->
+        state.controller.loadComicSearch("A") { _, page ->
             pages += page
             if (page == 1) works(1L) else old.await()
         }
         val oldJob = launch { state.loadMore() }
         runCurrent()
-        state.loadComicSearch("A") { _, page ->
+        state.controller.loadComicSearch("A") { _, page ->
             pages += page
             if (page == 1) works(100L) else emptyList()
         }

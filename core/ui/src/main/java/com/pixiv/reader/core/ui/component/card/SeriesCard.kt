@@ -1,6 +1,6 @@
 package com.pixiv.reader.core.ui.component.card
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.pixiv.reader.core.network.model.watchWork
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.pixiv.api.model.WatchlistSeries
@@ -13,19 +13,8 @@ fun WatchlistSeries.toSeriesCardData(
     mangaCover: String? = null,
 ): SeriesCardData = if (isMasked) {
     SeriesCardData(title = maskedTitle)
-} else SeriesCardData(
-    title = title.orEmpty(),
-    caption = info?.caption,
-    coverUrl = mangaCover ?: info?.coverUrl,
-    partsCount = published_content_count,
-    totalChars = info?.totalChars ?: 0,
-    isConcluded = info?.isConcluded,
-    authorName = user?.name,
-    authorAvatarUrl = user?.profile_image_urls?.best(),
-    updatedAt = last_published_content_datetime?.take(10),
-)
+} else watchWork(novel = mangaCover == null).seriesCard(info, mangaCover)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SeriesCard(
     data: SeriesCardData,

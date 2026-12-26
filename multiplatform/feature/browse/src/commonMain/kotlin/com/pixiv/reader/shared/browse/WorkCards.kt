@@ -20,9 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.chooseCover
-import com.pixiv.reader.core.common.config.coverAspectRatio
-import com.pixiv.reader.core.common.model.NovelCardData
-import com.pixiv.reader.core.ui.component.actions.rememberBlockedCard
 import com.pixiv.reader.core.ui.component.card.*
 import com.pixiv.reader.core.ui.component.card.DownloadBadge
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
@@ -76,6 +73,23 @@ fun DownloadWorkCard(
 }
 
 @Composable
+internal fun FeedCard(
+    work: Work,
+    menu: WorkMenu,
+    prefs: Preferences,
+    selected: Boolean,
+    toggle: (() -> Unit)?,
+    open: (Work) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val click: (Work) -> Unit = if (toggle == null) open else ({ toggle() })
+    if (work.isImage || work.isNovel) {
+        WorkCard(work, menu, prefs.compact, work.blockKey in prefs.blockedWorks, selected, toggle != null,
+            null, false, click, modifier = modifier)
+    } else RowCard(work, selected, toggle != null, click)
+}
+
+@Composable
 internal fun WorkCard(
     seed: Work,
     menu: WorkMenu,
@@ -90,24 +104,22 @@ internal fun WorkCard(
     downloaded: Download? = null,
     downloadStatus: DownloadBadge = DownloadBadge.None,
     formatBadge: (@Composable () -> Unit)? = null,
+    onFavorite: ((Boolean) -> Unit)? = null,
 ) {
     val app = LocalApp.current
     val work = app.shown(seed)
     val actions = app.menuActions(work, menu.localOnly)
     val showMenu = { if (actions != null) menu.actions = work }
-    val block = rememberBlockedCard(work.key, blocked, { open(work) }, {
-        app.message(Res.string.card_msg_blocked_no_detail)
-    }, showMenu)
-    val known = !menu.stored || app.knownBookmark(work)
-    val bookmark = if (actions?.canBookmark != true) null else CardBookmark(
-        checked = known && work.bookmarked,
-        toggle = {
-            val privateOnly = app.library.preferences.value.privateFavorites
-            if (menu.stored) app.bookmarkStored(work, privateOnly)
-            else app.bookmark(work, !work.bookmarked, privateOnly)
-        },
-        edit = if (known) ({ menu.bookmark = work }) else null,
-        enabled = !app.busy(work),
+    val controls = rememberCardControls(
+        key = work.blockKey, blocked = blocked, initial = work.bookmarked,
+        confirmed = work.bookmarked.takeIf { !menu.stored || app.knownBookmark(work) },
+        onClick = { open(work) }, onBlocked = { app.message(Res.string.card_msg_blocked_no_detail) },
+        onMenu = if (actions == null) null else ({ showMenu() }),
+        onToggle = if (actions?.canBookmark != true) null else onFavorite ?: ({ checked ->
+            app.bookmark(work, checked, app.library.preferences.value.privateFavorites)
+        }),
+        onUnknown = if (menu.stored) ({ app.bookmarkStored(work, app.library.preferences.value.privateFavorites) }) else null,
+        onEdit = { menu.bookmark = work }, enabled = !app.busy(work),
     )
     val author = work.creator
     val openAuthor = {
@@ -118,13 +130,13 @@ internal fun WorkCard(
     }
     val gestures = modifier.contextMenu(!selecting && actions != null, showMenu)
     if (work.isImage) {
-        val tags = remember(work.tags) { work.tags.map(String::trim).filter(String::isNotBlank) }
-        IllustCardLayout(
-            resources = pixivCardResources,
-            title = work.title,
+        ArtworkCard(
+            work = work, controls = controls, onOpenAuthor = openAuthor, onTagClick = search,
+            formatCount = app.actions::count, compact = compact, coverHeight = fallbackCoverHeight(work.id),
+            modifier = gestures.fillMaxWidth(), rank = rank,
+            selectionMode = selecting, selected = selected, onToggleSelect = { open(work) },
             coverUrl = LocalIllustDisplayConfig.current.thumbQuality.chooseCover(work.cover, work.pages.firstOrNull()),
-            aspectRatio = coverAspectRatio(work.width, work.height),
-            coverHeight = fallbackCoverHeight(work.id),
+            download = downloadStatus,
             cover = if (downloaded == null) null else { image ->
                 // 缺页也保留本地封面槽，避免回退到远端封面或向加载器提交无效下标。
                 val page = remember(downloaded) {
@@ -132,55 +144,16 @@ internal fun WorkCard(
                 }
                 PixivImage(null, image, work.title, downloaded = page)
             },
-            download = downloadStatus,
-            author = if (author.id > 0 || author.name.isNotBlank()) CardAuthor(author.name, author.avatar) else null,
-            tags = tags,
-            isAi = work.ai,
-            pageCount = work.pageCount,
-            bookmarkCount = if (work.favorites > 0) app.actions.count(work.favorites) else null,
-            block = block,
-            bookmark = bookmark,
-            onOpenAuthor = openAuthor,
-            onTagClick = if (selecting) null else search,
-            modifier = gestures.fillMaxWidth(),
-            compact = compact,
-            rank = rank,
-            selectionMode = selecting,
-            selected = selected,
-            onToggleSelect = { open(work) },
         )
     } else {
-        val novel = remember(work) {
-            NovelCardData(
-                id = work.id, title = work.title, coverUrl = work.cardCover ?: work.cover,
-                authorId = author.id, authorName = author.name, authorAvatarUrl = author.avatar,
-                publishDate = work.date, seriesTitle = work.seriesTitle, seriesId = work.seriesId,
-                favoriteCount = work.favorites, wordCount = work.wordCount,
-                tags = work.cardTags ?: work.tags.take(6), isFavorite = work.bookmarked,
-                serverMuted = work.muted, isR18 = work.adult, isAi = work.ai,
-            )
-        }
-        NovelCardLayout(
-            resources = pixivCardResources,
-            novel = novel,
-            block = block,
-            bookmark = bookmark,
-            favoriteCount = app.actions.count(novel.favoriteCount),
-            wordCount = app.actions.count(novel.wordCount),
-            coverWidth = if (following) 88.dp else 104.dp,
-            showFavoriteCount = formatBadge == null,
-            coverBadge = formatBadge,
-            onOpenAuthor = openAuthor,
-            onTagClick = search,
+        NovelCardContent(
+            novel = remember(work) { work.novelCard() }, controls = controls, formatCount = app.actions::count,
+            coverWidth = if (following) 88.dp else 104.dp, showFavoriteCount = formatBadge == null,
+            coverBadge = formatBadge, onOpenAuthor = openAuthor, onTagClick = search,
             onSeriesClick = { app.navigate(Destination.Listing(Query(Feed.SERIES, id = it))) },
-            modifier = gestures,
-            rank = rank,
-            selectionMode = selecting,
-            selected = selected,
-            onToggleSelect = { open(work) },
-        ) {
-            if (!novel.coverUrl.isNullOrBlank()) PixivImage(novel.coverUrl, Modifier.fillMaxSize(), novel.title)
-        }
+            modifier = gestures, rank = rank, selectionMode = selecting,
+            selected = selected, onToggleSelect = { open(work) },
+        )
     }
 }
 
@@ -199,26 +172,19 @@ internal fun RowCard(seed: Work, selected: Boolean, selecting: Boolean, open: (W
     if (!selecting && person) {
         val prefs by app.library.preferences.collectAsState()
         val account by app.accounts.state.collectAsState()
-        val covers = remember(work.previews, prefs) {
-            work.previews.orEmpty().filter { it.allowedBy(prefs) }.mapNotNull { it.cardCover ?: it.cover }
-        }
         CreatorProfileLayout(
-            profile = CreatorProfile(author.id, author.name, author.avatar, covers, author.followed),
+            profile = remember(work, prefs) { work.creatorProfile { it.allowedBy(prefs) } },
             followed = author.followed,
             followEnabled = author.id > 0 && author.id != account.active?.uid && !app.busy("follow:${author.id}"),
             onToggle = { app.follow(author) },
             onClick = { open(work) },
-        ) { url, title, modifier -> PixivImage(url, modifier, title) }
+        )
         return
     }
     if (!selecting && work.kind == Kind.SERIES) {
         SeriesCardLayout(
             resources = pixivCardResources,
-            data = SeriesCardData(
-                title = work.title, caption = work.caption, coverUrl = work.cover,
-                partsCount = work.pageCount, totalChars = work.wordCount, isConcluded = work.concluded,
-                authorName = author.name, authorAvatarUrl = author.avatar, updatedAt = work.date.take(10),
-            ),
+            data = work.seriesCard(),
             formatCharacters = app.actions::novelCount,
             onClick = { open(work) },
             onOpenAuthor = {

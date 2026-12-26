@@ -1,19 +1,18 @@
 package com.pixiv.reader.feature.manga
 
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
+import com.pixiv.reader.core.ui.component.grid.GridIllustCard
+import com.pixiv.reader.core.ui.component.list.FeedPage
+import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.ui.component.grid.MangaChannels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
-import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
-import com.pixiv.reader.core.ui.component.grid.IllustrationFeed
-import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
@@ -35,57 +34,24 @@ fun MangaRoute(
 ) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshingTabs.collectAsStateWithLifecycle()
-    val isRefreshing = tab in refreshing
-    val positions = rememberSaveableStateHolder()
-    // 平板详情 pane 的选中 id；手机端不启用恒为 null
     val pane = rememberWorkDetailState(tab)
 
-    ListDetailScaffold(
-        selected = pane.selected,
-        onClose = pane::close,
-        topBar = {
-            MangaTopBar(
-                tab, viewModel::selectTab, onOpenWatchlist, onOpenMangaRanking, onOpenIllustRanking,
-                modifier = Modifier.heroReturnChrome(),
-            )
+    val filter = LocalContentFilter.current
+    MangaChannels<Illust>(
+        selected = pane.selected, onClose = pane::close, tab = tab, onSelect = viewModel::selectTab,
+        watchlist = onOpenWatchlist, mangaRanking = onOpenMangaRanking, illustRanking = onOpenIllustRanking,
+        feed = {
+            FeedPage(viewModel.pagedFor(tab).collectAsPagedUiState(),
+                { viewModel.load(tab) }, { viewModel.loadMore(tab) }, tab in refreshing)
         },
-        listContent = { detailPaneEnabled ->
-            // 切换漫画、插画或动图时，分别管理滚动位置和预取状态。
-            positions.SaveableStateProvider(tab.name) {
-                val page = viewModel.pagedFor(tab).collectAsPagedUiState()
-                IllustrationFeed(
-                    page = page,
-                    isRefreshing = isRefreshing,
-                    onRefresh = { viewModel.load(tab, refresh = true) },
-                    onRetry = { viewModel.load(tab) },
-                    mangaTab = tab,
-                    onOpenRanking = when (tab) {
-                        MangaContentType.MANGA -> onOpenMangaRanking
-                        MangaContentType.ILLUST -> onOpenIllustRanking
-                        MangaContentType.UGOIRA -> null
-                    },
-                ) { banner ->
-                    IllustWaterfallGrid(
-                        illusts = page.items,
-                        onItemClick = { id ->
-                            pane.open(id, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust)
-                        },
-                        onLoadMore = { viewModel.loadMore(tab) },
-                        hasMore = page.hasMore,
-                        isLoadingMore = page.isLoadingMore,
-                        error = page.error,
-                        onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
-                        onOpenUser = onOpenUser,
-                        ugoiraLoader = if (tab == MangaContentType.UGOIRA) viewModel.ugoiraLoader else null,
-                        header = banner,
-                        onTagClick = onSearchTag,
-                        scrollToTopKey = reselectKey,
-                        pinchToToggleCompactCard = true,
-                    )
-                }
-            }
+        refresh = { viewModel.load(tab, refresh = true) }, id = Illust::id, reselect = reselectKey,
+        filterKey = filter, visible = if (filter.isActive) filter::accepts else null,
+        card = { item, items, dual ->
+            GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, onOpenIllust) },
+                viewModel::toggleIllustFavorite, onOpenUser, onSearchTag,
+                ugoiraLoader = if (tab == MangaContentType.UGOIRA) viewModel.ugoiraLoader else null)
         },
-        detailPane = {
+        detail = {
             pane.Content { target ->
                 IllustDetailWithCommentsPane(
                     selectedId = target.id,

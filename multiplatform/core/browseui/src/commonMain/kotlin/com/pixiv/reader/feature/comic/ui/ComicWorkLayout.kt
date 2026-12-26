@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.comic.ui
 
+import androidx.compose.runtime.collectAsState
+import com.pixiv.reader.feature.comic.state.ComicWorkController
+import com.pixiv.reader.core.common.model.ComicChapter
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -85,6 +88,32 @@ import com.pixiv.reader.feature.comic.state.canRead
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import kotlinx.coroutines.launch
+
+@Composable
+fun ComicWorkPage(
+    controller: ComicWorkController,
+    onBack: () -> Unit,
+    onRead: (ComicChapter) -> Unit,
+    formatLikes: (Int) -> String,
+    parseColor: (String) -> Color?,
+    onLocked: (String) -> Unit,
+    snackbarHost: @Composable () -> Unit = {},
+) {
+    val work by controller.work.result.collectAsState()
+    val episodes by controller.chapters.collectAsState()
+    val locked = stringResource(Res.string.comic_locked_toast)
+    ComicWorkLayout(
+        onBack = onBack, work = work, episodes = episodes,
+        onOpenReader = { id ->
+            val first = (controller.work.result.value as? LoadState.Content)?.data?.firstEpisode
+            val chapter = controller.chapters.value.readableChapter(id, first)
+            if (chapter == null) onLocked(locked) else onRead(chapter)
+        },
+        retry = controller::retry, toggleOrder = controller::toggleOrder,
+        formatLikes = formatLikes, parseColor = parseColor,
+        onLocked = onLocked, snackbarHost = snackbarHost,
+    )
+}
 
 /** 免费章节点进阅读器，付费章节只提示锁定（服务端 sales_type 决定）。 */
 @OptIn(ExperimentalMaterial3Api::class)

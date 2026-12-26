@@ -7,12 +7,10 @@ import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.FanboxSource
-import com.pixiv.reader.core.network.model.InboxItem
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchRequest
 import com.pixiv.reader.feature.discover.state.SearchType
 
-enum class Kind { ILLUST, MANGA, UGOIRA, NOVEL, USER, SERIES, ARTICLE, COMIC, FANBOX }
 enum class Feed {
     HOME, FOLLOWING, MANGA, NOVELS, NOVEL_FOLLOWING, FOLLOWING_USERS, ALL_FOLLOWING,
     ILLUST_RANK, MANGA_RANK, NOVEL_RANK, USER_RANK, AI_RANK, ERA_RANK, WALLPAPER_RANK,
@@ -67,57 +65,6 @@ val Query.artworkType: MangaContentType get() = when {
     feed == Feed.MANGA -> MangaContentType.MANGA
     contentType == "ugoira" -> MangaContentType.UGOIRA
     else -> MangaContentType.ILLUST
-}
-
-data class Creator(
-    val id: Long,
-    val name: String,
-    val avatar: String? = null,
-    val followed: Boolean = false,
-    val about: String = "",
-)
-
-data class Work(
-    val id: Long,
-    val kind: Kind,
-    val title: String,
-    val creator: Creator,
-    val cover: String? = null,
-    val width: Int = 0,
-    val height: Int = 0,
-    val caption: String = "",
-    val tags: List<String> = emptyList(),
-    val date: String = "",
-    val pages: List<String> = emptyList(),
-    val originals: List<String> = emptyList(),
-    val pageCount: Int = 1,
-    val wordCount: Int = 0,
-    val favorites: Int = 0,
-    val views: Int = 0,
-    val bookmarked: Boolean = false,
-    val seriesId: Long? = null,
-    val seriesTitle: String? = null,
-    val novelSeries: Boolean = false,
-    val adult: Boolean = false,
-    val ai: Boolean = false,
-    val muted: Boolean = false,
-    val link: String? = null,
-    val notificationId: Long? = null,
-    val cardTags: List<String>? = null,
-    val cardCover: String? = null,
-    val language: String? = null,
-    val previews: List<Work>? = null,
-    val concluded: Boolean? = null,
-    val authorInfo: AuthorInfo? = null,
-    val captionHtml: String? = null,
-    val latestId: Long? = null,
-    val notice: InboxItem? = null,
-) {
-    val key: String get() = notificationId?.let { "notification:$it" }
-        ?: if (kind == Kind.SERIES && novelSeries) "novel-series:$id" else "$kind:$id"
-    val blockKey: String get() = (if (isNovel) "novel:" else "illust:") + id
-    val isNovel get() = kind == Kind.NOVEL
-    val isImage get() = kind == Kind.ILLUST || kind == Kind.MANGA || kind == Kind.UGOIRA
 }
 
 data class Page<T>(

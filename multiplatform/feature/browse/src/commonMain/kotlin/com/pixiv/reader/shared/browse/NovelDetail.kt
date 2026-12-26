@@ -1,162 +1,62 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.detail.state.DetailSnapshot
+import com.pixiv.reader.core.ui.component.detail.DetailControls
+import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.*
-import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.download.NovelExports
-import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
-import com.pixiv.reader.core.ui.component.layout.computeDetailActionBarBottomPadding
-import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
-import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.novel.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun NovelDetail(
     work: Work,
+    state: DetailSnapshot<Work>,
+    seed: Work,
+    controls: DetailControls,
     list: LazyListState,
     exports: NovelExports,
-    loaded: Boolean,
-    seedCover: String?,
     onRelated: ((Work) -> Unit)?,
     onSeries: ((Work) -> Unit)?,
     onClose: () -> Unit,
     onDownload: () -> Unit,
     onComments: () -> Unit,
-    onBookmarkOptions: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
-    val session by app.accounts.state.collectAsState()
-    val series = work.seriesId
-    var percent by remember(work.id) { mutableIntStateOf(0) }
-    LaunchedEffect(app.library, work.id) {
-        try {
-            percent = app.library.readingPlace(work.id, "")?.percentage ?: 0
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { percent = 0 }
-    }
-    var preview by remember(series, app.catalog) { mutableStateOf(emptyList<Work>()) }
-    val chapters = remember(preview, prefs.feedFilter(Query(Feed.SERIES))) {
-        preview.filter { it.isNovel && it.allowedBy(prefs) }
-    }
-    var initialWatch by remember(series, app.catalog) { mutableStateOf(false) }
-    val watching = app.watchState(series, novel = true, initialWatch)
-    LaunchedEffect(series, app.catalog) {
-        if (series == null) return@LaunchedEffect
-        try {
-            val page = app.catalog.fetch(Query(Feed.SERIES, id = series))
-            ensureActive()
-            preview = page.items.distinctBy { it.id }
-            initialWatch = page.watched == true
-        } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            ensureActive()
-            preview = emptyList()
-        }
-    }
-    val chapterLabels = remember(chapters, app.actions, prefs.language) {
-        chapters.map { NovelChapterInfo(it.id, it.title, app.actions.count(it.wordCount), app.actions.count(it.favorites)) }
-    }
-    val author = work.creator
     val menu = remember { WorkMenu() }
     WorkMenuHost(menu)
-    val controller = rememberBottomBarAutoHideController()
-    val style = LocalBottomNavBarStyle.current
-    LaunchedEffect(work.key, style) { controller.show() }
-    val openSeries: (Long) -> Unit = { id ->
-        if (onSeries == null) app.navigate(Destination.Listing(Query(Feed.SERIES, id = id)))
-        else onSeries(Work(id, Kind.SERIES, work.seriesTitle.orEmpty(), work.creator, novelSeries = true))
-    }
-    BoxWithConstraints(Modifier.fillMaxSize().nestedScroll(controller.connection)) {
-        NovelDetailLayout(
-            useTabletLayout = maxWidth >= TABLET_WIDTH_DP.dp && onRelated == null,
-            tocMaxHeight = maxHeight * NOVEL_TOC_MAX_HEIGHT_FRACTION,
-            seriesNovels = chapterLabels,
-            seriesId = series,
-            currentNovelId = work.id,
-            onOpenSeries = openSeries,
-            onOpenNovel = { id ->
-                chapters.firstOrNull { it.id == id && id != work.id }?.let { chapter ->
-                    if (onRelated == null) app.navigate(Destination.Detail(chapter)) else onRelated(chapter)
-                }
-            },
-            onBack = onClose.takeIf { onRelated == null },
-            listState = list,
-            bottomContentPadding = Spacing.lg + computeDetailActionBarBottomPadding(style) +
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            banner = { height ->
-                NovelBannerLayout(height, Modifier.contextMenu(loaded) { menu.actions = work }) {
-                    val preview = seedCover?.takeIf { !loaded || it != work.cover }
-                    if (preview != null) PixivImage(preview, Modifier.fillMaxSize(), null, ContentScale.Crop)
-                    if (loaded) PixivImage(work.cover, Modifier.fillMaxSize(), work.title, ContentScale.Crop,
-                        transparent = preview != null)
-                }
-            },
-        ) { expandable ->
-            if (!loaded) {
-                NovelInfoSkeleton(title = work.title, author = author.name)
-            } else {
-                NovelHeaderLayout(
-                    id = work.id,
-                    title = work.title,
-                    publishDate = work.date.take(10),
-                    authorId = author.id.takeIf { it > 0L },
-                    authorName = author.name,
-                    avatar = author.avatar,
-                    words = app.actions.count(work.wordCount),
-                    favorites = app.actions.count(work.favorites),
-                    views = app.actions.count(work.views),
-                    allTags = work.tags,
-                    onOpenUser = { app.navigate(Destination.Detail(Work(it, Kind.USER, author.name, author, author.avatar))) },
-                    isAuthorFollowed = author.followed,
-                    isAuthorFollowing = author.id <= 0 || author.id == session.active?.uid || app.busy("follow:${author.id}"),
-                    onToggleFollowAuthor = { app.follow(author) },
-                    onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH_NOVELS, text = it))) },
-                ) {
-                    WorkCaption(work, expandable)
-                }
-                NovelActions(
-                    exportStatus = exports.summary(),
-                    onRead = { app.navigate(Destination.Reader(work.id, title = work.title)) },
-                    progressPercentage = percent,
-                )
-                if (series != null && chapters.isEmpty()) {
-                    TextButton(onClick = { openSeries(series) }) { Text(stringResource(Res.string.novel_series_view_all)) }
-                }
-            }
-        }
-        if (loaded) NovelActionBar(
-            novelId = work.id,
-            seriesId = series,
-            privacy = when {
-                app.privateBookmark(work) -> BookmarkPrivacy.PRIVATE
-                work.bookmarked -> BookmarkPrivacy.PUBLIC
-                else -> BookmarkPrivacy.NONE
-            },
-            isBookmarking = app.busy(work),
-            isWatchlisted = watching.isOn,
-            isWatchlisting = watching.inFlight,
-            downloading = exports.active,
-            onBookmark = { app.bookmark(work, !work.bookmarked, prefs.privateFavorites) },
-            onBookmarkLongClick = onBookmarkOptions,
-            onWatchlist = { if (series != null) app.watch(series, novel = true, enabled = !watching.isOn) },
-            onDownload = onDownload,
-            onDownloadLongClick = { menu.download = work },
-            onComments = onComments,
-            visible = controller.isVisible,
-            style = style,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
-    }
+    val preview = seed.cardCover ?: seed.cover
+    NovelDetailPage(
+        state = state, seed = preview?.let { HeroSeed(it, 0.75f, seed.title, seed.creator.name) },
+        controls = controls, rules = remember(prefs) { prefs.feedFilter(Query(Feed.SERIES)) }, exports = exports,
+        error = if (state.error == null) null else stringResource(Res.string.detail_load_retry),
+        onRetry = onRetry, onBack = onClose.takeIf { onRelated == null },
+        onOpenNovel = { id ->
+            val chapter = state.series?.preview?.firstOrNull { it.id == id }
+            if (chapter == null) app.openDetail(id, Kind.NOVEL)
+            else if (id != work.id) onRelated?.invoke(chapter) ?: app.navigate(Destination.Detail(chapter))
+        },
+        onOpenReader = { app.navigate(Destination.Reader(it, title = work.title)) },
+        onOpenUser = { app.openDetail(it, Kind.USER) },
+        onOpenSeries = { id ->
+            if (onSeries == null) app.navigate(Destination.Listing(Query(Feed.SERIES, id = id)))
+            else onSeries(Work(id, Kind.SERIES, work.seriesTitle.orEmpty(), work.creator, novelSeries = true))
+        },
+        onOpenIllust = { app.openDetail(it, Kind.ILLUST) }, onOpenUrl = app::openCaptionLink,
+        onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH_NOVELS, text = it))) },
+        onDownload = onDownload, onDownloadLongClick = { menu.download = work }, onComments = onComments,
+        count = app.actions::count, list = list, menu = Modifier.contextMenu(state.work != null) { menu.actions = work },
+        image = { url, title, transparent ->
+            PixivImage(url, Modifier.fillMaxSize(), title, ContentScale.Crop, transparent = transparent)
+        },
+    )
 }

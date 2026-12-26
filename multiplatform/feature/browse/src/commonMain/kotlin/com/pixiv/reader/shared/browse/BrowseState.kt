@@ -1,5 +1,8 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.feature.bookmark.BookmarkCollection
+import com.pixiv.reader.feature.notification.InboxController
+import com.pixiv.reader.feature.discover.state.SearchType
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
@@ -27,6 +30,8 @@ class BrowseState(val initial: Query) {
     internal val trends = TrendingTags<Trend>()
     internal val trending @Composable get() = trends.tags.collectAsState().value
     internal var tagsRefresh = 0
+    internal var bookmarks: BookmarkCollection<Work>? = null
+    internal var bookmarkSource: Triple<Catalog, Pair<Long, Long>, FeedFilter>? = null
     internal var search: SearchSession? = null
     internal var searchSource: Pair<Catalog, FeedFilter>? = null
     internal val historyDelivery = SearchDelivery()
@@ -36,7 +41,10 @@ class BrowseState(val initial: Query) {
     suspend fun reselect() {
         pane.close()
         val target = searchResults ?: results(query)
-        if (query.feed == Feed.NOVELS || query.feed == Feed.NOVEL_FOLLOWING) target.list.animateScrollToItem(0)
+        val column = query.feed == Feed.BOOKMARK_NOVELS || query.feed == Feed.NOVELS || query.feed == Feed.NOVEL_FOLLOWING ||
+            initial.feed == Feed.NOVELS && query.feed == Feed.WATCH_NOVELS ||
+            isDiscover && search?.type?.value != SearchType.ILLUST
+        if (column) target.list.animateScrollToItem(0)
         else target.grid.animateScrollToItem(0)
     }
 
@@ -62,6 +70,7 @@ internal class Results {
     val list by lazy(LazyThreadSafetyMode.NONE) { LazyListState() }
     var key: Triple<Query, Catalog, FeedFilter>? = null
     var controller: FeedController? = null
+    var inbox: Pair<Triple<Catalog, Long, Long>, InboxController>? = null
     var hasVisible by mutableStateOf(false)
     var applied = 0
     var localRevision = -1L

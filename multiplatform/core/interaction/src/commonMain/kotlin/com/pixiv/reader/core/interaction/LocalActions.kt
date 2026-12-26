@@ -7,16 +7,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-sealed class FilterTarget(val key: String) {
-    class Work(val work: String) : FilterTarget("work:$work")
-    class Author(val id: Long, val name: String? = null) : FilterTarget("user:$id")
-    class Tag(val label: String) : FilterTarget("tag:${label.trim().lowercase()}")
-    class Comment(val rule: String) : FilterTarget("comment:${rule.trim()}")
-    data object AllTags : FilterTarget("tags")
-}
-
-class LocalResult(val count: Int = 1, val undo: suspend () -> Unit)
-
 /** 本地写入由宿主在一次 DataStore 编辑或 SQLite 事务中完成。只有已落库的操作能产生撤销。 */
 class LocalActions(
     private val version: () -> InteractionVersion,

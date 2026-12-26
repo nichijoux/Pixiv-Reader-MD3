@@ -11,6 +11,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+interface TranslationClient {
+    val settings: StateFlow<TranslationSettings>
+    fun language(settings: TranslationSettings): String
+    fun host(settings: TranslationSettings): String?
+    fun browserUrl(text: String, language: String): String
+    suspend fun translate(text: String, language: String, approved: TranslationSettings? = null): String
+}
+
 enum class TranslationFailure { SETTINGS, EMPTY, SERVICE }
 
 // 只保留分类。服务端的原始异常可能带有密钥、请求文本或自定义端点的查询参数。

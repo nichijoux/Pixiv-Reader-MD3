@@ -1,7 +1,7 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.core.interaction.WorkBatch
 import com.pixiv.reader.core.interaction.BatchOperation
-import com.pixiv.reader.core.interaction.SelectionBatch
 import com.pixiv.reader.core.interaction.UndoHistory
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
@@ -54,8 +54,7 @@ class DiscoverViewModel @Inject constructor(
         private const val HOT_TAGS_TTL_MS = 24L * 60 * 60 * 1000
     }
 
-    private val _batchSaving = MutableStateFlow(false)
-    val batchSaving = _batchSaving.asStateFlow()
+    val batch = WorkBatch(viewModelScope, favoriteActions::interactionVersion)
     private val _hotTags = MutableStateFlow<List<TrendingTag>>(emptyList())
     val hotTags: StateFlow<List<TrendingTag>> = _hotTags.asStateFlow()
 
@@ -230,56 +229,22 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun downloadSelectedIllusts(selectedIds: Set<Long>) {
-        if (selectedIds.isEmpty()) return
-        val targets = illustPaged.items.value.filter { it.id in selectedIds }
-        if (targets.isEmpty()) return
-        viewModelScope.launch {
-            val result = illustDownloadEnqueuer.enqueue(targets)
-            if (result.enqueued > 0) {
-                sendMessage(
-                    UiMessage(
-                        CoreR.string.core_msg_batch_selected_enqueued,
-                        listOf(result.enqueued),
-                        MessageType.SUCCESS,
-                    ),
-                )
-            } else {
-                sendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
-            }
-        }
+        val items = illustPaged.items.value
+        viewModelScope.launch { illustDownloadEnqueuer.enqueueSelection(items, selectedIds)?.let { sendMessage(it) } }
     }
 
     fun batchBookmarkSelected(type: SearchType, selectedIds: Set<Long>, onRemaining: (Set<Long>) -> Unit) {
-        if (selectedIds.isEmpty() || type == SearchType.USER || !_batchSaving.compareAndSet(false, true)) return
-        val batch = SelectionBatch(selectedIds, BatchOperation.ADD, favoriteActions::interactionVersion)
-        val illust = type == SearchType.ILLUST
-        val overrides = if (illust) favoriteActions.illustBookmarks else favoriteActions.novelBookmarks
-        val initial = if (illust) illustPaged.items.value.associate { it.id to it.is_bookmarked }
-        else novelPaged.items.value.associate { it.id to it.is_bookmarked }
-        val restrict = favoriteActions.defaultBookmarkRestrict
-        viewModelScope.launch {
-            try {
-                val result = batch.run(bookmarked = { id ->
-                    overrides.value[id] ?: initial[id] ?: run {
-                        val detail = favoriteActions.bookmarkDetail(id, illust)
-                        overrides.value[id] ?: requireNotNull(detail).is_bookmarked
-                    }
-                }) { id, value ->
-                    val target = requireNotNull(value)
-                    val write = if (illust) favoriteActions.toggleIllustFavorite(id, target, restrict)
-                    else favoriteActions.toggleNovelFavorite(id, target, restrict)
-                    write.getOrThrow()
-                }
-                onRemaining(result.failed)
-                if (result.succeeded.isNotEmpty()) {
-                    sendMessage(UiMessage(R.string.search_batch_bookmarked, listOf(result.succeeded.size), MessageType.SUCCESS))
-                }
-                if (result.failed.isNotEmpty()) {
-                    sendMessage(UiMessage(R.string.search_batch_bookmark_failed, type = MessageType.ERROR))
-                }
-            } finally {
-                _batchSaving.value = false
+        if (type == SearchType.USER) return
+        val novel = type == SearchType.NOVEL
+        val initial = if (novel) novelPaged.items.value.associate { it.id to it.is_bookmarked }
+        else illustPaged.items.value.associate { it.id to it.is_bookmarked }
+        favoriteActions.submitBatch(
+            batch, novel, BatchOperation.ADD, selectedIds, initial = initial, onRemaining = onRemaining,
+        ) { result ->
+            if (result.succeeded.isNotEmpty()) {
+                sendMessage(UiMessage(R.string.search_batch_bookmarked, listOf(result.succeeded.size), MessageType.SUCCESS))
             }
+            if (result.failed.isNotEmpty()) sendMessage(UiMessage(R.string.search_batch_bookmark_failed, type = MessageType.ERROR))
         }
     }
 

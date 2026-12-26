@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.fanbox
 
+import com.pixiv.reader.core.network.SiteCalls
 import android.util.Log
 import com.google.gson.Gson
 import com.pixiv.api.model.FanboxPost
@@ -14,10 +15,11 @@ import javax.inject.Singleton
 /** FANBOX 数据仓库：聚合 OkHttp 只读接口与无屏 WebView 正文通道。 */
 @Singleton
 class FanboxRepository @Inject constructor(
-    private val fanboxApi: FanboxApi,
+    fanboxApi: FanboxApi,
     private val webBridge: FanboxWebBridge,
     private val pixiv: PixivRepository,
-) : FanboxSource {
+) : SiteCalls {
+    val catalog = FanboxCatalog(fanboxApi, ::hasSession, this, ::fetchPostInfo)
 
     private var lastVersion: Long? = null
 
@@ -31,22 +33,9 @@ class FanboxRepository @Inject constructor(
         return current
     }
 
-    override suspend fun posts(cursor: String?): FanboxFeedPage? {
+    override suspend fun <T> request(block: suspend () -> T): T {
         val owner = sessionVersion()
-        return fanboxApi.homePosts(hasSession(), cursor)?.takeIf { owner == sessionVersion() }
-    }
-
-    override suspend fun creators() = request { fanboxApi.recommendedCreators() }
-
-    override suspend fun article(postId: String) = request { fanboxApi.readArticle(postId, ::fetchPostInfo) }
-
-    override suspend fun plans(creator: String) = request { fanboxApi.creatorPlans(creator) }
-
-    override suspend fun replies(postId: String) = request { fanboxApi.readOnlyReplies(postId) }
-
-    private suspend fun <T> request(fetch: suspend () -> T): T {
-        val owner = sessionVersion()
-        return fetch().also { if (owner != sessionVersion()) throw FanboxLoginRequired() }
+        return SiteCalls.Direct.request(block).also { if (owner != sessionVersion()) throw FanboxLoginRequired() }
     }
 
     /** 检查本地 FANBOXSESSID；存在不代表未过期，401 由调用方引导重登。 */

@@ -7,18 +7,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class BookmarkDraft(
-    val privateOnly: Boolean,
-    val tags: List<String> = emptyList(),
-) {
-    fun toggle(name: String) = copy(tags = if (name in tags) tags - name else tags + name)
-
-    fun create(name: String): BookmarkDraft {
-        val label = name.trim()
-        return if (label.isBlank() || label in tags) this else copy(tags = tags + label)
-    }
-}
-
 /** 只缓存本次会话已确认写入的设置。不改变收藏布尔值的标签编辑也能通知其他页面。 */
 class BookmarkWrites(version: () -> InteractionVersion) {
     private val writes = RelationWrites<String>(version)
@@ -60,24 +48,16 @@ class BookmarkEdits(
     private val target: () -> String,
     private val version: () -> InteractionVersion,
 ) {
-    data class State(
-        val draft: BookmarkDraft,
-        val ready: Boolean,
-        val saving: Boolean = false,
-        val revision: Long = 0L,
-        val opening: Long = 0L,
-    )
-
     private var key = ""
     private var owner = -1L
-    private val mutable = MutableStateFlow(State(BookmarkDraft(false), ready = false))
+    private val mutable = MutableStateFlow(BookmarkEditState(BookmarkDraft(false), ready = false))
     val state = mutable.asStateFlow()
     val current get() = key == target() && owner == version().generation
 
     fun begin(bookmarked: Boolean, privateOnly: Boolean, confirmed: BookmarkDraft? = null) {
         key = target()
         owner = version().generation
-        mutable.value = State(
+        mutable.value = BookmarkEditState(
             if (bookmarked && confirmed != null) confirmed else BookmarkDraft(privateOnly),
             ready = !bookmarked || confirmed != null,
             opening = state.value.opening + 1,
@@ -121,7 +101,7 @@ class BookmarkEdits(
         return state.value.revision == initial.revision
     }
 
-    private suspend fun requireActive(initial: State, source: InteractionVersion) {
+    private suspend fun requireActive(initial: BookmarkEditState, source: InteractionVersion) {
         currentCoroutineContext().ensureActive()
         if (state.value.opening != initial.opening || !current || source != version()) {
             throw CancellationException("Bookmark target changed")

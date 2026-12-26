@@ -4,16 +4,14 @@ import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.interaction.CommentDrafts
 import com.pixiv.reader.core.interaction.WorkActions
 import com.pixiv.reader.core.interaction.LocalResult
-import com.pixiv.reader.core.interaction.bookmarkUnknownIfAbsent
 import com.pixiv.reader.core.interaction.RemoteBlocks
 import com.pixiv.reader.core.interaction.LocalActions
-import com.pixiv.reader.core.interaction.ToggleWrites
+import com.pixiv.reader.core.interaction.WorkRelations
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.feedbackFailure
 import com.pixiv.reader.core.ui.component.feedback.messageId
 import com.pixiv.reader.core.interaction.BookmarkDraft
-import com.pixiv.reader.core.interaction.BookmarkWrites
 import com.pixiv.reader.core.interaction.InteractionVersion
 import androidx.compose.runtime.*
 import com.pixiv.reader.shared.*
@@ -65,7 +63,6 @@ class AppUi(
     private val bookmarks = mutableStateMapOf<String, Boolean>()
     private val privateBookmarks = mutableStateMapOf<String, Boolean>()
     private val settingsLock = Mutex()
-    val bookmarkWrites = BookmarkWrites(::interactionVersion)
     val localActions = LocalActions(::interactionVersion) { edit ->
         changePreferences { it.editFilters(edit) }
     }
@@ -74,13 +71,27 @@ class AppUi(
         val session = accounts.state.value
         InteractionVersion(session.generation, session.connectionVersion to session.webVersion)
     }
-    private val follows = ToggleWrites<Long>(::interactionVersion) { id, state ->
-        creators[id] = state.isOn
-        val key = "follow:$id"
-        if (state.inFlight) pending[key] = true else pending.remove(key)
-    }
-    private val mangaWatchlist = ToggleWrites<Long>(::interactionVersion)
-    private val novelWatchlist = ToggleWrites<Long>(::interactionVersion)
+    private val relations = WorkRelations(
+        ::interactionVersion,
+        bookmark = { novel, id -> bookmarks[if (novel) "novel:$id" else "illust:$id"] },
+        publish = { novel, id, value, busy ->
+            val key = if (novel) "novel:$id" else "illust:$id"
+            if (bookmarks.size >= 512 && key !in bookmarks) {
+                bookmarks.keys.firstOrNull { it !in pending }?.let {
+                    bookmarks.remove(it)
+                    privateBookmarks.remove(it)
+                }
+            }
+            bookmarks[key] = value
+            if (busy) pending[key] = true else pending.remove(key)
+        },
+        followChanged = { id, state ->
+            creators[id] = state.isOn
+            val key = "follow:$id"
+            if (state.inFlight) pending[key] = true else pending.remove(key)
+        },
+    )
+    val bookmarkWrites = relations.bookmarks
 
     fun interactionVersion(): InteractionVersion {
         val session = accounts.state.value
@@ -185,18 +196,11 @@ class AppUi(
 
     fun postComment(work: Work, target: Long, stamp: Long?, success: (Boolean) -> Unit) {
         if ((!work.isImage && !work.isNovel) || work.id <= 0L || accounts.state.value.generation != ownerGeneration) return
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                val consumed = commentDrafts.submit(work.key, target, stamp) { text, parent, sticker ->
-                    catalog.post(work, text, parent, sticker)
-                } ?: return@launch
-                success(consumed)
-                message(Res.string.core_comment_published, MessageType.SUCCESS)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                failure(error, Res.string.core_comment_failed)
-            }
+        commentDrafts.post(scope, work.key, target, stamp, send = { text, parent, sticker ->
+            catalog.post(work, text, parent, sticker)
+        }, failed = { failure(it, Res.string.core_comment_failed) }) { consumed ->
+            success(consumed)
+            message(Res.string.core_comment_published, MessageType.SUCCESS)
         }
     }
 
@@ -235,12 +239,20 @@ class AppUi(
 
     fun update(work: Work) {
         if (updates.size >= 512 && work.key !in updates) {
-            updates.keys.firstOrNull { it !in pending }?.let { updates.remove(it) }
+            updates.keys.firstOrNull { !busy(it) }?.let { updates.remove(it) }
         }
         updates[work.key] = work
     }
 
-    fun busy(key: String) = key in pending || commentDrafts.busy(key)
+    fun busy(key: String): Boolean {
+        if (key in pending || commentDrafts.busy(key)) return true
+        if (pending.isEmpty()) return false
+        return when (key.substringBefore(':')) {
+            "ILLUST", "MANGA", "UGOIRA" -> "illust:${key.substringAfter(':')}" in pending
+            "NOVEL" -> "novel:${key.substringAfter(':')}" in pending
+            else -> false
+        }
+    }
 
     fun busy(work: Work) = busy(work.blockKey) || busy("lookup:${work.blockKey}")
 
@@ -272,16 +284,11 @@ class AppUi(
             pending[key] = true
             try {
                 var details: BookmarkDetails? = null
-                bookmarkUnknownIfAbsent(
-                    generation = { interactionVersion().takeIf { accounts.state.value.active != null } },
-                    isKnown = { knownBookmark(work) },
+                relations.bookmarkStored(
+                    work.id, work.isNovel, signedIn = { accounts.state.value.active != null },
                     lookup = { catalog.bookmarkDetails(work).also { details = it }.bookmarked },
-                    markKnownBookmarked = {
-                        bookmarks[work.blockKey] = true
-                        privateBookmarks[work.blockKey] = details?.privateOnly == true
-                    },
-                    addBookmark = { saveBookmark(work, true, privateOnly, emptyList()) },
-                )
+                    onKnown = { privateBookmarks[work.blockKey] = details?.privateOnly == true },
+                ) { saveBookmark(work, true, privateOnly, emptyList()) }.getOrThrow()
             } finally {
                 pending.remove(key)
             }
@@ -328,25 +335,8 @@ class AppUi(
         val key = work.blockKey
         val session = accounts.state.value
         if (session.generation != ownerGeneration) throw CancellationException("Session changed")
-        bookmarkWrites.submit(
-            key, value, BookmarkDraft(privateOnly, tags),
-            current = { shown(seed).bookmarked },
-            publish = { enabled, busy ->
-                if (bookmarks.size >= 512 && key !in bookmarks) {
-                    bookmarks.keys.firstOrNull { it !in pending }?.let {
-                        bookmarks.remove(it)
-                        privateBookmarks.remove(it)
-                    }
-                }
-                bookmarks[key] = enabled
-                if (busy) {
-                    pending[key] = true
-                    pending[work.key] = true
-                } else {
-                    pending.remove(key)
-                    pending.remove(work.key)
-                }
-            },
+        relations.save(work.id, work.isNovel, value, BookmarkDraft(privateOnly, tags),
+            previous = { shown(seed).bookmarked },
         ) { catalog.bookmark(work, value, privateOnly, tags) }.getOrThrow()
         session.requireCurrent()
         if (value) privateBookmarks[key] = privateOnly else privateBookmarks.remove(key)
@@ -358,13 +348,13 @@ class AppUi(
         val previous = creators[id] ?: creator.followed
         if (privateOnly && previous) return
         writeRelation {
-            follows.change(id, !previous, privateOnly) {
+            relations.follows.change(id, !previous, privateOnly) {
                 catalog.follow(id, !previous, privateOnly)
             }.getOrThrow()
         }
     }
 
-    private fun watchlist(novel: Boolean) = if (novel) novelWatchlist else mangaWatchlist
+    private fun watchlist(novel: Boolean) = relations.watchlist(novel)
 
     fun watchStates(novel: Boolean) = watchlist(novel).states
 

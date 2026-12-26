@@ -6,7 +6,7 @@ val sharedCore = mapOf(
     ":core:components" to setOf(":core:models", ":core:labels"),
     ":core:readerui" to setOf(":core:components"),
     ":core:libraryui" to setOf(":core:components"),
-    ":core:browseui" to setOf(":core:components"),
+    ":core:browseui" to setOf(":core:components", ":core:interaction"),
 )
 include(*sharedCore.keys.toTypedArray())
 gradle.extra["sharedCore"] = sharedCore

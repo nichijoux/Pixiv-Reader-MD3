@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.data
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.api.model.IllustSeriesResp
 import com.pixiv.api.model.NovelSeriesResp
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
@@ -13,6 +14,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.job
+
+internal class SeriesCaches(val generation: Long = 0L) {
+    // 漫画和小说的系列 ID 分属不同命名空间，缓存和在途请求都不能混用。
+    val novelCache = SeriesDetailCache()
+    val novels = SeriesDetailLoader(novelCache)
+    val mangaCache = SeriesDetailCache()
+    val manga = SeriesDetailLoader(mangaCache)
+
+    suspend fun fill(
+        ids: List<Long>,
+        target: MutableStateFlow<Map<Long, SeriesDetailInfo>>,
+        novel: Boolean,
+        concurrency: Int = 4,
+        forceRefresh: Boolean = false,
+        fetch: suspend (Long) -> SeriesDetailInfo,
+    ) {
+        val loader = if (novel) novels else manga
+        loader.backfillInfos(target, ids, concurrency, forceRefresh, fetch = fetch)
+    }
+}
 
 val NovelSeriesResp.firstNovelCover: String?
     get() {

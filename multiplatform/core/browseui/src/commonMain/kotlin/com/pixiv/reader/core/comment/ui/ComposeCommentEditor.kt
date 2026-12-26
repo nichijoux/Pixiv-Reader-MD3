@@ -77,7 +77,7 @@ internal class DraftDisplay(draft: String, mention: String?, mentionStyle: SpanS
     val text = buildAnnotatedString {
         var offset = 0
         encodeEmoteDraft(draft, PIXIV_EMOJI_IDS.keys, mention).forEach { segment ->
-            val raw = listOf(segment).toDraftText()
+            val raw = segment.toDraftText()
             val end = offset + raw.length
             if (segment !is EmoteSegment.Text) blocks += TextRange(offset, end)
             when (segment) {

@@ -1,17 +1,15 @@
 package com.pixiv.reader.shared.browse
 
-import androidx.compose.foundation.layout.*
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.feature.watchlist.WatchlistPage
+import com.pixiv.reader.feature.watchlist.WatchlistSegment
+import com.pixiv.reader.feature.watchlist.WatchlistSession
+import com.pixiv.reader.feature.manga.MangaSeriesPage
+import com.pixiv.reader.core.ui.component.card.seriesCard
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
-import com.pixiv.reader.core.common.model.visibleWatches
-import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
-import com.pixiv.reader.core.ui.component.layout.AdaptiveBackPage
-import com.pixiv.reader.feature.manga.MangaSeriesLayout
-import com.pixiv.reader.feature.manga.MangaSeriesScaffold
-import com.pixiv.reader.feature.novel.ui.NovelWatchlistFeed
-import com.pixiv.reader.feature.watchlist.WatchlistLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
@@ -45,66 +43,47 @@ internal fun enrichedSeries(items: List<Work>, novels: Boolean): List<Work> {
 @Composable
 internal fun WatchlistScreen(state: BrowseState) {
     val app = LocalApp.current
-    AdaptiveBackPage(stringResource(Res.string.watchlist_title), app.back) {
-        WatchlistContent(state, state.query, false)
-    }
-}
-
-@Composable
-internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Boolean, current: Boolean = true) {
-    val app = LocalApp.current
-    val manga = query.feed == Feed.WATCH_MANGA
-    val page = catalogPage(query, state.results(query), current)
+    val prefs by app.library.preferences.collectAsState()
+    val account by app.accounts.state.collectAsState()
+    val mangaOnly = state.initial.feed == Feed.WATCH_MANGA
     val notices = LocalNotificationHostState.current
     val removed = stringResource(Res.string.core_msg_watching_removed)
     val undo = stringResource(Res.string.action_undo)
-    val overrides by app.watchStates(!manga).collectAsState()
-    val items = enrichedSeries(page.state.items.visibleWatches(overrides) { it.id }, !manga)
-    LaunchedEffect(query, state.results(query).refresh) { app.resetWatchUndo(!manga) }
-    val content = page.state.copy(items = items)
-    val card: @Composable (Work) -> SeriesCardData = { series ->
-        SeriesCardData(
-            series.title, series.caption, series.cover, series.pageCount, series.wordCount, series.concluded,
-            series.creator.name, series.creator.avatar, series.date.take(10),
-        )
-    }
-    val open: (Work) -> Unit = { series ->
-        when {
-            !manga -> app.navigate(Destination.Listing(Query(Feed.SERIES, id = series.id)))
-            series.latestId != null -> series.latestId?.let { app.openDetail(it, Kind.ILLUST) }
-            else -> app.navigate(Destination.Listing(Query(Feed.MANGA_SERIES, id = series.id)))
+    val filter = remember(prefs) { prefs.feedFilter(state.query) }
+    key(app.catalog, account.generation, account.connectionVersion, filter) {
+        val scope = rememberCoroutineScope()
+        val initial = if (state.query.feed == Feed.WATCH_MANGA) WatchlistSegment.MANGA else WatchlistSegment.NOVEL
+        val session = remember {
+            WatchlistSession(
+                scope, initial,
+                fetch = { novel, cursor ->
+                    val page = app.catalog.fetch(Query(if (novel) Feed.WATCH_NOVELS else Feed.WATCH_MANGA), cursor)
+                    PageBatch(page.items, page.cursor)
+                },
+                overrides = app::watchStates, resetUndo = app::resetWatchUndo,
+                accepts = { filter.accepts(state.query, it) },
+            )
         }
-    }
-    if (inNovelTab) {
-        NovelWatchlistFeed(
-            page = content,
-            key = { it.id },
-            data = card,
-            formatCharacters = app.actions::novelCount,
-            isRefreshing = page.refreshing,
-            onRefresh = { if (!page.refreshing) state.results(query).refresh++ },
-            onRetry = { app.resetWatchUndo(!manga); page.retry() },
-            onLoadMore = page.more,
-            onOpen = open,
-            onOpenAuthor = { if (it.creator.id > 0) app.openDetail(it.creator.id, Kind.USER) },
-        )
-    } else {
-        WatchlistLayout(
-            manga = manga,
-            mangaOnly = state.initial.feed == Feed.WATCH_MANGA,
-            onSelect = { state.choose(Query(if (it) Feed.WATCH_MANGA else Feed.WATCH_NOVELS)) },
-            state = content,
-            key = { it.id },
-            data = card,
-            formatCharacters = app.actions::novelCount,
-            onRetry = { app.resetWatchUndo(!manga); page.retry() },
-            onLoadMore = page.more,
-            onOpen = open,
+        val type by session.segment.collectAsState()
+        LaunchedEffect(type) {
+            state.choose(Query(if (type == WatchlistSegment.MANGA) Feed.WATCH_MANGA else Feed.WATCH_NOVELS))
+        }
+        val info = remember(type) { MutableStateFlow(emptyMap<Long, SeriesDetailInfo>()) }
+        val details by key(info) { info.collectAsState() }
+        WatchlistPage(
+            session, mangaOnly, app.back,
+            enrich = { ids, novel -> app.catalog.fillSeries(info, ids, novel) },
+            data = { it.seriesCard(details[it.id]) },
+            characters = app.actions::novelCount,
+            onOpenSeries = { app.navigate(Destination.Listing(Query(Feed.SERIES, id = it))) },
+            onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
+            onOpenManga = { app.navigate(Destination.Listing(Query(Feed.MANGA_SERIES, id = it))) },
             onRemove = { series ->
-                app.watch(series.id, novel = !manga, enabled = false) {
-                    val current = app.watchUndo(series.id, !manga)
+                val novel = series.novelSeries
+                app.watch(series.id, novel, false) {
+                    val current = app.watchUndo(series.id, novel)
                     notices?.show(removed, NotificationType.Info, undo) {
-                        if (current()) app.watch(series.id, novel = !manga, enabled = true)
+                        if (current()) app.watch(series.id, novel, true)
                     }
                 }
             },
@@ -115,31 +94,26 @@ internal fun WatchlistContent(state: BrowseState, query: Query, inNovelTab: Bool
 @Composable
 internal fun MangaSeriesScreen(state: BrowseState) {
     val app = LocalApp.current
-    MangaSeriesScaffold(onBack = app.back) { modifier ->
-        FeedList(state.query, state.results(state.query), null, { app.navigate(Destination.Detail(it)) }, modifier)
+    val prefs by app.library.preferences.collectAsState()
+    val q = state.query
+    val session = rememberSeriesSession(q)
+    val series by key(session) { session.detail.collectAsState() }
+    val watch = app.watchState(q.id, novel = false, initial = series?.bookmarked == true)
+    val menu = remember(q) { WorkMenu() }
+    WorkMenuHost(menu)
+    key(session) {
+        MangaSeriesPage(
+            session = session, watching = watch, onBack = app.back,
+            toggleWatch = {
+                app.watch(q.id, novel = false, enabled = !watch.isOn) {
+                    app.message(if (watch.isOn) Res.string.core_msg_watching_removed else Res.string.core_msg_watching_added)
+                }
+            },
+            onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
+            onOpenUser = { app.openDetail(it, Kind.USER) },
+            authorId = { it.creator.id },
+        ) { row, _ ->
+            FeedCard(row, menu, prefs, false, null, { app.navigate(Destination.Detail(it)) })
+        }
     }
-}
-
-@Composable
-internal fun MangaSeriesContent(
-    series: Work,
-    first: Work?,
-    grid: @Composable (header: @Composable () -> Unit) -> Unit,
-) {
-    val app = LocalApp.current
-    val watching = app.watchState(series.id, novel = false, initial = series.bookmarked)
-    MangaSeriesLayout(
-        coverUrl = first?.cover, title = series.title, caption = series.captionHtml ?: series.caption,
-        authorId = series.creator.id.takeIf { it > 0 } ?: first?.creator?.id,
-        authorName = series.creator.name, authorAvatarUrl = series.creator.avatar,
-        chapters = series.pageCount, isWatchlisted = watching.isOn, isWatchlisting = watching.inFlight,
-        onToggleWatchlist = {
-            app.watch(series.id, novel = false, enabled = !watching.isOn) {
-                app.message(if (watching.isOn) Res.string.core_msg_watching_removed else Res.string.core_msg_watching_added)
-            }
-        },
-        onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
-        onOpenUser = { app.openDetail(it, Kind.USER) },
-        content = grid,
-    )
 }

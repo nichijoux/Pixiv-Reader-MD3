@@ -50,6 +50,15 @@ class TextTranslator internal constructor(
     private val _settings = MutableStateFlow(initialSettings.sanitized())
     val settings: StateFlow<TranslationSettings> = _settings.asStateFlow()
 
+    val client = object : TranslationClient {
+        override val settings = this@TextTranslator.settings
+        override fun language(settings: TranslationSettings) = settings.effectiveTargetLang()
+        override fun host(settings: TranslationSettings) = settings.translationHost()
+        override fun browserUrl(text: String, language: String) = webTranslateUrl(text, language)
+        override suspend fun translate(text: String, language: String, approved: TranslationSettings?) =
+            this@TextTranslator.translate(text, language, approved).getOrThrow()
+    }
+
     private val cache = object : LinkedHashMap<String, String>(CACHE_CAPACITY, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > CACHE_CAPACITY
     }

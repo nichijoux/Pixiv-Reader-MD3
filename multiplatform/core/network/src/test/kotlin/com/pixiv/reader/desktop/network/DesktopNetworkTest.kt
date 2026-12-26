@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.model.work
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.Tag

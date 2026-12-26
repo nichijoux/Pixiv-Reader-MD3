@@ -1,0 +1,150 @@
+package com.pixiv.reader.feature.novel.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.download.NovelExports
+import com.pixiv.reader.core.detail.state.DetailSnapshot
+import com.pixiv.reader.core.ui.component.detail.DetailControls
+import com.pixiv.reader.core.ui.component.detail.HeroSeed
+import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
+import com.pixiv.reader.core.ui.component.detail.novelCoverKey
+import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
+import com.pixiv.reader.core.ui.component.layout.*
+import com.pixiv.reader.core.ui.component.text.CaptionLayout
+import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
+import com.pixiv.reader.core.ui.theme.Spacing
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.design.TabletText as Text
+import com.pixiv.reader.shared.design.localizedString as stringResource
+import com.pixiv.reader.shared.resources.*
+
+@Composable
+fun NovelDetailPage(
+    state: DetailSnapshot<*>,
+    seed: HeroSeed?,
+    controls: DetailControls,
+    rules: FeedFilter?,
+    exports: NovelExports,
+    error: String?,
+    onRetry: () -> Unit,
+    onBack: (() -> Unit)?,
+    onOpenNovel: (Long) -> Unit,
+    onOpenReader: (Long) -> Unit,
+    onOpenUser: (Long) -> Unit,
+    onOpenSeries: (Long) -> Unit,
+    onSearchTag: (String) -> Unit,
+    onDownload: () -> Unit,
+    onComments: () -> Unit,
+    count: (Int) -> String,
+    image: @Composable (url: String?, title: String?, transparent: Boolean) -> Unit,
+    onDownloadLongClick: (() -> Unit)? = null,
+    onOpenIllust: (Long) -> Unit = LocalCaptionLinks.current.openIllust,
+    onOpenUrl: ((String) -> Unit)? = null,
+    menu: Modifier = Modifier,
+    messages: @Composable () -> Unit = {},
+    list: LazyListState = rememberLazyListState(),
+) {
+    val id = state.id
+    val book = state.work
+    val series = book?.seriesId
+    val controller = rememberBottomBarAutoHideController()
+    val style = LocalBottomNavBarStyle.current
+    LaunchedEffect(id, style) { controller.show() }
+    val chapters = remember(state.series, rules) {
+        if (rules == null) emptyList() else state.series?.visible(rules).orEmpty()
+    }
+    val body: @Composable BoxScope.(Dp) -> Unit = { padding ->
+        when {
+            book == null && error != null -> ErrorBox(error, onRetry)
+            book == null && seed == null -> NovelDetailSkeleton()
+            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                val labels = remember(chapters, count) {
+                    chapters.map { NovelChapterInfo(it.id, it.title, count(it.wordCount), count(it.favorites)) }
+                }
+                NovelDetailLayout(
+                    useTabletLayout = onBack != null && maxWidth >= TABLET_WIDTH_DP.dp,
+                    tocMaxHeight = maxHeight * NOVEL_TOC_MAX_HEIGHT_FRACTION,
+                    seriesNovels = labels, seriesId = series, currentNovelId = id,
+                    onOpenSeries = onOpenSeries, onOpenNovel = onOpenNovel, onBack = onBack,
+                    bottomContentPadding = padding, listState = list,
+                    banner = { height ->
+                        // 固定 Hero 容器，封面加载期间在同一位置用种子垫底。
+                        NovelBannerLayout(height, menu.heroBoundsModifier(novelCoverKey(id))) {
+                            val cover = seed?.coverUrl?.takeIf(String::isNotBlank)
+                            if (cover != null) image(cover, null, false)
+                            if (book != null) image(book.cover, book.title, cover != null)
+                        }
+                    },
+                ) { expandable ->
+                    if (book == null) NovelInfoSkeleton(title = seed?.title, author = seed?.author)
+                    else {
+                        NovelHeader(book, controls, expandable, count, onOpenUser, onOpenIllust, onOpenNovel, onSearchTag, onOpenUrl)
+                        NovelActions(exports.summary(), { onOpenReader(id) }, state.percentage)
+                        if (series != null && labels.isEmpty()) {
+                            TextButton(onClick = { onOpenSeries(series) }) { Text(stringResource(Res.string.novel_series_view_all)) }
+                        }
+                    }
+                }
+            }
+        }
+        if (book != null) NovelActionBar(
+            novelId = id, seriesId = series,
+            privacy = when {
+                !controls.bookmarked -> BookmarkPrivacy.NONE
+                controls.privateOnly -> BookmarkPrivacy.PRIVATE
+                else -> BookmarkPrivacy.PUBLIC
+            },
+            isBookmarking = controls.bookmarking,
+            isWatchlisted = controls.watch.isOn, isWatchlisting = controls.watch.inFlight,
+            downloading = exports.active, onBookmark = controls.bookmark, onBookmarkLongClick = controls.edit,
+            onWatchlist = controls.toggleWatch, onDownload = onDownload, onDownloadLongClick = onDownloadLongClick,
+            onComments = onComments, visible = controller.isVisible || LocalAppTourRevealState.current?.isVisible == true,
+            style = style, modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+    if (onBack != null) DetailPageScaffold(controller.connection, snackbarHost = messages, content = body)
+    else Box(Modifier.fillMaxSize().nestedScroll(controller.connection)) {
+        val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        body(Spacing.lg + computeDetailActionBarBottomPadding(style) + inset)
+    }
+}
+
+@Composable
+private fun NovelHeader(
+    book: Work,
+    controls: DetailControls,
+    expandable: Boolean,
+    count: (Int) -> String,
+    onOpenUser: (Long) -> Unit,
+    onOpenIllust: (Long) -> Unit,
+    onOpenNovel: (Long) -> Unit,
+    onSearchTag: (String) -> Unit,
+    onOpenUrl: ((String) -> Unit)?,
+) {
+    val author = book.creator
+    NovelHeaderLayout(
+        id = book.id, title = book.title, publishDate = book.date.take(10),
+        authorId = author.id.takeIf { it > 0L }, authorName = author.name, avatar = author.avatar,
+        words = count(book.wordCount), favorites = count(book.favorites), views = count(book.views),
+        allTags = book.tags, onOpenUser = onOpenUser, onSearchTag = onSearchTag,
+        isAuthorFollowed = controls.followed, isAuthorFollowing = controls.following,
+        onToggleFollowAuthor = controls.follow,
+    ) {
+        val caption = book.captionHtml ?: book.caption
+        if (caption.isNotBlank()) CaptionLayout(
+            book.key, caption, expandable, novelIntroStyle(),
+            stringResource(Res.string.novel_intro_expand), stringResource(Res.string.novel_intro_collapse),
+            onOpenIllust, onOpenNovel, onOpenUser, onOpenUrl,
+        )
+    }
+}

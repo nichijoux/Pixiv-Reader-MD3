@@ -196,6 +196,7 @@ fun <T> NovelWatchlistFeed(
     onOpen: (T) -> Unit,
     onOpenAuthor: (T) -> Unit,
     scrollToTopKey: Int = 0,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     RefreshHapticEffect(isRefreshing)
     NovelFeedLayout(
@@ -211,6 +212,7 @@ fun <T> NovelWatchlistFeed(
         onLoadMore = onLoadMore,
         header = null,
         scrollToTopKey = scrollToTopKey,
+        listState = listState,
         key = key,
     ) { series ->
         SeriesCardLayout(

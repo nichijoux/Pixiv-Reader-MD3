@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.ui.component.actions
 
 import androidx.compose.runtime.getValue
+import com.pixiv.reader.core.common.config.matchesBlock
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -133,5 +134,30 @@ internal fun BlockedRevealBadge(resources: CardResources) {
             style = MaterialTheme.typography.labelMedium,
             color = Color.White,
         )
+    }
+}
+
+class CardBlockRules(
+    private val blockedIds: Set<String> = emptySet(),
+    private val blockedUserIds: Set<Long> = emptySet(),
+    val mutedTags: Set<String> = emptySet(),
+) {
+    fun blocked(key: String) = key in blockedIds
+    fun authorBlocked(id: Long) = id in blockedUserIds
+
+    fun <T> blocks(
+        type: String,
+        id: Long,
+        authorId: Long?,
+        serverMuted: Boolean,
+        tags: List<T>,
+        tagName: (T) -> String?,
+    ): Boolean = matchesBlock(
+        serverMuted, if (blockedIds.isEmpty()) null else "$type:$id", authorId, tags,
+        blockedIds, blockedUserIds, mutedTags, normalized = true, tagName,
+    )
+
+    companion object {
+        val Empty = CardBlockRules()
     }
 }

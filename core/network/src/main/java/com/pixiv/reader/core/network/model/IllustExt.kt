@@ -8,15 +8,16 @@ val Illust.bestCoverUrl: String?
 
 /** 卡片快照 JSON：浏览历史与下载索引的 payloadJson 共用同一 schema。 */
 fun Illust.snapshotPayload(includeBookmarkState: Boolean = true): String = org.json.JSONObject().apply {
+    val row = work()
     put("id", id)
-    put("title", title.orEmpty())
-    put("coverUrl", bestCoverUrl)
-    put("width", width)
-    put("height", height)
-    put("bookmarks", total_bookmarks ?: 0)
+    put("title", row.title)
+    put("coverUrl", row.cover)
+    put("width", row.width)
+    put("height", row.height)
+    put("bookmarks", row.favorites)
     put("pageCount", page_count)
-    if (includeBookmarkState) put("isBookmarked", is_bookmarked == true)
-    val originals = toPages().originalUrls()
+    if (includeBookmarkState) put("isBookmarked", row.bookmarked)
+    val originals = row.originals
     if (originals.isNotEmpty()) {
         put("originalUrls", org.json.JSONArray(originals))
     }

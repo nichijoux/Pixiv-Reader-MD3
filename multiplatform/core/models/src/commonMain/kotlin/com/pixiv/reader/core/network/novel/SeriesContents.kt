@@ -1,8 +1,13 @@
 package com.pixiv.reader.core.network.novel
 
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.novel.export.planExportChapters
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+
+fun FeedFilter.acceptsVolume(work: Work) =
+    work.blockKey !in blockedWorks && accepts(work.adult, work.ai, work.muted, work.creator.id, work.tags) { it }
 
 data class SeriesChapterPage<T>(
     val items: List<T>,

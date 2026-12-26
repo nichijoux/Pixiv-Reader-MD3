@@ -1,46 +1,29 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.core.detail.state.DetailSnapshot
+import com.pixiv.reader.core.detail.ui.controls
+import com.pixiv.reader.core.detail.ui.detailMessages
+import com.pixiv.reader.core.detail.ui.errorText
+import com.pixiv.reader.core.ui.component.detail.rememberDetailSeed
+import com.pixiv.reader.core.ui.component.image.PixivImage
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.Novel
-import com.pixiv.reader.core.common.download.NovelExports
-import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
-import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
-import com.pixiv.reader.core.ui.component.detail.HeroSeedStore
 import com.pixiv.reader.core.ui.component.detail.novelCoverKey
-import com.pixiv.reader.core.ui.component.feedback.EmptyBox
-import com.pixiv.reader.core.ui.component.feedback.ErrorBox
-import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
-import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
-import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.DetailPageScaffold
-import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
-import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideController
-import com.pixiv.reader.feature.novel.R
 
-/**
- * 沉浸式 banner + 标题信息 + 操作行 + 系列目录（手机限高滚动 / 平板左栏固定，滚动互不影响）。
- * hero 元素由 banner 独占并恒组合：数据未到以 seed 占位，到达后同一容器原地转真图，否则子树硬切会闪现。
- */
 @Composable
 fun NovelDetailRoute(
     novelId: Long,
@@ -53,194 +36,49 @@ fun NovelDetailRoute(
     onSearchTag: (String) -> Unit = {},
     viewModel: NovelViewModel = hiltViewModel(),
 ) {
-    val detailState by viewModel.uiState.collectAsStateWithLifecycle()
-    val novel = detailState.novel
-    val progress = detailState.progress
-    val seriesNovels = detailState.seriesNovels
-    val isLoading = detailState.isLoading
-    val error = detailState.error
-    // 三对开关状态机：单流收集后派生展示态 / 进行中
-    val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
-    val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
-    val authorFollowState by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    val exports by viewModel.exportState.collectAsStateWithLifecycle()
-    val exportState = exports.forSelection(novel?.id, novel?.series?.id)
-    // 按钮隐私图标只反映已提交生效值，编辑器草稿不参与
-    val committedRestrict by viewModel.bookmarkEditor.committedRestrict.collectAsStateWithLifecycle()
-    val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
-    // 已收藏且已提交私密 → PRIVATE
-    val bookmarkPrivacy = when {
-        !bookmarkState.isOn -> BookmarkPrivacy.NONE
-        committedRestrict == PixivConstants.RESTRICT_PRIVATE -> BookmarkPrivacy.PRIVATE
-        else -> BookmarkPrivacy.PUBLIC
-    }
-    var showDownloadDialog by rememberSaveable { mutableStateOf(false) }
-    val navBarStyle = LocalBottomNavBarStyle.current
-    val autoHideController = rememberBottomBarAutoHideController()
-    LaunchedEffect(novelId, navBarStyle) {
-        autoHideController.show()
-    }
-    // hero 种子在 Route 层消费一次，经参数下发：上下游各自 consume 会互相抢（取出即删）
-    val heroKey = novelCoverKey(novelId)
-    val heroSeed = remember(heroKey) { HeroSeedStore.consume(heroKey) }
-    // hero 种子兜底清理：详情页销毁时丢弃未消费的种子（详情命中缓存 / 占位分支未组合的情况）
-    DisposableEffect(heroKey) {
-        onDispose { HeroSeedStore.clear(heroKey) }
-    }
-
-    val notificationHostState = rememberNotificationHostState()
-    UiMessageEffect(viewModel.message, notificationHostState)
-
-    DetailPageScaffold(
-        connection = autoHideController.connection,
-        snackbarHost = { NotificationHost(notificationHostState) },
-    ) { detailBottomPadding ->
-        when {
-            error != null && novel == null -> ErrorBox(
-                message = stringResource(error.res, *error.args.toTypedArray()),
-                onRetry = viewModel::load,
-            )
-
-            novel == null && !isLoading -> EmptyBox(
-                stringResource(R.string.novel_not_found),
-            )
-
-            // 深链进入无 seed 且详情未到：banner 无法占位，用整页骨架兜底
-            novel == null && heroSeed == null -> NovelDetailSkeleton()
-
-            // hero 元素全程唯一：banner 常驻组合（数据未到时以 seed 封面占位），数据到达后同一容器
-            // 原地转真图；用 loading/content 互斥子树分别挂同 key 会让 SharedTransition 重播进入动画
-            else -> NovelDetailContent(
-                detail = novel,
-                seed = heroSeed,
-                novelIdForHero = novelId.takeIf { it > 0L },
-                progressPercentage = progress?.percentage,
-                seriesNovels = seriesNovels,
-                isAuthorFollowed = authorFollowState.isOn,
-                isAuthorFollowing = authorFollowState.inFlight,
-                exportState = exportState,
-                onBack = onBack,
-                onOpenNovel = onOpenNovel,
-                onOpenReader = onOpenReader,
-                onOpenUser = onOpenUser,
-                onOpenSeries = onOpenSeries,
-                onToggleFollowAuthor = viewModel::toggleFollowAuthor,
-                onSearchTag = onSearchTag,
-                bottomContentPadding = detailBottomPadding,
-            )
-        }
-
-        val actionNovel = novel
-        if (actionNovel != null) {
-            val tourVisible = LocalAppTourRevealState.current?.isVisible == true
-            NovelActionBar(
-                novelId = actionNovel.id,
-                seriesId = actionNovel.series?.id,
-                privacy = bookmarkPrivacy,
-                isBookmarking = bookmarkState.inFlight,
-                isWatchlisted = watchlistState.isOn,
-                isWatchlisting = watchlistState.inFlight,
-                downloading = exportState.active,
-                onBookmark = viewModel::toggleBookmark,
-                onBookmarkLongClick = viewModel.bookmarkEditor::open,
-                onWatchlist = viewModel::toggleWatchlist,
-                onDownload = { showDownloadDialog = true },
-                onComments = { onOpenComments(actionNovel.id) },
-                visible = autoHideController.isVisible || tourVisible,
-                style = navBarStyle,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
-
-    val dialogNovel = novel
-    NovelDetailDownloadSheet(
-        visible = showDownloadDialog && dialogNovel != null,
-        exports = exportState,
-        directory = viewModel.directory,
-        onExport = { formatName, selected ->
-            viewModel.export(formatName, selected)
-            showDownloadDialog = false
-        },
-        onDismiss = { showDownloadDialog = false },
-    )
-
-    BookmarkEditSheet(
-        editor = viewModel.bookmarkEditor,
-        saving = editorSaving,
-        onConfirm = viewModel::saveBookmarkEditor,
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val seed = rememberDetailSeed(novelCoverKey(novelId))
+    val messages = viewModel.detailMessages()
+    BoundNovelDetail(
+        viewModel, state, seed, onBack, onOpenNovel, onOpenReader, onOpenUser, onOpenSeries, onSearchTag,
+        onComments = { onOpenComments(novelId) }, messages = { NotificationHost(messages) },
     )
 }
 
-/**
- * 平板且有系列走双栏（左目录固定），否则单列。
- * banner 恒渲染以保 hero 元素唯一：detail 为 null 时以 [seed] 占位、信息区用 [NovelInfoSkeleton]。
- */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun NovelDetailContent(
-    detail: Novel?,
-    seed: HeroSeed? = null,
-    novelIdForHero: Long? = null,
-    progressPercentage: Int? = null,
-    seriesNovels: List<Novel>,
-    isAuthorFollowed: Boolean,
-    isAuthorFollowing: Boolean,
-    exportState: NovelExports,
-    onBack: () -> Unit,
+internal fun BoundNovelDetail(
+    viewModel: NovelViewModel,
+    state: DetailSnapshot<Novel>,
+    seed: HeroSeed?,
+    onBack: (() -> Unit)?,
     onOpenNovel: (Long) -> Unit,
     onOpenReader: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
-    onToggleFollowAuthor: () -> Unit,
-    onSearchTag: (String) -> Unit = {},
-    modifier: Modifier = Modifier,
-    forceSingleColumn: Boolean = false,
-    showBackButton: Boolean = true,
-    bottomContentPadding: Dp = 0.dp,
+    onSearchTag: (String) -> Unit,
+    onComments: () -> Unit,
+    messages: @Composable () -> Unit = {},
 ) {
-    val configuration = LocalConfiguration.current
-    val chapters = remember(seriesNovels, configuration.locales) {
-        seriesNovels.map { novel ->
-            NovelChapterInfo(
-                id = novel.id,
-                title = novel.title.orEmpty(),
-                words = formatCountForNovel(novel.text_length ?: 0),
-                favorites = formatCount((novel.total_bookmarks ?: 0).toLong()),
-            )
-        }
-    }
-    NovelDetailLayout(
-        useTabletLayout = configuration.screenWidthDp >= TABLET_WIDTH_DP && !forceSingleColumn,
-        tocMaxHeight = (configuration.screenHeightDp * NOVEL_TOC_MAX_HEIGHT_FRACTION).dp,
-        seriesNovels = chapters,
-        seriesId = detail?.series?.id,
-        currentNovelId = detail?.id ?: novelIdForHero ?: 0L,
-        onOpenSeries = onOpenSeries,
-        onOpenNovel = onOpenNovel,
-        onBack = onBack.takeIf { showBackButton },
-        modifier = modifier,
-        bottomContentPadding = bottomContentPadding,
-        banner = { height -> NovelBanner(detail, seed, novelIdForHero, height) },
-    ) { expandableIntro ->
-        if (detail == null) {
-            NovelInfoSkeleton(title = seed?.title, author = seed?.author)
-        } else {
-            NovelHeader(
-                detail,
-                onOpenUser = onOpenUser,
-                expandableIntro = expandableIntro,
-                isAuthorFollowed = isAuthorFollowed,
-                isAuthorFollowing = isAuthorFollowing,
-                onToggleFollowAuthor = onToggleFollowAuthor,
-                onOpenNovel = onOpenNovel,
-                onSearchTag = onSearchTag,
-            )
-            NovelActions(
-                exportStatus = exportState.summary(),
-                onRead = { onOpenReader(detail.id) },
-                progressPercentage = progressPercentage,
-            )
-        }
-    }
+    val rules by viewModel.directory.rules.collectAsStateWithLifecycle()
+    val exports by viewModel.exportState.collectAsStateWithLifecycle()
+    val current = exports.forSelection(state.work?.id, state.work?.seriesId)
+    var download by rememberSaveable(state.id) { mutableStateOf(false) }
+    NovelDetailPage(
+        state, seed, viewModel.controls(), rules, current, viewModel.errorText(state.error),
+        viewModel::load, onBack, onOpenNovel, onOpenReader, onOpenUser, onOpenSeries, onSearchTag,
+        onDownload = { download = true }, onComments = onComments, count = { formatCountForNovel(it) },
+        image = { url, title, transparent ->
+            PixivImage(url = url, contentDescription = title, modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop, placeholderColor = if (transparent) Color.Transparent else null)
+        },
+        messages = messages,
+    )
+    NovelDetailDownloadSheet(
+        visible = download && state.work != null, exports = current, directory = viewModel.directory,
+        onExport = { format, selected ->
+            viewModel.export(format, selected)
+            download = false
+        },
+        onDismiss = { download = false },
+    )
 }

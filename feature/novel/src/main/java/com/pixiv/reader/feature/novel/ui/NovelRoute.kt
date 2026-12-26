@@ -1,17 +1,17 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.api.model.Novel
+import com.pixiv.api.model.WatchlistSeries
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.pixiv.reader.core.ui.component.list.FeedPage
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.common.model.toCardData
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -24,13 +24,10 @@ import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
-import com.pixiv.reader.core.common.model.visibleWatches
 import com.pixiv.reader.core.ui.component.card.toSeriesCardData
-import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
@@ -65,79 +62,60 @@ fun NovelRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    ListDetailScaffold(
-        selected = pane.selected,
-        onClose = pane::close,
-        // 返回键沿 pane 互跳链逐级回退，栈空才关闭
-        onBack = pane::back,
-        snackbarHost = {
-            // 沉浸式底部（contentWindowInsets=0）后 Scaffold 不再自动避开导航栏，通知条需自行避让；
-            // 手机端导航栏 inset 已被壳层消费，此处补 0，无双重避让
-            NotificationHost(
-                notificationHostState,
-                modifier = Modifier.navigationBarsPadding(),
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val language by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
+    val filter = LocalContentFilter.current
+    val info by viewModel.watchlistInfos.collectAsStateWithLifecycle()
+    fun <T> feed(channel: NovelChannel, page: PagedUiState<T>) =
+        FeedPage(page, { viewModel.load(channel) }, { viewModel.loadMore(channel) }, channel in refreshing)
+
+    NovelChannels<Novel, WatchlistSeries>(
+        selected = pane.selected, onClose = pane::close, onBack = pane::back,
+        messages = { NotificationHost(notificationHostState, Modifier.navigationBarsPadding()) },
+        onOpenDocument = {
+            openDocument.launch(arrayOf(
+                "text/plain", "text/markdown", "text/x-markdown", "application/epub+zip", "application/octet-stream",
+            ))
+        },
+        onOpenRanking = onOpenNovelRanking, reselect = reselectKey,
+        readDefault = viewModel::loadDefaultTab, onSelect = viewModel::select,
+        onRefresh = { viewModel.load(it, refresh = true) },
+        novels = { tab, current -> feed(tab, viewModel.pagedFor(tab).collectAsPagedUiState(current)) },
+        id = Novel::id, filterKey = filter to language,
+        filter = if (filter.isActive || language != NovelLanguageFilter.ALL) ({ tab, book ->
+            filter.accepts(book) && (tab != NovelChannel.RECOMMEND || book.matchesLanguageFilter(language))
+        }) else null,
+        watched = { feed(NovelChannel.WATCHLIST, viewModel.watchlist.collectAsPagedUiState(it)) },
+        watchId = WatchlistSeries::id, watchStates = { viewModel.watchStates.collectAsStateWithLifecycle().value },
+        series = { it.toSeriesCardData(info[it.id], stringResource(R.string.novel_watchlist_masked)) },
+        characters = { formatCountForNovel(it) },
+        onOpenSeries = { item, dual -> if (!item.isMasked) pane.open(item.id, WorkPaneKind.SERIES, dual, onOpenSeries) },
+        onOpenAuthor = { it.user?.id?.let(onOpenUser) },
+        card = { novel, dual ->
+            NovelCard(
+                novel = novel.toCardData(), onClick = { pane.open(novel.id, WorkPaneKind.NOVEL, dual, onOpenNovel) },
+                onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
+                onToggleFavorite = { viewModel.toggleNovelFavorite(novel.id, it) }, onTagClick = onSearchTag,
+                onSeriesClick = { pane.open(it, WorkPaneKind.SERIES, dual, onOpenSeries) }, modifier = Modifier.fillMaxWidth(),
             )
         },
-        topBar = {
-            NovelTopBar(
-                onOpenDocument = {
-                    openDocument.launch(
-                        arrayOf("text/plain", "text/markdown", "text/x-markdown", "application/epub+zip", "application/octet-stream"),
-                    )
-                },
-                onOpenNovelRanking = onOpenNovelRanking,
-                modifier = Modifier.heroReturnChrome(),
-            )
-        },
-        listContent = { detailPaneEnabled ->
-            Column(modifier = Modifier.fillMaxSize()) {
-                val openNovelInPaneOrRoute: (Long) -> Unit = {
-                    pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, onOpenNovel)
-                }
-                val openSeriesInPaneOrRoute: (Long) -> Unit = {
-                    pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries)
-                }
-                NovelChannelPages(readDefault = viewModel::loadDefaultTab, onSelect = viewModel::select, recent = {
-                    ContinueReadingLayout(
-                        entries = remember(recentReading) {
-                            recentReading.map { entry ->
-                                ResumeCard(entry, entry.novelId, entry.sourceKey, entry.title, entry.coverUrl,
-                                    entry.percentage, entry.chapterOrder)
-                            }
-                        },
-                        onOpenReader = { entry ->
-                            if (entry.sourceKey.isEmpty()) onOpenReader(entry.novelId)
-                            else onResumeLocal(entry.novelId, entry.sourceKey)
-                        },
-                        onRemoveEntry = viewModel::removeContinueReading,
-                        onClearAll = viewModel::clearContinueReading,
-                    )
-                }) { channel, current ->
-                    when (channel) {
-                        NovelChannel.RECOMMEND, NovelChannel.FOLLOW -> NovelFeedTab(
-                            channel = channel,
-                            current = current,
-                            scrollToTopKey = reselectKey,
-                            onOpenNovelRanking = onOpenNovelRanking,
-                            onOpenNovel = openNovelInPaneOrRoute,
-                            onOpenUser = onOpenUser,
-                            onSearchTag = onSearchTag,
-                            onOpenSeries = openSeriesInPaneOrRoute,
-                            onToggleFavorite = viewModel::toggleNovelFavorite,
-                            viewModel = viewModel,
-                        )
-                        NovelChannel.WATCHLIST -> NovelWatchlistTab(
-                            current = current,
-                            scrollToTopKey = reselectKey,
-                            onOpenSeries = openSeriesInPaneOrRoute,
-                            onOpenUser = onOpenUser,
-                            viewModel = viewModel,
-                        )
+        recent = {
+            ContinueReadingLayout(
+                entries = remember(recentReading) {
+                    recentReading.map { entry ->
+                        ResumeCard(entry, entry.novelId, entry.sourceKey, entry.title, entry.coverUrl,
+                            entry.percentage, entry.chapterOrder)
                     }
-                }
-            }
+                },
+                onOpenReader = { entry ->
+                    if (entry.sourceKey.isEmpty()) onOpenReader(entry.novelId)
+                    else onResumeLocal(entry.novelId, entry.sourceKey)
+                },
+                onRemoveEntry = viewModel::removeContinueReading,
+                onClearAll = viewModel::clearContinueReading,
+            )
         },
-        detailPane = {
+        detail = {
             // 同一 backstack entry 作用域
             val detailVm: NovelViewModel = hiltViewModel()
             val commentVm: CommentListViewModel = hiltViewModel()
@@ -167,74 +145,5 @@ fun NovelRoute(
                 }
             }
         },
-    )
-}
-
-@Composable
-private fun NovelFeedTab(
-    channel: NovelChannel,
-    current: Boolean,
-    scrollToTopKey: Int = 0,
-    onOpenNovelRanking: () -> Unit = {},
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onSearchTag: (String) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onToggleFavorite: (Long, Boolean) -> Unit,
-    viewModel: NovelFeedViewModel,
-) {
-    val isRecommend = channel == NovelChannel.RECOMMEND
-    val pagedState = viewModel.pagedFor(channel).collectAsPagedUiState(current)
-    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    val isRefreshing = channel in refreshing
-    val defaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
-    val filter = LocalContentFilter.current
-    val language = if (isRecommend) defaultLanguage else NovelLanguageFilter.ALL
-    NovelChannelFeed(
-        feed = FeedPage(pagedState, { viewModel.load(channel) }, { viewModel.loadMore(channel) }, isRefreshing),
-        onRefresh = { viewModel.load(channel, refresh = true) },
-        onRanking = onOpenNovelRanking.takeIf { isRecommend },
-        key = { it.id }, scrollToTopKey = scrollToTopKey, filterKey = filter to language,
-        visible = if (!filter.isActive && language == NovelLanguageFilter.ALL) null else ({
-            filter.accepts(it) && it.matchesLanguageFilter(language)
-        }),
-    ) { novel ->
-        NovelCard(
-            novel = novel.toCardData(),
-            onClick = { onOpenNovel(novel.id) },
-            onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
-            onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
-            onTagClick = onSearchTag,
-            onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun NovelWatchlistTab(
-    current: Boolean,
-    scrollToTopKey: Int = 0,
-    onOpenSeries: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    viewModel: NovelFeedViewModel,
-) {
-    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    val channel = NovelChannel.WATCHLIST
-    val infos by viewModel.watchlistInfos.collectAsStateWithLifecycle()
-    val page = viewModel.watchlist.collectAsPagedUiState(current)
-    val overrides by viewModel.watchStates.collectAsStateWithLifecycle()
-    NovelWatchlistFeed(
-        page = page.copy(items = page.items.visibleWatches(overrides) { it.id }),
-        key = { it.id },
-        data = { it.toSeriesCardData(infos[it.id], stringResource(R.string.novel_watchlist_masked)) },
-        formatCharacters = { formatCountForNovel(it) },
-        isRefreshing = channel in refreshing,
-        onRefresh = { viewModel.load(channel, refresh = true) },
-        onRetry = { viewModel.load(channel) },
-        onLoadMore = { viewModel.loadMore(channel) },
-        onOpen = { if (!it.isMasked) onOpenSeries(it.id) },
-        onOpenAuthor = { it.user?.id?.let(onOpenUser) },
-        scrollToTopKey = scrollToTopKey,
     )
 }

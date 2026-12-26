@@ -17,10 +17,3 @@ fun ContentFilterConfig.accepts(novel: Novel): Boolean =
 
 fun ContentFilterConfig.accepts(card: NovelCardData): Boolean =
     acceptsWork(isR18 = card.isR18, isAi = card.isAi)
-
-fun ContentFilterConfig.acceptsAny(item: Any?): Boolean = when (item) {
-    is Illust -> accepts(item)
-    is Novel -> accepts(item)
-    is NovelCardData -> accepts(item)
-    else -> true
-}

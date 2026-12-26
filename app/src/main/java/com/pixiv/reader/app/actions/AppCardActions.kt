@@ -20,7 +20,8 @@ import com.pixiv.reader.core.network.download.IllustBatchEnqueueResult
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.BookmarkEditor
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.session.PixivRepository
+import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.ui.component.actions.CardActionTarget
 import com.pixiv.reader.core.ui.component.actions.CardActions
 import dagger.Lazy
@@ -38,7 +39,7 @@ class AppCardActions @Inject constructor(
     private val readLaterDao: ReadLaterDao,
     private val local: LocalActions,
     private val userPreferences: UserPreferences,
-    private val pixivRepository: Lazy<PixivRepository>,
+    private val editors: Lazy<BookmarkEditorFactory>,
     private val favoriteActions: Lazy<FavoriteActions>,
     private val illustDownloadEnqueuer: Lazy<IllustDownloadEnqueuer>,
 ) : CardActions {
@@ -96,11 +97,7 @@ class AppCardActions @Inject constructor(
         // 预先规范化为小写集合，避免卡片高频渲染期重复处理
         scope.launch {
             userPreferences.mutedTags.collect { tags ->
-                _mutedTags.value = tags
-                    .asSequence()
-                    .map { it.trim().lowercase() }
-                    .filter { it.isNotEmpty() }
-                    .toSet()
+                _mutedTags.value = FeedFilter.normalizedTags(tags.asSequence())
             }
         }
         scope.launch {
@@ -137,23 +134,9 @@ class AppCardActions @Inject constructor(
 
     override fun openQuickBookmark(targetType: String, targetId: Long, isBookmarked: Boolean) {
         if (targetId <= 0L || targetType != "illust" && targetType != "novel") return
-        val repo = pixivRepository.get()
-        val favorites = favoriteActions.get()
-        val editor = BookmarkEditor(
-            scope = appScope,
-            currentApi = { repo.api },
-            favorites = favorites,
-            targetType = targetType,
-            targetId = { targetId },
-            uid = { repo.pixivApi.session.loggedInUid },
-            defaultRestrict = { favorites.defaultBookmarkRestrict },
-        )
         _quickBookmarkEditor.value?.close()
-        _quickBookmarkEditor.value = editor
+        _quickBookmarkEditor.value = editors.get().quick(appScope, targetType, targetId, isBookmarked)
         _isQuickBookmarkSaving.value = false
-        val states = if (targetType == "illust") favorites.illustBookmarks else favorites.novelBookmarks
-        editor.onTargetLoaded(states.value[targetId] ?: isBookmarked)
-        editor.open()
     }
 
     override fun saveQuickBookmark(onSuccess: () -> Unit, onError: (String) -> Unit) {

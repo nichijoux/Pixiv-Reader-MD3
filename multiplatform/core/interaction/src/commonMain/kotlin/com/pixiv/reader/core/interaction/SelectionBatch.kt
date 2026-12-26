@@ -1,12 +1,14 @@
 package com.pixiv.reader.core.interaction
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-
-enum class BatchOperation(val bookmark: Boolean?) {
-    ADD(true), EDIT(true), REMOVE(false), DOWNLOAD(null),
-}
 
 fun <K> Set<K>.toggleSelection(key: K): Set<K> = if (key in this) this - key else this + key
 
@@ -53,5 +55,61 @@ class SelectionBatch<K : Any>(
     private suspend fun requireCurrent() {
         currentCoroutineContext().ensureActive()
         if (version() != source) throw CancellationException("Batch session changed")
+    }
+}
+
+/** 一次批量操作限定在同一作品类型。取消时保留失败和尚未开始的项，切号则不回填。 */
+class WorkBatch(
+    private val scope: CoroutineScope,
+    private val version: () -> InteractionVersion,
+) {
+    private var job: Job? = null
+    private val fraction = MutableStateFlow<Float?>(null)
+    val progress = fraction.asStateFlow()
+
+    fun cancel() { job?.cancel() }
+
+    fun start(
+        ids: Set<Long>,
+        action: BatchOperation,
+        draft: BookmarkDraft,
+        known: (Long) -> Boolean?,
+        lookup: (suspend (Long) -> Boolean)? = null,
+        apply: suspend (Long, Boolean?, BookmarkDraft) -> Unit,
+        onRemaining: (Set<Long>) -> Unit,
+        onResult: suspend (BatchResult<Long>) -> Unit,
+    ) {
+        if (ids.isEmpty() || !fraction.compareAndSet(null, 0f)) return
+        val source = version()
+        val batch = SelectionBatch(ids, action, version)
+        val remaining = ids.toMutableSet()
+        val request = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = batch.run(
+                    bookmarked = { id ->
+                        known(id) ?: run {
+                            val remote = requireNotNull(lookup).invoke(id)
+                            known(id) ?: remote
+                        }
+                    },
+                    onProgress = { id, retry, done, total ->
+                        if (!retry) remaining -= id
+                        fraction.value = done.toFloat() / total
+                    },
+                ) { id, enabled ->
+                    apply(id, enabled, if (enabled == true) draft else BookmarkDraft(false))
+                }
+                onResult(result)
+            } finally {
+                fraction.value = null
+                job = null
+                if (source == version()) onRemaining(remaining)
+            }
+        }
+        job = request
+        if (!request.start()) {
+            job = null
+            fraction.value = null
+        }
     }
 }

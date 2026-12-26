@@ -19,7 +19,8 @@ import okhttp3.Request
 class ComicRepository @Inject constructor(
     private val comicApi: ComicApi,
     private val okHttpClient: OkHttpClient,
-) : ComicSource by ComicCatalog(comicApi) {
+) {
+    val catalog = ComicCatalog(comicApi)
 
     /**
      * 阅读两步流：拉 viewer HTML 解析随机 salt，再以 `X-Client-Hash = SHA256(time+salt)` 调 read_v4。
@@ -39,7 +40,7 @@ class ComicRepository @Inject constructor(
     }
 
     /** 单点拉取 viewer HTML（若日后风控拦 OkHttp 可在此切换 WebView 页内 fetch）；失败返回 null。 */
-    suspend fun fetchViewerHtml(episodeId: Long): String? = withContext(Dispatchers.IO) {
+    private suspend fun fetchViewerHtml(episodeId: Long): String? = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
                 .url("${ComicHeaderInterceptor.COMIC_URL}viewer/stories/$episodeId")

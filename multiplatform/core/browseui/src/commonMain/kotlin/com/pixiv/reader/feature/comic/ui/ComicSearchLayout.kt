@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.comic.ui
 
+import com.pixiv.reader.feature.comic.state.ComicSearch
+import androidx.compose.runtime.collectAsState
+import com.pixiv.reader.core.ui.component.list.asPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,7 +35,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.model.ComicTile
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
@@ -50,18 +52,14 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 fun ComicSearchLayout(
     onBack: () -> Unit,
     onOpenWork: (Long) -> Unit,
-    query: String,
-    items: List<ComicTile>,
-    isLoading: Boolean,
-    isLoadingMore: Boolean,
-    hasMore: Boolean,
-    error: String?,
-    search: (String) -> Unit,
-    retry: () -> Unit,
-    loadMore: () -> Unit,
+    controller: ComicSearch,
     snackbarHost: @Composable () -> Unit = {},
 ) {
-    // 输入框本地状态：回车/提交才真正发搜索。
+    val query by controller.query.collectAsState()
+    val page by controller.state.collectAsState()
+    val (items, isLoading, isLoadingMore, hasMore, error) = page.asPage(
+        errorLabel = stringResource(Res.string.load_more_failed_retry),
+    )
     var input by rememberSaveable { mutableStateOf(query) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
@@ -85,7 +83,7 @@ fun ComicSearchLayout(
                         keyboardActions = KeyboardActions(
                             onSearch = {
                                 keyboard?.hide()
-                                search(input)
+                                controller.search(input)
                             },
                         ),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -97,7 +95,7 @@ fun ComicSearchLayout(
                     TextButton(
                         onClick = {
                             keyboard?.hide()
-                            search(input)
+                            controller.search(input)
                         },
                     ) { Text(stringResource(Res.string.comic_search_action)) }
                 },
@@ -114,12 +112,12 @@ fun ComicSearchLayout(
                 isLoading && items.isEmpty() -> LoadingBox()
                 error != null && items.isEmpty() -> ErrorBox(
                     message = stringResource(Res.string.comic_load_failed),
-                    onRetry = retry,
+                    onRetry = controller::retry,
                 )
                 items.isEmpty() -> EmptyBox(
                     text = stringResource(Res.string.comic_search_empty),
                     actionLabel = if (hasMore) stringResource(Res.string.load_more) else null,
-                    onAction = loadMore.takeIf { hasMore },
+                    onAction = if (hasMore) controller::more else null,
                 )
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(112.dp),
@@ -145,7 +143,7 @@ fun ComicSearchLayout(
                     loadMoreFooter(
                         hasMore = hasMore,
                         isLoadingMore = isLoadingMore,
-                        onLoadMore = loadMore,
+                        onLoadMore = controller::more,
                         error = error,
                         key = "comic_search_more",
                     )

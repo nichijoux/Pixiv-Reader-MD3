@@ -1,15 +1,13 @@
 package com.pixiv.reader.core.ui.component.detail
 
+import com.pixiv.reader.core.ui.component.actions.blocks
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.config.ThumbImageQuality
-import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.model.cardCoverUrl
 import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 
-fun Illust.previewHeroSeed(): HeroSeed? {
-    val cover = cardCoverUrl(ThumbImageQuality.LARGE) ?: return null
-    return HeroSeed(cover, coverAspectRatio(width, height), title, user?.name)
-}
+fun Illust.previewHeroSeed() =
+    previewSeed(cardCoverUrl(ThumbImageQuality.LARGE), width, height, title, user?.name)
 
 /**
  * 进程级一次性横滑上下文暂存（仅主线程使用）。
@@ -20,7 +18,6 @@ object IllustBrowseSessionStore {
 
     private const val MAX_SESSION_ITEMS = 200
 
-    private var pendingTargetId: Long? = null
     private var pendingSession: IllustBrowseSession? = null
 
     internal fun publish(
@@ -44,7 +41,6 @@ object IllustBrowseSessionStore {
         for (illust in window) {
             seeds[illust.id] = illust.previewHeroSeed() ?: continue
         }
-        pendingTargetId = clickedId
         pendingSession = IllustBrowseSession(
             illustIds = ids,
             initialIndex = ids.indexOf(clickedId),
@@ -53,15 +49,13 @@ object IllustBrowseSessionStore {
     }
 
     fun consumeFor(illustId: Long): IllustBrowseSession? {
-        if (pendingTargetId != illustId) return null
-        val session = pendingSession
-        pendingTargetId = null
-        pendingSession = null
+        val session = pendingSession ?: return null
+        if (session.illustIds.getOrNull(session.initialIndex) != illustId) return null
+        clear()
         return session
     }
 
     fun clear() {
-        pendingTargetId = null
         pendingSession = null
     }
 }
