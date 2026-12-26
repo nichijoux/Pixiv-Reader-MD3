@@ -34,7 +34,6 @@ object DownloadQueue {
 
     internal fun retryPageIndex(payload: String?, scope: String = "") = DownloadPageScope.pageIndex(payload, scope)
 
-
     private const val TAG_PREFIX = "pixiv_download"
     private const val OWNER_PREFIX = "pixiv_owner:"
 
@@ -42,9 +41,13 @@ object DownloadQueue {
 
     // 无标签的是旧任务。损坏或冲突的账号标签不能退回当前账号。
     internal fun owner(tags: Set<String>): Long? {
-        val owners = tags.filter { it.startsWith(OWNER_PREFIX) }
-        if (owners.isEmpty()) return null
-        return owners.singleOrNull()?.removePrefix(OWNER_PREFIX)?.toLongOrNull() ?: 0L
+        var owner: Long? = null
+        for (tag in tags) {
+            if (!tag.startsWith(OWNER_PREFIX)) continue
+            if (owner != null) return 0L
+            owner = tag.removePrefix(OWNER_PREFIX).toLongOrNull() ?: return 0L
+        }
+        return owner
     }
 
     fun networkConstraints(): Constraints =

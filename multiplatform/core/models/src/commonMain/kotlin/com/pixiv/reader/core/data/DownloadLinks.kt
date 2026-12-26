@@ -1,12 +1,14 @@
 package com.pixiv.reader.core.data
 
 import com.pixiv.reader.core.common.download.DownloadTarget
-import com.pixiv.reader.core.common.download.pageNumber
+import com.pixiv.reader.core.common.download.checkedPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-data class DownloadLinks(val workCount: Int, val urls: List<String>)
+data class DownloadLinks(val workCount: Int, val urls: List<String>) {
+    fun text() = urls.joinToString("\n")
+}
 
 class ExportSnapshot(
     val target: DownloadTarget,
@@ -19,7 +21,7 @@ class ExportSnapshot(
         require(pageCount >= 0)
     }
 
-    val pageIndex = pageNumber(target.scope)?.also { require(pageCount == 0 || it < pageCount) }
+    val pageIndex = checkedPage(target.scope, null)?.also { require(pageCount == 0 || it < pageCount) }
 }
 
 private fun String?.link(): String? {

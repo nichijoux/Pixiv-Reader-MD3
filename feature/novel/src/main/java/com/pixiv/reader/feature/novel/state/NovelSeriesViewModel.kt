@@ -10,13 +10,12 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.Series
 import com.pixiv.reader.core.common.download.NovelExports
-import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.network.novel.submitExport
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.detail.state.NovelDirectory
 import com.pixiv.reader.core.network.novel.SeriesSelection
 import com.pixiv.reader.core.network.novel.acceptsChapter
 import com.pixiv.reader.core.common.ToggleUiState
-import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.data.DownloadRepository
 import com.pixiv.reader.core.network.novel.NovelDownloadLauncher
@@ -139,25 +138,12 @@ class NovelSeriesViewModel @Inject constructor(
         val targetSeriesId = requestToken.seriesId
         val first = directory.anchorFor(selected) ?: return
         val anchor = first.copy(series = Series(targetSeriesId, session.detail.value?.title ?: first.series?.title))
-        val chapterIds = if (selected.whole) emptyList() else selected.chapters.map(Novel::id)
-        val range = if (selected.whole) "" else novelScopeKey(targetSeriesId, chapterIds)
-        if (exportState.value.forSelection(null, targetSeriesId).status(format.name, range)?.active == true) return
+        val exports = exportState.value.forSelection(null, targetSeriesId)
         viewModelScope.launch {
-            try {
-                val key = downloads.enqueue(anchor, targetSeriesId, chapterIds, format.name, downloadOwner)
-                if (key == null) {
-                    if (requestGate.isCurrent(requestToken)) trySendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
-                    return@launch
-                }
-                if (!requestGate.isCurrent(requestToken)) return@launch
-                trySendMessage(UiMessage(R.string.novel_msg_export_queued))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (requestGate.isCurrent(requestToken)) {
-                    trySendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
-                }
-            }
+            val message = downloads.submitExport(
+                anchor, selected, format.name, downloadOwner, exports, R.string.novel_msg_export_queued,
+            )
+            if (message != null && requestGate.isCurrent(requestToken)) trySendMessage(message)
         }
     }
 }

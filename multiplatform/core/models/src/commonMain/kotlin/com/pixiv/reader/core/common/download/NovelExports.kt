@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.common.download
 
 import com.pixiv.reader.core.database.entity.DownloadStatus
+import com.pixiv.reader.core.network.novel.SeriesSelection
 
 // 系列按系列 ID 投影，不能用作为下载锚点的某册 ID 与单篇互锁。
 // null 表示单篇，空串表示全系列，部分分册沿用宿主的选择键。
@@ -45,3 +46,17 @@ inline fun <T> novelExports(
     }
     return NovelExports(novelId, seriesId, tasks)
 }
+
+// 单本、整系列和分册的页面筛选值不同，分册键仍由宿主按原契约编码。
+inline fun <T> SeriesSelection<T>?.exportRange(partial: (List<T>) -> String): String? = when {
+    this == null -> null
+    whole -> ""
+    else -> partial(chapters)
+}
+
+inline fun <T> matchesChapters(
+    scope: String,
+    chapters: List<T>,
+    id: (T) -> Long,
+    encode: (List<T>) -> String,
+): Boolean = chapters.isNotEmpty() && chapters.all { id(it) > 0L } && scope == encode(chapters)

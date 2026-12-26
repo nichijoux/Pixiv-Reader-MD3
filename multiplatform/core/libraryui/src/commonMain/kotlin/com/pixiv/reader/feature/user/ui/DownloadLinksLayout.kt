@@ -34,6 +34,8 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -44,11 +46,21 @@ class LinkSelection<T>(
     val filter: DownloadListFilter,
     val current: () -> Boolean,
     select: DownloadListFilter.(List<T>) -> List<T>,
+    freeze: ((T) -> T)? = null,
 ) {
-    private val all = entries.toList()
+    private val all = if (freeze == null) entries.toList() else entries.map(freeze)
     private val filtered = filter.select(all)
 
     fun targets(includeAll: Boolean = false) = if (includeAll) all else filtered
+}
+
+// 快照必须在发起操作时绑定连接，后台读取结束后再确认，范围切换只使用冻结的列表。
+suspend fun <T> prepareDownloadLinks(
+    current: () -> Boolean,
+    snapshot: suspend (() -> Boolean) -> LinkSelection<T>,
+): LinkSelection<T> = withContext(Dispatchers.Default) {
+    check(current())
+    snapshot(current).also { check(current()) }
 }
 
 @Composable

@@ -9,6 +9,7 @@ extensions.configure<com.android.build.api.dsl.LibraryExtension> {
 }
 
 dependencies {
+    implementation(project(":core:interaction"))
     implementation(project(":core:network"))
     implementation(project(":core:database"))
     implementation(project(":core:common"))

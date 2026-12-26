@@ -5,11 +5,9 @@ import com.pixiv.reader.core.common.model.SeriesBatch
 import com.pixiv.reader.core.network.novel.ChapterDirectory
 import com.pixiv.reader.core.network.novel.acceptsVolume
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalWindowInfo
 import com.pixiv.reader.core.common.download.NovelExports
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import com.pixiv.reader.feature.novel.data.NovelExportFormat
 import com.pixiv.reader.feature.novel.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -108,9 +106,8 @@ internal fun NovelExportSheet(
             chapterLabel = { chapter ->
                 PartialChapter(chapter.id, chapter.title, chapter.wordCount.takeIf { it > 0 }?.let(app.actions::count))
             },
-            screenHeightDp = LocalWindowInfo.current.containerDpSize.height.value.toInt(),
             onFormat = { format, selection ->
-                val suffix = if (format == NovelExportFormat.MARKDOWN) "md" else format.name.lowercase()
+                val suffix = format.extension
                 app.runTask {
                     if (selection == null) app.downloads.enqueue(work, suffix)
                     else app.downloads.enqueueSeries(work, suffix, selection.chapters, selection.whole)

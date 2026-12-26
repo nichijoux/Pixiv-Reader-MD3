@@ -27,9 +27,7 @@ class DownloadsViewModel @Inject constructor(
 ) : ViewModel() {
 
     val formats = records.formats().map { rows ->
-        DownloadFilter.entries.associateWith { tab ->
-            rows.filter { it.targetType in tab.types }.map { it.format }.distinct().sorted()
-        }
+        downloadFormats(rows, { it.targetType }, { it.format })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val progress = records.progress().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())

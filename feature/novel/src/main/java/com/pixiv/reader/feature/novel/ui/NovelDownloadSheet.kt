@@ -18,7 +18,6 @@ internal fun DownloadSheet(
     directory: NovelDirectory,
     exports: NovelExports,
     isSeriesPage: Boolean,
-    hasSeries: Boolean,
     onFormat: (NovelExportFormat, SeriesSelection<Novel>?) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -26,7 +25,7 @@ internal fun DownloadSheet(
     key(directory, rules) {
         NovelDownloadLayout(
             isSeriesPage = isSeriesPage,
-            hasSeries = hasSeries,
+            hasSeries = isSeriesPage || (exports.seriesId ?: 0L) > 0L,
             loadDirectory = directory::load,
             chapterId = Novel::id,
             chapterLabel = { novel ->
@@ -35,28 +34,11 @@ internal fun DownloadSheet(
             screenHeightDp = LocalConfiguration.current.screenHeightDp,
             exports = exports,
             partialScope = { chapters -> novelScopeKey(exports.seriesId, chapters.map(Novel::id)) },
-            onFormat = onFormat,
+            onFormat = { format, selected ->
+                onFormat(format, selected)
+                onDismiss()
+            },
             onDismiss = onDismiss,
         )
     }
-}
-
-/** 详情全屏页 / 右栏 pane 共用：范围切换 + 导出格式列表，结果经 [onExport] 转发 VM。 */
-@Composable
-internal fun NovelDetailDownloadSheet(
-    visible: Boolean,
-    exports: NovelExports,
-    directory: NovelDirectory,
-    onExport: (formatName: String, selected: SeriesSelection<Novel>?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (!visible) return
-    DownloadSheet(
-        directory = directory,
-        isSeriesPage = false,
-        exports = exports,
-        hasSeries = (exports.seriesId ?: 0) > 0,
-        onFormat = { format, selected -> onExport(format.name, selected) },
-        onDismiss = onDismiss,
-    )
 }

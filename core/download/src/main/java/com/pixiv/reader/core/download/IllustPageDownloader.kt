@@ -37,7 +37,7 @@ class IllustPageDownloader @Inject constructor(
         if (!target.exists() && backup.isFile && completeFile(backup.length())) {
             Files.move(backup.toPath(), target.toPath())
         }
-        if (!forceOverwrite && target.isFile && completeFile(target.length()) && !partFile.exists()) {
+        if (!forceOverwrite && publishedFile(target.toPath(), partFile.toPath())) {
             return Result.success(target)
         }
         val name = "pixiv_$illustId/p_${pageIndex + 1}.jpg.part"

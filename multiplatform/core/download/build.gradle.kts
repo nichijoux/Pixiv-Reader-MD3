@@ -9,6 +9,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":core:interaction"))
     implementation(project(":core:domain"))
     implementation(project(":core:novel"))
     implementation("org.apache.pdfbox:pdfbox:3.0.6")

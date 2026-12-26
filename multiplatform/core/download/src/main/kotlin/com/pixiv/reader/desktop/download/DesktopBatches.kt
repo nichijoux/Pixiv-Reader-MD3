@@ -1,16 +1,19 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.download.DownloadClaims
 import com.pixiv.reader.core.common.model.AuthorInfo
-import com.pixiv.reader.core.common.model.BatchIssue
+import com.pixiv.reader.core.common.model.batchName
 import com.pixiv.reader.core.common.model.BatchProgress
 import com.pixiv.reader.core.common.model.BatchStage
 import com.pixiv.reader.core.common.model.UserBatchOptions
-import com.pixiv.reader.core.common.model.collectBatchPage
+import com.pixiv.reader.core.download.AuthorBatchRun
+import com.pixiv.reader.core.download.ScanCursor
+import com.pixiv.reader.core.download.firstPhase
+import com.pixiv.reader.core.download.scanPage
 import com.pixiv.reader.core.common.model.BatchCounts
 import com.pixiv.reader.core.common.model.BatchItemResult
 import com.pixiv.reader.core.common.model.canResume
 import com.pixiv.reader.core.common.model.eligibleBatchItem
-import com.pixiv.reader.core.common.model.finishedBatch
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +32,7 @@ internal class DesktopBatches(
     private val fetch: suspend (Query, String?) -> Page<Work>,
 ) {
     private val mutex = Mutex()
-    private val running = mutableMapOf<Long, Job>()
+    private val running = DownloadClaims<Long, Job>()
     private val records = mutableMapOf<Long, AuthorBatch>()
     private val cards = MutableStateFlow<List<BatchProgress>>(emptyList())
     val progress = cards.asStateFlow()
@@ -47,7 +50,7 @@ internal class DesktopBatches(
         require(uid > 0 && user.id > 0 && options.validSelection)
         if (busy(user.id)) return@withLock
         val id = maxOf(System.currentTimeMillis(), (records.keys.maxOrNull() ?: 0L) + 1)
-        val progress = BatchProgress(id, user.id, user.name.orEmpty().ifBlank { user.id.toString() },
+        val progress = BatchProgress(id, user.id, user.batchName,
             user.avatar, options.unmeteredOnly)
         val batch = AuthorBatch(uid, options, progress)
         save(batch)
@@ -101,14 +104,14 @@ internal class DesktopBatches(
 
     private fun launch(initial: AuthorBatch) {
         val id = initial.progress.id
-        val job = scope.launch(start = CoroutineStart.LAZY) {
+        val job = scope.launch(start = CoroutineStart.LAZY) worker@{
             val worker = coroutineContext.job
             var batch = initial
             suspend fun commit(next: AuthorBatch) = mutex.withLock {
                 ensureActive()
                 save(next)
                 // 终态与释放重试资格必须在同一把锁下，避免点击刚出现的重试按钮时丢失请求。
-                if (!next.progress.isActive && running[id] === worker) running.remove(id)
+                if (!next.progress.isActive) running.release(id, worker)
                 batch = next
             }
             suspend fun stage(value: BatchStage, count: Int = batch.progress.discoveredCount, title: String? = null) {
@@ -116,88 +119,82 @@ internal class DesktopBatches(
                 if (batch.progress != next) commit(batch.copy(progress = next))
             }
             suspend fun awaitNetwork() {
-                while (batch.options.unmeteredOnly && !unmetered()) {
+                while (batch.options.initialStage(online = true) { unmetered() } == BatchStage.WAITING_NETWORK) {
                     stage(BatchStage.WAITING_NETWORK)
                     delay(5_000)
                 }
                 ensureActive()
                 if (!current()) throw CancellationException("Session changed")
             }
+            val run = AuthorBatchRun(
+                current = current,
+                ready = ::awaitNetwork,
+                stop = { end ->
+                    commit(batch.copy(progress = batch.progress.copy(
+                        status = end.stage, currentItemTitle = null, lastErrorCode = end.issue,
+                    )))
+                },
+            )
             try {
                 if (!batch.scanned) {
-                    val items = scan(batch) { count ->
-                        awaitNetwork()
-                        stage(BatchStage.SCANNING, count)
-                    }
+                    val items = mutableListOf<Work>()
+                    val seen = mutableSetOf<String>()
+                    val options = batch.options
+                    val author = batch.progress.targetUserId
+                    val scanned = run.scan(
+                        start = ScanCursor(options.firstPhase()),
+                        read = { cursor, visited ->
+                            stage(BatchStage.SCANNING, items.size)
+                            val novel = cursor.phase == "novel"
+                            val query = if (novel) Query(Feed.USER_NOVELS, id = author)
+                                else Query(Feed.USER_WORKS, id = author, contentType = cursor.phase)
+                            val page = fetch(query, cursor.url)
+                            options.scanPage(cursor, page.items, page.cursor, visited) { work ->
+                                val allowed = if (novel) work.isNovel else work.isImage && work.kind != Kind.UGOIRA
+                                work.takeIf {
+                                    eligibleBatchItem(it.id, it.creator.id, author, allowed, it.muted, it.adult, options.excludeR18) &&
+                                        seen.add(it.blockKey)
+                                }
+                            }
+                        },
+                        append = { page ->
+                            items.addAll(page.items)
+                            true
+                        },
+                    )
+                    if (!scanned) return@worker
                     commit(batch.copy(scanned = true, remaining = items,
                         progress = batch.progress.copy(discoveredCount = items.size)))
                 }
-                while (batch.remaining.isNotEmpty()) {
-                    awaitNetwork()
-                    val work = batch.remaining.first()
+                run.download(
+                    next = { batch.remaining.firstOrNull() },
+                    failures = { batch.progress.failedCount },
+                ) { work ->
                     stage(BatchStage.RUNNING, title = work.title)
-                    val result = download(batch, work)
-                    val progress = batch.progress
-                    val counts = BatchCounts(progress.completedCount, progress.skippedCount, progress.failedCount)
-                        .record(result.status)
-                    commit(batch.copy(
-                        remaining = batch.remaining.drop(1),
-                        failed = if (result == BatchItemResult.FAILED) batch.failed + work else batch.failed,
-                        progress = progress.copy(
-                            completedCount = counts.completed, skippedCount = counts.skipped, failedCount = counts.failed,
-                        ),
-                    ))
+                    run.item(execute = { download(batch, work) }) { result, _, _ ->
+                        val progress = batch.progress
+                        val counts = BatchCounts(progress.completedCount, progress.skippedCount, progress.failedCount)
+                            .record(result.status)
+                        commit(batch.copy(
+                            remaining = batch.remaining.drop(1),
+                            failed = if (result == BatchItemResult.FAILED) batch.failed + work else batch.failed,
+                            progress = progress.copy(
+                                completedCount = counts.completed, skippedCount = counts.skipped, failedCount = counts.failed,
+                            ),
+                        ))
+                    }
                 }
-                stage(finishedBatch(batch.progress.failedCount))
             } catch (e: CancellationException) {
                 throw e
-            } catch (error: Exception) {
-                val issue = if (error is StalledPage) BatchIssue.SCAN_STALLED else null
-                commit(batch.copy(progress = batch.progress.copy(
-                    status = BatchStage.FAILED, currentItemTitle = null, lastErrorCode = issue,
-                )))
+            } catch (_: Exception) {
+                stage(BatchStage.FAILED)
             } finally {
                 withContext(NonCancellable) {
-                    mutex.withLock { if (running[id] === worker) running.remove(id) }
+                    mutex.withLock { running.release(id, worker) }
                 }
             }
         }
-        running[id] = job
+        check(running.claim(id, job))
         job.start()
-    }
-
-    private class StalledPage : Exception()
-
-    private suspend fun scan(batch: AuthorBatch, beforePage: suspend (Int) -> Unit): List<Work> {
-        val options = batch.options
-        val id = batch.progress.targetUserId
-        val queries = options.phases.map { phase ->
-            if (phase == "novel") Query(Feed.USER_NOVELS, id = id)
-            else Query(Feed.USER_WORKS, id = id, contentType = phase)
-        }
-        val seen = mutableSetOf<String>()
-        val items = mutableListOf<Work>()
-        for (query in queries) {
-            val visited = mutableSetOf<String>()
-            var cursor: String? = null
-            var count = 0
-            do {
-                beforePage(items.size)
-                val page = fetch(query, cursor)
-                val result = collectBatchPage(options.maxPerCategory, count, cursor, page.cursor, visited, page.items) { work ->
-                    val type = if (query.feed == Feed.USER_NOVELS) work.isNovel else work.isImage && work.kind != Kind.UGOIRA
-                    work.takeIf {
-                        eligibleBatchItem(it.id, it.creator.id, id, type, it.muted, it.adult, options.excludeR18) &&
-                            seen.add(it.blockKey)
-                    }
-                }
-                if (result.stalled) throw StalledPage()
-                items += result.items
-                count = result.collected
-                cursor = result.nextUrl
-                if (cursor != null) visited.add(cursor)
-            } while (cursor != null)
-        }
-        return items
     }
 }

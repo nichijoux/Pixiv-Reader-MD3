@@ -73,12 +73,11 @@ internal fun BoundNovelDetail(
         },
         messages = messages,
     )
-    NovelDetailDownloadSheet(
-        visible = download && state.work != null, exports = current, directory = viewModel.directory,
-        onExport = { format, selected ->
-            viewModel.export(format, selected)
-            download = false
-        },
-        onDismiss = { download = false },
-    )
+    if (download && state.work != null) {
+        DownloadSheet(
+            directory = viewModel.directory, exports = current, isSeriesPage = false,
+            onFormat = { format, selected -> viewModel.export(format.name, selected) },
+            onDismiss = { download = false },
+        )
+    }
 }

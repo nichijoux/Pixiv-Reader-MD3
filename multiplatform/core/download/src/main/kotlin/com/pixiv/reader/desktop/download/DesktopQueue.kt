@@ -1,13 +1,21 @@
 package com.pixiv.reader.desktop.download
 
-import com.pixiv.reader.core.common.download.completeFile
-import com.pixiv.reader.core.common.download.mayEnqueue
+import com.pixiv.reader.core.download.TransferFile
+import com.pixiv.reader.core.download.IllustDownloadConfig
+import com.pixiv.reader.core.download.publishedFile
+import com.pixiv.reader.core.download.executeDownload
+import com.pixiv.reader.core.download.existingBatchItem
+import com.pixiv.reader.core.download.submitOnce
+import com.pixiv.reader.core.download.verifyArchive
 import com.pixiv.reader.core.common.download.publicationName
 import com.pixiv.reader.core.common.download.ownsDownload
+import com.pixiv.reader.core.common.download.imageTarget
 import com.pixiv.reader.core.common.format.*
 import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
 import com.pixiv.reader.core.database.entity.DownloadStatus
-import com.pixiv.reader.core.download.downloadPages
+import com.pixiv.reader.core.download.OriginalPage
+import com.pixiv.reader.core.download.resolveOriginals
+import com.pixiv.reader.core.download.DownloadClaims
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.BatchItemResult
 import com.pixiv.reader.core.common.model.UserBatchOptions
@@ -20,7 +28,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import java.io.BufferedOutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -43,7 +50,7 @@ class DesktopQueue(
     private val scope = CoroutineScope(root + Dispatchers.IO)
     private val mutex = Mutex()
     private val slots = Semaphore(2)
-    private val running = mutableMapOf<DownloadKey, Job>()
+    private val running = DownloadClaims<DownloadKey, Job>()
     private val rows = MutableStateFlow<List<Download>>(emptyList())
     override val entries = rows.asStateFlow()
 
@@ -81,19 +88,21 @@ class DesktopQueue(
         val id = batch.progress.id
         val job = mutex.withLock {
             if (!current() || !root.isActive) throw CancellationException("Session changed")
-            if (key in running) return BatchItemResult.SKIPPED
             val old = rows.value.find { it.key == key }
-            val complete = old?.state == "done" && old.complete()
-            if (complete && old.batchId == id) return BatchItemResult.SAVED
-            if (complete && batch.options.skipExisting) return BatchItemResult.SKIPPED
-            val row = if (old != null && old.batchId == id && !complete) {
+            existingBatchItem(
+                busy = key in running,
+                busyResult = BatchItemResult.SKIPPED,
+                sameBatch = old?.batchId == id,
+                skipExisting = batch.options.skipExisting,
+            ) { old?.state == "done" && old.complete() }?.let { return it }
+            val row = if (old != null && old.batchId == id) {
                 old.copy(key = key, state = "queued")
             } else {
                 Download(key, work, uid, "queued", 0f, batchId = id)
             }
             commit(row)
             launch(row)
-            running.getValue(key)
+            checkNotNull(running[key])
         }
         try {
             job.join()
@@ -109,14 +118,18 @@ class DesktopQueue(
 
     override suspend fun enqueue(work: Work, format: String, scope: String) = mutex.withLock {
         check(current() && root.isActive && uid > 0)
-        require(work.id > 0 && (work.isImage || work.isNovel))
-        require(format in when {
-            work.isNovel -> novelFormats
-            work.kind == Kind.UGOIRA -> setOf("original", "zip", "gif", "mp4")
-            else -> setOf("original")
-        })
-        require(scope.isEmpty() || (format == "original" && scope.toIntOrNull()?.let { it in 0 until work.pageCount } == true))
         val key = DownloadKey(if (work.isNovel) "novel" else "illust", work.id, format, scope)
+        if (work.isNovel) {
+            require(work.id > 0 && format in novelFormats && scope.isEmpty())
+        } else {
+            require(work.isImage)
+            val animation = format.takeUnless { it == "original" }?.also {
+                require(work.kind == Kind.UGOIRA && it in setOf("zip", "gif", "mp4"))
+            }
+            val page = scope.takeIf(String::isNotEmpty)?.toInt()
+            require(page == null || work.pageCount > 0)
+            require(key.target == imageTarget(work.id, animation?.uppercase(), page, work.pageCount))
+        }
         schedule(key, work, null)
     }
 
@@ -137,15 +150,12 @@ class DesktopQueue(
     private fun Download.hasFile(index: Int, staging: DownloadStaging? = null): Boolean {
         val name = files.getOrNull(index)?.takeIf { it.isNotBlank() } ?: return false
         val path = Path.of(name)
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || !completeFile(Files.size(path))) return false
-        if (staging == null) return true
-        val part = when {
+        val part = staging?.part(when {
             work.isNovel -> "book.part"
             key.format == "original" -> "image-${key.scope.toIntOrNull() ?: index}.part"
             else -> "animation.part"
-        }
-        // 已预记路径但还没移走暂存文件时，同名目标可能属于用户。
-        return !Files.exists(staging.part(part), LinkOption.NOFOLLOW_LINKS)
+        })
+        return publishedFile(path, part)
     }
 
     private fun Download.complete(staging: DownloadStaging? = null): Boolean {
@@ -161,28 +171,39 @@ class DesktopQueue(
         return copy(files = saved, progress = progress)
     }
 
-    private suspend fun schedule(key: DownloadKey, work: Work, chapters: List<Chapter>?) {
-        val old = rows.value.find { it.key == key }
+    private suspend fun schedule(key: DownloadKey, work: Work, chapters: List<Chapter>?, retry: Download? = null) {
         require(key.target.supported)
-        val same = old?.chapters == chapters
-        val files = if (same) old?.files.orEmpty() else emptyList()
-        val complete = same && old?.state == "done" && old.copy(work = work).complete()
-        val managed = old?.managedBy(batches.value) == true
-        if (!mayEnqueue(old?.state, managed, key in running, complete)) return
-        val row = Download(key, work, uid, "queued", 0f, files, old?.staging, chapters)
-        commit(row)
-        launch(row)
+        submitOnce(
+            target = key.target,
+            read = { rows.value.find { it.key == key } },
+            row = { it.downloadRow(batches.value) },
+            retry = retry,
+            complete = { old ->
+                retry == null && old?.state == "done" && old.chapters == chapters && old.copy(work = work).complete()
+            },
+            scheduled = { key in running },
+            pending = { old ->
+                // 新键实例标识本次执行，进度副本沿用该实例，旧对话框不能取消同键的下一次执行。
+                retry?.copy(key = key.copy(), state = "queued", batchId = null)
+                    ?: Download(key, work, uid, "queued", 0f, old?.takeIf { it.chapters == chapters }?.files.orEmpty(),
+                        old?.staging, chapters)
+            },
+            write = { row ->
+                if (row != null) commit(row) else {
+                    store.remove(key)
+                    rows.update { all -> all.filterNot { it.key == key } }
+                }
+            },
+            schedule = ::launch,
+        )
     }
 
     override suspend fun retry(key: DownloadKey, expected: Download?) = mutex.withLock {
         check(current() && root.isActive)
         val old = rows.value.find { it.key == key } ?: return@withLock
         if (expected != null && expected !== old) return@withLock
-        if (key in running || !old.validOwner() || !old.downloadRow(batches.value).canRetry) return@withLock
-        // 每次重试新建键实例。进度副本沿用该实例，旧对话框不能取消同键的下一次执行。
-        val row = old.copy(key = key.copy(), state = "queued", batchId = null)
-        commit(row)
-        launch(row)
+        if (!old.validOwner() || !old.validTarget()) return@withLock
+        schedule(key, old.work, old.chapters, retry = old)
     }
 
     override suspend fun cancel(key: DownloadKey, expected: Download?) {
@@ -201,7 +222,7 @@ class DesktopQueue(
         job.cancelAndJoin()
         mutex.withLock {
             val row = rows.value.find { it.key === attempt } ?: return@withLock
-            if (running[key] === job) running.remove(key)
+            running.release(key, job)
             if (row.validOwner() && key !in running && DownloadStatus.read(row.state)?.active == true) {
                 commit(row.copy(state = "cancelled"))
             }
@@ -293,40 +314,44 @@ class DesktopQueue(
                     // 存储暂不可写时仍允许本次手动重试，重启按最后持久化的断点恢复。
                     present(next)
                 }
-                if (next.state == "failed" || next.state == "done") running.remove(key)
+                if (next.state == "failed" || next.state == "done") running.release(key, worker)
             }
             var latest = row.copy(state = "running")
             try {
                 slots.withPermit {
-                    if (!current()) throw CancellationException("Session changed")
-                    val previous = DownloadStaging.reopen(row.staging, uid)
-                    if (!latest.complete(previous)) {
-                        val staging = previous ?: DownloadStaging.create(outputDirectory(row.work), uid)
-                        latest = latest.copy(staging = staging.path.toString())
-                        write(latest)
-                        withConnection { checkConnection ->
-                            export(latest, staging, checkConnection) { part, name, index, progress ->
-                                latest = publish(latest, staging, part, name, index, progress, checkConnection)
+                    var staging: DownloadStaging? = null
+                    executeDownload(
+                        checkOwner = { if (!row.validOwner()) throw CancellationException("Session changed") },
+                        prepare = { DownloadStaging.reopen(row.staging, uid).also { staging = it } },
+                        recover = { previous -> latest.takeIf { it.complete(previous) } },
+                        transfer = { previous ->
+                            val target = previous ?: DownloadStaging.create(outputDirectory(row.work), uid)
+                            staging = target
+                            latest = latest.copy(staging = target.path.toString())
+                            write(latest)
+                            withConnection { checkConnection ->
+                                export(latest, target, checkConnection) { part, name, index, progress ->
+                                    latest = publish(latest, target, part, name, index, progress, checkConnection)
+                                }
                             }
-                        }
-                        check(latest.complete(staging))
-                        staging.discard()
-                    } else {
-                        previous?.discard()
-                    }
-                    write(latest.copy(state = "done", progress = 1f, staging = null))
+                            latest
+                        },
+                        confirm = { _, published ->
+                            check(published.complete(staging))
+                            // 完成状态可见时不能再留下本次暂存目录。若随后落库中断，预记目标仍可恢复。
+                            staging?.discard()
+                            write(published.copy(state = "done", progress = 1f, staging = null))
+                        },
+                        failed = { write(latest.copy(state = "failed")) },
+                    )
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                if (current() && worker.isActive) write(latest.copy(state = "failed"))
             } finally {
                 withContext(NonCancellable) {
-                    mutex.withLock { if (running[key] === worker) running.remove(key) }
+                    mutex.withLock { running.release(key, worker) }
                 }
             }
         }
-        running[key] = job
+        check(running.claim(key, job))
         job.start()
     }
 
@@ -334,8 +359,10 @@ class DesktopQueue(
         val prefs = library.preferences.value
         val folder = if (prefs.outputFolder.isBlank()) defaultOutput else Path.of(prefs.outputFolder)
         val root = Files.createDirectories(folder).toRealPath()
-        if (work.isNovel || !prefs.authorFolders) return root
-        val target = root.resolve(publicationName(renderIllustAuthorFolder(work.creator.name, work.creator.id)))
+        if (work.isNovel) return root
+        val directory = IllustDownloadConfig(prefs.authorFolders, prefs.fileTemplate)
+            .authorFolder(work.creator.name, work.creator.id) ?: return root
+        val target = root.resolve(publicationName(directory))
         require(!Files.isSymbolicLink(target) && target.normalize().parent == root)
         return Files.createDirectories(target).toRealPath().also { require(it.parent == root) }
     }
@@ -368,26 +395,24 @@ class DesktopQueue(
                 }
             }) { saved(it, filename, 0, 1f) }
         } else if (format == "original") {
-            val pageIndex = key.scope.takeIf(String::isNotEmpty)?.toInt()
-            val ready = work.originals.size >= work.pageCount && if (pageIndex == null) {
-                work.originals.isNotEmpty() && work.originals.all(String::isNotBlank)
-            } else {
-                !work.originals.getOrNull(pageIndex).isNullOrBlank()
-            }
-            val item = if (ready) work else catalog.detail(work)
-            require(item.id == key.id && item.isImage)
-            val urls = item.originals
-            val indexes = downloadPages(urls.size, maxOf(work.pageCount, item.pageCount), pageIndex)
-            val count = indexes.last - indexes.first + 1
-            for ((i, page) in indexes.withIndex()) {
-                if (row.hasFile(i, staging)) continue
-                require(urls[page].isNotBlank())
-                val filename = renderIllustFileName(prefs.fileTemplate.ifBlank { IllustFileNameTemplate.DEFAULT },
-                    item.title, item.creator.name, item.creator.id, item.id, page, urls.size, item.date,
-                    item.favorites, inferImageExtension(urls[page]))
-                val file = staging.part("image-$page.part")
-                transfer(urls[page], file, row, i, count, checkConnection)
-                saved(file, filename, i, (i + 1f) / count)
+            val originals = resolveOriginals(
+                cached = work,
+                expectedCount = work.pageCount,
+                selected = key.scope.takeIf(String::isNotEmpty)?.toInt(),
+                count = Work::pageCount,
+                pages = Work::originals,
+                url = { it },
+            ) { catalog.detail(work).also { require(it.id == key.id && it.isImage) } }
+            val item = originals.work
+            val config = IllustDownloadConfig(prefs.authorFolders, prefs.fileTemplate)
+            originals.download(active = { checkConnection() }, saved = { row.hasFile(it, staging) }) { page, url ->
+                require(url.isNotBlank())
+                val filename = config.fileName(
+                    item.title, item.creator.name, item.creator.id, item.id, page.index, page.total, item.date,
+                    item.favorites, inferImageExtension(url))
+                val file = staging.part("image-${page.index}.part")
+                transfer(url, file, row, page, checkConnection)
+                saved(file, filename, page.slot, (page.slot + 1f) / page.count)
             }
         } else {
             require(work.kind == Kind.UGOIRA && format in setOf("zip", "gif", "mp4"))
@@ -395,14 +420,9 @@ class DesktopQueue(
             val file = staging.part("animation.part")
             val filename = "${sanitizeFileName(work.title)}_${work.id}.$format"
             if (format == "zip") {
-                transfer(info.zip, file, row, 0, 1, checkConnection)
-                try {
+                transfer(info.zip, file, row, null, checkConnection)
+                verifyArchive({ Files.deleteIfExists(file) }) {
                     AnimationArchive.validate(file, info, checkConnection)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Files.deleteIfExists(file)
-                    throw e
                 }
                 saved(file, filename, 0, 1f)
             } else {
@@ -428,53 +448,33 @@ class DesktopQueue(
     }
 
     private suspend fun transfer(
-        url: String, part: Path, row: Download, index: Int, count: Int, checkConnection: () -> Unit,
+        url: String, part: Path, row: Download, page: OriginalPage?, checkConnection: () -> Unit,
     ) {
         require(!Files.isSymbolicLink(part))
         val offset = if (Files.isRegularFile(part)) Files.size(part) else 0L
-        var stream: BufferedOutputStream? = null
-        var start = 0L
-        var expected = -1L
-        var received = 0L
-        try {
+        val limit = if (row.key.format == "zip") ANIMATION_ARCHIVE_BYTES.toLong() else Long.MAX_VALUE
+        val target = TransferFile(offset, limit, { Files.size(part) }) { append ->
+            Files.newOutputStream(part,
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS,
+                if (append) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING,
+            ).buffered()
+        }
+        target.use {
             var reported = -1f
             media.stream(url, offset) { bytes, size, total, partial ->
                 checkConnection()
-                require(size in 0..bytes.size)
-                if (row.key.format == "zip") {
-                    val prefix = if (partial) offset else 0L
-                    check(total <= ANIMATION_ARCHIVE_BYTES && size <= ANIMATION_ARCHIVE_BYTES - prefix - received)
-                }
-                if (stream == null) {
-                    start = if (partial) offset else 0L
-                    expected = total
-                    if (partial && offset > 0L) check(Files.size(part) == offset)
-                } else {
-                    check(total == expected && start == if (partial) offset else 0L)
-                }
-                check(size > 0 || (partial && received == 0L && start > 0L && start == total))
-                check(total < 0L || (total >= start && size <= total - start - received))
-                val target = stream ?: Files.newOutputStream(part,
-                    StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS,
-                    if (partial) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING,
-                ).buffered().also { stream = it }
-                target.write(bytes, 0, size)
-                received += size
+                val done = target.write(bytes, size, total, partial)
                 if (total > 0) {
-                    val done = received + start
-                    val progress = ((index + done.toFloat() / total) / count).coerceIn(0f, 1f)
+                    val progress = page?.fraction(done, total) ?: (done.toFloat() / total).coerceIn(0f, 1f)
                     if (progress - reported >= 0.01f) {
                         reported = progress
                         rows.update { all -> all.map { if (it.key == row.key) it.copy(progress = progress) else it } }
                     }
                 }
             }
-        } finally {
-            stream?.close()
         }
         checkConnection()
-        val length = start + received
-        check(stream != null && length > 0 && Files.size(part) == length && (expected < 0 || length == expected))
+        target.verify()
     }
 
     override fun close() = root.cancel()

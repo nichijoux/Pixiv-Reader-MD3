@@ -96,9 +96,7 @@ internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> 
                 user = author,
                 activeBatch = batches.any { it.targetUserId == id && it.isActive },
                 defaultExcludeR18 = prefs.hideAdult,
-                defaultLimit = 20,
                 onStart = { options ->
-                    dismiss()
                     app.runTask { app.downloads.startBatch(author, options) }
                 },
                 onOpenDownloads = { app.navigate(Destination.Downloads) },

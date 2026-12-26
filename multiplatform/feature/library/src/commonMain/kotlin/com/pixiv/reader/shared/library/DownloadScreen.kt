@@ -6,7 +6,9 @@ import com.pixiv.reader.core.data.resolveOriginalLinks
 import com.pixiv.reader.core.common.download.downloadFormat
 import com.pixiv.reader.core.common.download.matchesDownloadQuery
 import com.pixiv.reader.core.ui.component.card.DownloadBadge
-import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.common.model.ListWindow
+import com.pixiv.reader.core.database.entity.ExportOpenMethod
+import com.pixiv.reader.feature.user.state.downloadFormats
 import com.pixiv.reader.feature.user.state.DownloadFilter
 import com.pixiv.reader.feature.user.ui.*
 import com.pixiv.reader.shared.*
@@ -19,7 +21,7 @@ import kotlinx.coroutines.withContext
 
 private val Download.tab get() = if (work.isNovel) DownloadFilter.NOVEL else DownloadFilter.ILLUST
 private val Download.format get() = downloadFormat(key.format)
-private fun Download.percent() = (progress * 100).roundToInt().coerceIn(0, 100)
+private val localBooks = setOf("PIXIV", "DOCX")
 
 private fun DownloadListFilter.select(entries: List<Download>) =
     selectRows(entries, Download::state, { it.key.format }) { row, query ->
@@ -29,8 +31,11 @@ private fun DownloadListFilter.select(entries: List<Download>) =
 private fun AppUi.openDownload(item: Download) {
     val key = item.key
     val file = item.files.firstOrNull()
-    when {
-        key.format == "original" && item.state == "done" -> runTask(Res.string.downloads_open_failed) {
+    val published = item.state == "done" && (key.format == "original" || !file.isNullOrBlank())
+    when (key.target.openMethod(published, localBooks)) {
+        ExportOpenMethod.IN_APP -> if (key.format != "original") {
+            navigate(Destination.Reader(key.id, requireNotNull(file), item.work.title))
+        } else runTask(Res.string.downloads_open_failed) {
             val pages = item.imagePages()
             if (pages.missing) {
                 message(Res.string.offline_image_missing)
@@ -39,10 +44,8 @@ private fun AppUi.openDownload(item: Download) {
             val slot = library.position(key.id, key.imageSource)
             navigate(Destination.Viewer(item.work, pages.restore(slot.coerceIn(0, Int.MAX_VALUE - 1) + 1), item))
         }
-        file.isNullOrBlank() || item.state != "done" -> navigate(Destination.Detail(item.work))
-        key.format in setOf("pixiv", "txt", "md", "epub", "docx") ->
-            navigate(Destination.Reader(key.id, file, item.work.title))
-        else -> runTask(Res.string.downloads_open_failed) { actions.openFile(file) }
+        ExportOpenMethod.NONE -> navigate(Destination.Detail(item.work))
+        ExportOpenMethod.SYSTEM -> runTask(Res.string.downloads_open_failed) { actions.openFile(requireNotNull(file)) }
     }
 }
 
@@ -51,70 +54,38 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
     val app = LocalApp.current
     val items by app.downloads.entries.collectAsState()
     val batches by app.downloads.batches.collectAsState()
-    var removing by remember { mutableStateOf<Download?>(null) }
     val grouped = remember(items) { items.groupBy { it.tab } }
-    val formats = remember(grouped) {
-        DownloadFilter.entries.associateWith { tab -> grouped[tab].orEmpty().map { it.format }.distinct().sorted() }
+    val formats = remember(items) {
+        downloadFormats(items, { if (it.work.isNovel) "novel" else "illust" }, { it.format })
     }
-    val retry: (Download) -> Unit = { app.runTask { app.downloads.retry(it.key, it) } }
-    val remove: (Download) -> Unit = { removing = it }
-    DownloadsLayout(
+    DownloadsPage(
         formats = formats,
+        batches = batches,
         onBack = app.back,
-        banner = {
-            val retryBatch: (Long) -> Unit = { app.runTask { app.downloads.retryBatch(it) } }
-            BatchDownloadBannerList(
-                batches = batches,
-                onCancel = { app.runTask { app.downloads.cancelBatch(it) } },
-                onRetryFailed = retryBatch,
-                onResumePaused = retryBatch,
-                onDismiss = { app.runTask { app.downloads.dismissBatch(it) } },
-            )
-        },
+        onCancelBatch = { app.runTask { app.downloads.cancelBatch(it) } },
+        onRetryBatch = { app.runTask { app.downloads.retryBatch(it) } },
+        onDismissBatch = { app.runTask { app.downloads.dismissBatch(it) } },
         links = { filter, visible -> ExportLinks(grouped[DownloadFilter.ILLUST].orEmpty(), filter, visible) },
-    ) { tab, filter, reset ->
-        val selected = remember(tab, filter, grouped) { filter.select(grouped[tab].orEmpty()) }
-        if (filter.active && selected.isEmpty()) FilteredDownloadsEmpty(reset) else when (tab) {
-            DownloadFilter.ILLUST -> IllustDownloadGrid(
-                entries = selected,
-                key = { it.key.toString() },
-                row = { it.downloadRow(batches) },
-                progress = { it.percent() },
-                hasMore = false, loadingMore = false, onLoadMore = {},
-                onRetry = retry, onDelete = remove,
-            ) { entry, badge ->
-                card(entry, badge, null) { app.openDownload(entry) }
+        page = { tab, filter, _ ->
+            remember(tab, filter, grouped) {
+                val selected = filter.select(grouped[tab].orEmpty())
+                ListWindow(selected, selected.size, hasMore = false)
             }
-            DownloadFilter.NOVEL -> NovelDownloadColumn(
-                entries = selected,
-                key = { it.key.toString() },
-                row = { it.downloadRow(batches) },
-                progress = { it.percent() },
-                hasMore = false, loadingMore = false, onLoadMore = {},
-                onRetry = retry, onDelete = remove,
-            ) { entry ->
-                card(entry, DownloadBadge.None, {
-                    DownloadFormatBadge(entry.format)
-                }) { app.openDownload(entry) }
+        },
+        itemKey = { it.key.toString() },
+        row = { it.downloadRow(batches) },
+        title = { it.work.title },
+        removeMessage = { stringResource(Res.string.desktop_remove_download) },
+        progress = { (it.progress * 100).roundToInt() },
+        onRetry = { app.runTask { app.downloads.retry(it.key, it) } },
+        onRemove = { row, cancel ->
+            app.runTask {
+                if (cancel) app.downloads.cancel(row.key, row) else app.downloads.forget(row.key, row)
             }
-        }
-    }
-    removing?.let { row ->
-        val cancel = row.downloadRow(batches).canCancel
-        val title = if (cancel) Res.string.update_action_cancel_download else Res.string.downloads_delete_title
-        ConfirmDialog(
-            title = stringResource(title),
-            message = if (cancel) row.work.title else stringResource(Res.string.desktop_remove_download),
-            confirmText = stringResource(if (cancel) Res.string.update_action_cancel_download else Res.string.common_delete),
-            onDismiss = { removing = null },
-            onConfirm = {
-                removing = null
-                app.runTask {
-                    if (cancel) app.downloads.cancel(row.key, row) else app.downloads.forget(row.key, row)
-                }
-            },
-        )
-    }
+        },
+        onOpen = app::openDownload,
+        card = card,
+    )
 }
 
 internal fun downloadLinkRequest(
@@ -122,9 +93,8 @@ internal fun downloadLinkRequest(
     entries: List<Download>,
     filter: DownloadListFilter,
     current: () -> Boolean,
-): LinkSelection<Download> {
-    val frozen = entries.map { it.copy(work = it.work.copy(originals = it.work.originals.orEmpty().toList())) }
-    return LinkSelection(save, frozen, filter, current, DownloadListFilter::select)
+): LinkSelection<Download> = LinkSelection(save, entries, filter, current, DownloadListFilter::select) {
+    it.copy(work = it.work.copy(originals = it.work.originals.orEmpty().toList()))
 }
 
 internal fun Download.exportSnapshot(): ExportSnapshot {
@@ -139,8 +109,7 @@ private fun ExportLinks(entries: List<Download>, filter: DownloadListFilter, vis
     DownloadLinksMenu(
         visible = visible,
         prepare = { save ->
-            val current = app.connectionCheck()
-            withContext(Dispatchers.Default) { downloadLinkRequest(save, entries, filter, current) }
+            prepareDownloadLinks(app.connectionCheck()) { current -> downloadLinkRequest(save, entries, filter, current) }
         },
         collect = { targets, current ->
             withContext(Dispatchers.Default) {
@@ -152,7 +121,7 @@ private fun ExportLinks(entries: List<Download>, filter: DownloadListFilter, vis
         },
         send = { result, save ->
             app.runTask(Res.string.downloads_export_links_failed) {
-                val text = result.urls.joinToString("\n")
+                val text = result.text()
                 if (save) app.actions.exportLinks(text) else app.actions.copy(text)
             }
         },

@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.workDataOf
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.database.entity.target
 import com.pixiv.reader.core.download.DownloadQueue
 import com.pixiv.reader.core.download.NovelRetryRequestFactory
 import org.json.JSONArray
@@ -14,6 +15,7 @@ import org.json.JSONObject
 
 internal object NovelExportQueue : NovelRetryRequestFactory {
     override fun build(entry: DownloadEntryEntity, ownerUid: Long): OneTimeWorkRequest? {
+        if (entry.targetType != "novel" || !entry.target.supported) return null
         val format = NovelExportFormat.entries.firstOrNull { it.name == entry.format } ?: return null
         val seriesId = if (entry.scopeKey.isEmpty()) {
             null
@@ -46,7 +48,7 @@ internal object NovelExportQueue : NovelRetryRequestFactory {
         title = title?.let { "$it（${format.name}）" },
         coverUrl = coverUrl,
         format = format.name,
-        scopeKey = novelScopeKey(seriesId, chapterIds.takeIf { it.isNotEmpty() }),
+        scopeKey = novelScopeKey(seriesId, chapterIds),
         seriesId = seriesId?.takeIf { it > 0L },
         seriesTitle = seriesTitle,
         authorName = authorName,

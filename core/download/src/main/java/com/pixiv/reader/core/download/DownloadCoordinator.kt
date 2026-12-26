@@ -9,7 +9,6 @@ import androidx.work.await
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.common.download.DownloadRow
 import com.pixiv.reader.core.common.download.partialSelection
-import com.pixiv.reader.core.common.download.mayEnqueue
 import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.database.dao.DownloadListDao
 import com.pixiv.reader.core.database.dao.NovelExportRow
@@ -35,8 +34,6 @@ fun interface NovelRetryRequestFactory {
 }
 
 enum class DownloadDeleteResult { DELETED, BUSY, PERMISSION_DENIED, FAILED }
-
-internal enum class Submission { ENQUEUED, COMPLETE, BUSY }
 
 @Singleton
 class DownloadCoordinator @Inject constructor(
@@ -191,12 +188,7 @@ class DownloadCoordinator @Inject constructor(
                 )
             }
             val outcome = if (deleteFiles) {
-                val keys = when (entry.targetType) {
-                    "illust" -> listOf(key, ArtifactKey.illustFiles(entry.targetId))
-                    "ugoira" -> listOf(key, ArtifactKey.ugoiraFramesLock(entry.targetId))
-                    else -> listOf(key)
-                }
-                claims.withClaims(keys, ::removeClaimed)
+                claims.withClaims(ArtifactKey.claims(entry.target, deleting = true), ::removeClaimed)
             } else {
                 claims.withClaim(key, waitForRelease = true, block = ::removeClaimed)
             }
@@ -318,36 +310,28 @@ internal suspend fun submitDownload(
 ): Submission {
     val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
     val outcome = claims.withClaim(key) {
-        val previous = read()
-        if (!entry.target.supported) return@withClaim Submission.BUSY
-        if (DownloadStatus.read(entry.status) == DownloadStatus.FAILED &&
-            (previous != entry || !entry.downloadRow().canRetry)
-        ) {
-            return@withClaim Submission.BUSY
-        }
-        if (complete(previous)) return@withClaim Submission.COMPLETE
-        // 失败条目可能仍在 WorkManager 退避中，不能仅凭 Room 状态判断任务是否结束。
-        if (!mayEnqueue(previous?.status, previous?.activeBatchId != null, scheduled(), complete = false)) {
-            return@withClaim Submission.BUSY
-        }
-        val pending = entry.copy(
-            status = DownloadEntryEntity.STATUS_PENDING,
-            localPath = when (entry.targetType) {
-                "novel" -> previous?.localPath
-                "illust" -> entry.localPath?.takeIf { it.isNotBlank() } ?: previous?.localPath
-                else -> entry.localPath
+        submitOnce(
+            target = entry.target,
+            read = read,
+            row = DownloadEntryEntity::downloadRow,
+            retry = entry.takeIf { DownloadStatus.read(it.status) == DownloadStatus.FAILED },
+            complete = complete,
+            scheduled = scheduled,
+            pending = { previous ->
+                entry.copy(
+                    status = DownloadEntryEntity.STATUS_PENDING,
+                    localPath = when (entry.targetType) {
+                        "novel" -> previous?.localPath
+                        "illust" -> entry.localPath?.takeIf { it.isNotBlank() } ?: previous?.localPath
+                        else -> entry.localPath
+                    },
+                    activeBatchId = null,
+                    updatedAt = System.currentTimeMillis(),
+                )
             },
-            activeBatchId = null,
-            updatedAt = System.currentTimeMillis(),
+            write = write,
+            schedule = { schedule() },
         )
-        write(pending)
-        try {
-            schedule()
-        } catch (e: Exception) {
-            if (read() == pending) write(previous)
-            throw e
-        }
-        Submission.ENQUEUED
     }
     return (outcome as? ClaimOutcome.Acquired)?.value ?: Submission.BUSY
 }

@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.download
 
 import android.content.Context
+import com.pixiv.reader.core.common.download.DownloadTarget
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.DownloadFileRef
@@ -41,8 +42,7 @@ internal data class UnusedDirectory(
     val bytes = files.values.sumOf { it.size }
     val keys: List<String> get() = when (type) {
         "ugoira" -> listOf(ArtifactKey.ugoiraFramesLock(id)) + listOf("ZIP", "MP4", "GIF").map { ArtifactKey.ugoira(id, it) }
-        "illust" -> listOf(ArtifactKey.illust(id, scope), ArtifactKey.illustFiles(id))
-        else -> listOf(ArtifactKey.fromEntry(type, id, format, scope))
+        else -> ArtifactKey.claims(DownloadTarget(type, id, format, scope), deleting = true)
     }
 }
 

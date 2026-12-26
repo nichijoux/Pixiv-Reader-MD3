@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.network.download
 
+import com.pixiv.reader.core.download.HttpDownloadException
+import com.pixiv.reader.core.download.parseRetryAfterHeaderMs
 import com.pixiv.reader.core.download.TransferPlan
 import com.pixiv.reader.core.download.transferPlan
 import com.pixiv.reader.shared.MediaSource
@@ -14,6 +16,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.IOException
 
 private class InvalidRange : IOException("Invalid range")
@@ -79,29 +82,15 @@ internal class PixivImages(
                                 write(byteArrayOf(), 0, offset, true)
                                 return@use
                             }
-                            is TransferPlan.Reject -> throw IOException("Image HTTP ${it.code}: ${plan.cause}")
+                            is TransferPlan.Reject -> throw HttpDownloadException(
+                                it.code, parseRetryAfterHeaderMs(it.header("Retry-After")),
+                                message = "Image HTTP ${it.code}: ${plan.cause}",
+                            )
                             is TransferPlan.Body -> if (!plan.finalSegment) throw InvalidRange()
                         }
-                        val buffer = ByteArray(64 * 1024)
-                        var received = 0L
-                        val source = it.body.byteStream()
-                        while (true) {
+                        it.readTransfer(plan, chunkSize = 64 * 1024, active = {
                             if (!current() || call.isCanceled()) throw IOException("Cancelled")
-                            val count = source.read(buffer)
-                            // 阻塞读取期间可能已切换连接，旧数据不能追加到续传文件。
-                            if (!current() || call.isCanceled()) throw IOException("Cancelled")
-                            if (count < 0) break
-                            if (!plan.fits(received, count.toLong())) throw IOException("Excess image bytes")
-                            if (received + count == plan.expected) {
-                                if (source.read() != -1) throw IOException("Excess image bytes")
-                                if (!current() || call.isCanceled()) throw IOException("Cancelled")
-                            }
-                            write(buffer, count, plan.total, plan.partial)
-                            received += count
-                        }
-                        if (!plan.complete(received)) {
-                            throw IOException("Incomplete image")
-                        }
+                        }) { bytes, count -> write(bytes, count, plan.total, plan.partial) }
                     }
                     result.complete(Unit)
                 } catch (e: Throwable) {
@@ -120,4 +109,30 @@ internal class PixivImages(
             }
         }
     }
+}
+
+// Android 可保留非尾段前缀，桌面在打开文件前重发完整请求。读取期间和最后一块写入前都要复核连接。
+inline fun Response.readTransfer(
+    plan: TransferPlan.Body,
+    chunkSize: Int,
+    active: () -> Unit,
+    write: (ByteArray, Int) -> Unit,
+) {
+    val source = body.byteStream()
+    val buffer = ByteArray(chunkSize)
+    var received = 0L
+    while (true) {
+        active()
+        val count = source.read(buffer)
+        active()
+        if (count < 0) break
+        if (!plan.fits(received, count.toLong())) throw EOFException("Excess download bytes")
+        if (received + count == plan.expected) {
+            if (source.read() != -1) throw EOFException("Excess download bytes")
+            active()
+        }
+        write(buffer, count)
+        received += count
+    }
+    if (!plan.complete(received)) throw EOFException("Incomplete download: ${plan.start + received} / ${plan.total}")
 }

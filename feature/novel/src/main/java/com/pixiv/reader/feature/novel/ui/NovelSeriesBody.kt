@@ -44,10 +44,8 @@ internal fun NovelSeriesBody(
                     exports = exports.forSelection(null, target),
                     directory = viewModel.directory,
                     isSeriesPage = true,
-                    hasSeries = true,
                     onFormat = { format, selected ->
                         if (selected != null) viewModel.export(format, selected)
-                        dismiss()
                     },
                     onDismiss = dismiss,
                 )

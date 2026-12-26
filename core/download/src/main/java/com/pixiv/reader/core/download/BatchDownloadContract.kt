@@ -2,6 +2,7 @@ package com.pixiv.reader.core.download
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.pixiv.reader.core.common.model.DEFAULT_BATCH_LIMIT
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.util.optBoolean
@@ -20,12 +21,12 @@ data class BatchDownloadSpec(
     val includeManga: Boolean = true,
     val includeNovel: Boolean = true,
     val novelFormat: String = DownloadEntryEntity.FORMAT_EPUB,
-    val maxPerCategory: Int = DEFAULT_MAX_PER_CATEGORY,
+    val maxPerCategory: Int = DEFAULT_BATCH_LIMIT,
     val skipExisting: Boolean = true,
     val excludeR18: Boolean = false,
     val unmeteredOnly: Boolean = true,
 ) {
-    val options get() = UserBatchOptions(
+    val options = UserBatchOptions(
         includeIllust, includeManga, includeNovel, novelFormat, maxPerCategory, skipExisting, excludeR18, unmeteredOnly,
     )
 
@@ -44,8 +45,6 @@ data class BatchDownloadSpec(
     }.toString()
 
     companion object {
-        const val DEFAULT_MAX_PER_CATEGORY = 20
-
         fun fromJson(raw: String): BatchDownloadSpec? = runCatching {
             val obj = JsonParser.parseString(raw).asJsonObject
             BatchDownloadSpec(
@@ -57,7 +56,7 @@ data class BatchDownloadSpec(
                 includeNovel = obj.optBoolean("includeNovel", true),
                 novelFormat = obj.optString("novelFormat", DownloadEntryEntity.FORMAT_EPUB)
                     .ifBlank { DownloadEntryEntity.FORMAT_EPUB },
-                maxPerCategory = obj.optInt("maxPerCategory", DEFAULT_MAX_PER_CATEGORY),
+                maxPerCategory = obj.optInt("maxPerCategory", DEFAULT_BATCH_LIMIT),
                 skipExisting = obj.optBoolean("skipExisting", true),
                 excludeR18 = obj.optBoolean("excludeR18", false),
                 unmeteredOnly = obj.optBoolean("unmeteredOnly", true),

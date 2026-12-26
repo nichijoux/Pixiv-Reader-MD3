@@ -9,12 +9,11 @@ import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.network.download.pendingImage
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
-import com.pixiv.reader.core.network.model.bestCoverUrl
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.data.IllustRepository
 import com.pixiv.reader.core.ui.component.actions.accepts
@@ -102,27 +101,12 @@ class IllustViewModel @Inject constructor(
 
     fun download(ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4) {
         // 固定目标及详情快照，避免切换右栏后下载记录写到其他作品。
-        val targetId = uiState.value.id
+        val state = uiState.value
+        val targetId = state.id
         if (targetId <= 0L) return
-        val illust = uiState.value.source
-        val isGif = illust?.isGif() == true
-        val targetType = if (isGif) "ugoira" else "illust"
-        val format = if (isGif) ugoiraFormat.format else ""
+        val illust = state.source?.takeIf { it.id == targetId }
         val ownerUid = session.loggedInUid
-        val pending = DownloadEntryEntity(
-            targetId = targetId,
-            targetType = targetType,
-            title = illust?.title,
-            coverUrl = illust?.bestCoverUrl,
-            format = format,
-            pageCount = illust?.page_count ?: 0,
-            width = illust?.width ?: 0,
-            height = illust?.height ?: 0,
-            status = DownloadEntryEntity.STATUS_PENDING,
-            activeBatchId = null,
-            authorId = illust?.user?.id?.takeIf { it > 0L },
-            authorName = illust?.user?.name,
-        )
+        val pending = pendingImage(targetId, illust, ugoiraFormat.takeIf { illust?.isGif() == true })
         viewModelScope.launch {
             try {
                 val message = if (downloads.enqueue(pending, ownerUid)) {

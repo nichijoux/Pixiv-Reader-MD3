@@ -1,6 +1,8 @@
 package com.pixiv.reader.core.common.download
 
 import com.pixiv.reader.core.database.entity.DownloadStatus
+import com.pixiv.reader.core.database.entity.ExportFormat
+import com.pixiv.reader.core.database.entity.ExportOpenMethod
 
 fun ownsDownload(owner: Long, active: Long, currentSession: Boolean = true) =
     owner > 0L && owner == active && currentSession
@@ -27,6 +29,14 @@ data class DownloadTarget(val type: String, val id: Long, val format: String, va
         else -> false
     }
 
+    fun openMethod(published: Boolean, localBooks: Set<String> = emptySet()): ExportOpenMethod = when {
+        !published -> ExportOpenMethod.NONE
+        type == "illust" -> ExportOpenMethod.IN_APP
+        type == "ugoira" -> ExportOpenMethod.SYSTEM
+        format in localBooks -> ExportOpenMethod.IN_APP
+        else -> ExportFormat.from(format)?.openMethod ?: ExportOpenMethod.NONE
+    }
+
     fun canRetry(status: String, managed: Boolean) =
         !managed && DownloadStatus.read(status) == DownloadStatus.FAILED && supported
 
@@ -40,9 +50,10 @@ data class DownloadTarget(val type: String, val id: Long, val format: String, va
 class DownloadRow(
     val target: DownloadTarget,
     state: String,
-    managed: Boolean,
+    val managed: Boolean,
     validSnapshot: Boolean = true,
 ) {
+    val rawState = state
     val status = DownloadStatus.from(state)
     val cancelled = state == "cancelled"
     val canRetry = validSnapshot && target.canRetry(state, managed)
@@ -58,6 +69,24 @@ fun matchesDownloadQuery(
     series: String?,
 ): Boolean = query.isEmpty() || title?.contains(query, true) == true || author?.contains(query, true) == true ||
     series?.contains(query, true) == true || (authorId != null && authorId > 0 && authorId.toString() == query)
+
+fun imageTarget(id: Long, animation: String?, page: Int?, pageCount: Int): DownloadTarget {
+    require(id > 0)
+    if (animation != null) {
+        require(page == null)
+        return DownloadTarget("ugoira", id, animation, "").also { require(it.supported) }
+    }
+    require(page == null || pageCount <= 0 || page < pageCount)
+    return DownloadTarget("illust", id, "", page?.let(::pageScope).orEmpty())
+}
+
+// 旧单页只在快照保存页码。显式范围与快照冲突时拒绝重试，不能退回整作。
+fun checkedPage(scope: String, snapshotIndex: Int?): Int? {
+    if (scope.isEmpty()) return snapshotIndex
+    val index = requireNotNull(pageNumber(scope))
+    require(snapshotIndex == null || snapshotIndex == index)
+    return index
+}
 
 fun pageScope(index: Int): String {
     require(index >= 0)

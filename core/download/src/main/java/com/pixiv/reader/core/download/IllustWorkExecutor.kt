@@ -44,68 +44,59 @@ class IllustWorkExecutor @Inject constructor(
         refreshedPages: MutableSet<Int>? = null,
         cached: Illust? = null,
     ) {
-        val snapshot = cached?.takeIf { it.id == illustId }
-        val initial = snapshot?.toPages().orEmpty()
-        val expected = maxOf(expectedPageCount, snapshot?.page_count ?: 0, 1)
-        val resolved: Illust
-        val pages: List<IllustPageInfo>
-        if (snapshot != null && initial.size >= expected && initial.all { !it.originalUrl.isNullOrBlank() }) {
-            resolved = snapshot
-            pages = initial
-        } else {
-            resolved = pixivRepository.api.getIllust(illustId).illust?.takeIf { it.id == illustId }
+        val originals = resolveOriginals(
+            cached = cached?.takeIf { it.id == illustId },
+            expectedCount = expectedPageCount,
+            selected = pageIndex.takeIf { it >= 0 },
+            count = Illust::page_count,
+            pages = Illust::toPages,
+            url = IllustPageInfo::originalUrl,
+        ) {
+            pixivRepository.api.getIllust(illustId).illust?.takeIf { it.id == illustId }
                 ?: error(context.getString(CoreR.string.core_illust_work_not_found))
-            pages = resolved.toPages()
         }
-        if (pages.isEmpty()) error(context.getString(CoreR.string.core_illust_page_no_image))
-        val exportConfig = configProvider.current()
-        // 批量重下时保留已发布的索引，整作校验成功后才交接目录，取消不能删掉旧作品。
-        val keepPublished = batch != null &&
-            downloadEntryDao.get("illust", resolved.id)?.status == DownloadEntryEntity.STATUS_DONE
-
-        val single = pageIndex >= 0
-        val targetTotal = pages.size
-        val indices = downloadPages(pages.size, maxOf(expected, resolved.page_count), pageIndex.takeIf { single })
-        claims.withClaim(ArtifactKey.illustFiles(resolved.id), waitForRelease = true) {
-            for (index in indices) {
-                ensureDownloadActive()
-                downloadPage(
-                    illust = resolved,
-                    page = pages[index],
-                    index = index,
-                    total = targetTotal,
-                    single = single,
-                    scopeKey = scopeKey,
-                    keepPublished = keepPublished,
-                    batch = batch,
-                    forceOverwrite = forceOverwrite,
-                    refreshedPages = refreshedPages,
-                    exportConfig = exportConfig,
-                )
-            }
+        val config = configProvider.current()
+        claims.withClaim(ArtifactKey.illustFiles(illustId), waitForRelease = true) {
+            executeDownload(
+                checkOwner = ::ensureDownloadActive,
+                // 批量重下时保留已发布的索引，整作校验成功后才交接目录。
+                prepare = {
+                    batch != null && downloadEntryDao.get("illust", illustId)?.status == DownloadEntryEntity.STATUS_DONE
+                },
+                transfer = { keepPublished ->
+                    var last: DownloadEntryEntity? = null
+                    originals.download(active = ::ensureDownloadActive) { part, page ->
+                        val entry = downloadPage(
+                            originals.work, page, part, scopeKey, keepPublished, batch?.id, forceOverwrite,
+                            refreshedPages, config,
+                        )
+                        if (part.last) last = entry else if (!keepPublished) downloadEntryDao.upsert(entry)
+                    }
+                    requireNotNull(last)
+                },
+                confirm = { _, entry ->
+                    if (batch != null) batch.commit(entry) else downloadEntryDao.upsert(entry)
+                },
+            ).getOrThrow()
         }
     }
 
     private suspend fun downloadPage(
         illust: Illust,
         page: IllustPageInfo,
-        index: Int,
-        total: Int,
-        single: Boolean,
+        part: OriginalPage,
         scopeKey: String,
         keepPublished: Boolean,
-        batch: BatchPublication?,
+        activeBatchId: Long?,
         forceOverwrite: Boolean,
         refreshedPages: MutableSet<Int>?,
         exportConfig: IllustDownloadConfig,
-    ) {
-        val activeBatchId = batch?.id
+    ): DownloadEntryEntity {
+        val index = part.index
+        val total = part.total
         val url = page.originalUrl?.takeIf(String::isNotBlank)
             ?: error(context.getString(CoreR.string.core_illust_page_no_image))
         val dir = File(context.filesDir, "Downloads/pixiv_${illust.id}").apply { mkdirs() }
-        val base = if (single) 0 else (index * 100) / total
-        val nextBase = if (single) 100 else ((index + 1) * 100) / total
-        val span = nextBase - base
 
         val baseEntry = DownloadEntryEntity(
             targetId = illust.id,
@@ -115,18 +106,18 @@ class IllustWorkExecutor @Inject constructor(
             coverUrl = illust.bestCoverUrl,
             localPath = dir.path,
             status = DownloadEntryEntity.STATUS_DOWNLOADING,
-            progress = base,
+            progress = part.start,
             pageCount = total,
             width = illust.width,
             height = illust.height,
-            payloadJson = DownloadQueue.withPageIndex(illust.snapshotPayload(), index.takeIf { single }),
+            payloadJson = DownloadQueue.withPageIndex(illust.snapshotPayload(), index.takeIf { part.single }),
             activeBatchId = activeBatchId,
             authorId = illust.user?.id?.takeIf { it > 0L },
             authorName = illust.user?.name,
         )
         if (!keepPublished) downloadEntryDao.upsert(baseEntry)
 
-        var lastWritten = base
+        var lastWritten = part.start
         var lastWriteAt = 0L
         val shouldForcePage = forceOverwrite && (refreshedPages == null || index !in refreshedPages)
         pageDownloader.downloadPage(
@@ -137,11 +128,9 @@ class IllustWorkExecutor @Inject constructor(
             keepPublished = keepPublished,
             onProgress = progress@{ done, totalBytes ->
                 if (keepPublished) return@progress
-                val pagePct =
-                    if (totalBytes > 0) ((done * 100) / totalBytes).toInt().coerceIn(0, 100) else 0
-                val overall = (base + pagePct * span / 100).coerceIn(0, 100)
+                val overall = part.percent(done, totalBytes)
                 val now = System.currentTimeMillis()
-                if (overall - lastWritten >= 1 && (now - lastWriteAt >= PROGRESS_THROTTLE_MS || overall == nextBase)) {
+                if (overall - lastWritten >= 1 && (now - lastWriteAt >= PROGRESS_THROTTLE_MS || overall == part.end)) {
                     lastWritten = overall
                     lastWriteAt = now
                     downloadEntryDao.updateProgress(
@@ -172,26 +161,20 @@ class IllustWorkExecutor @Inject constructor(
             opts.outWidth to opts.outHeight
         }.getOrElse { 0 to 0 }
 
-        val isLast = single || index == total - 1
-        if (keepPublished && !isLast) return
-        if (!single && isLast) {
+        if (!part.single && part.last) {
             val integrity = DownloadIntegrityChecker.checkIllustDir(dir, total)
             if (integrity != IntegrityResult.COMPLETE) {
                 error("illust integrity check failed ($integrity) for illust=${illust.id} pages=$total")
             }
         }
         ensureDownloadActive()
-        // 终态统一将 activeBatchId 置 null，避免后续独立重试或通知分流沿用旧批次归属。
-        val commit = if (isLast && batch != null) batch.commit else downloadEntryDao::upsert
-        commit(
-            baseEntry.copy(
-                status = if (isLast) DownloadEntryEntity.STATUS_DONE else DownloadEntryEntity.STATUS_DOWNLOADING,
-                progress = if (isLast) 100 else nextBase.coerceIn(0, 100),
-                width = if (page.width > 0) page.width else fileWidth.takeIf { it > 0 } ?: illust.width,
-                height = if (page.height > 0) page.height else fileHeight.takeIf { it > 0 } ?: illust.height,
-                activeBatchId = if (isLast) null else activeBatchId,
-                updatedAt = System.currentTimeMillis(),
-            ),
+        return baseEntry.copy(
+            status = if (part.last) DownloadEntryEntity.STATUS_DONE else DownloadEntryEntity.STATUS_DOWNLOADING,
+            progress = part.end,
+            width = if (page.width > 0) page.width else fileWidth.takeIf { it > 0 } ?: illust.width,
+            height = if (page.height > 0) page.height else fileHeight.takeIf { it > 0 } ?: illust.height,
+            activeBatchId = if (part.last) null else activeBatchId,
+            updatedAt = System.currentTimeMillis(),
         )
     }
 

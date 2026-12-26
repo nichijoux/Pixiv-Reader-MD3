@@ -20,3 +20,16 @@ fun publicationName(name: String, collision: Int = 0, novelId: Long? = null): St
     val dot = safe.lastIndexOf('.').takeIf { it > 0 } ?: safe.length
     return safe.substring(0, dot) + suffix + safe.substring(dot)
 }
+
+// 宿主在尝试时才独占创建或移动文件。检查之后发生重名也要继续选名，绝不覆盖目标。
+inline fun <T : Any> publishAvailable(
+    name: String,
+    novelId: Long? = null,
+    attempt: (String) -> T?,
+): T? {
+    for (collision in 0..9999) {
+        val result = attempt(publicationName(name, collision, novelId))
+        if (result != null) return result
+    }
+    return null
+}

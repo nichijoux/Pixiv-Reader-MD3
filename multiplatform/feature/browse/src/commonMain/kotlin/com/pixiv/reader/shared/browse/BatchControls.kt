@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.download.selectedWorks
 import com.pixiv.reader.core.interaction.WorkBatch
 import com.pixiv.reader.feature.bookmark.BookmarkBatchBar
 import com.pixiv.reader.core.interaction.BatchOperation
@@ -34,7 +35,7 @@ internal fun BatchControls(
     val batch = remember(selection) { WorkBatch(scope, app::interactionVersion) }
     DisposableEffect(batch) { onDispose { batch.cancel() } }
     fun submit(action: BatchOperation, ids: Set<Long>, draft: BookmarkDraft) {
-        val targets = items.associateBy(Work::id)
+        val targets = selectedWorks(items, ids, Work::id)
         batch.start(
             ids, action, draft, known = { app.shown(targets.getValue(it)).bookmarked },
             apply = { id, enabled, edit ->

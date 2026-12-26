@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.model.AuthorCounts
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.UserBatchOptions
+import com.pixiv.reader.core.common.model.DEFAULT_BATCH_LIMIT
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics.HapticCue
@@ -84,7 +85,6 @@ fun UserBatchDownloadLayout(
     user: AuthorInfo,
     activeBatch: Boolean,
     defaultExcludeR18: Boolean,
-    defaultLimit: Int,
     onStart: (UserBatchOptions) -> Unit,
     onOpenDownloads: () -> Unit,
     onDismiss: () -> Unit,
@@ -100,7 +100,7 @@ fun UserBatchDownloadLayout(
     var includeManga by rememberSaveable(user.id) { mutableStateOf(hasManga) }
     var includeNovel by rememberSaveable(user.id) { mutableStateOf(hasNovel) }
     var novelFormat by rememberSaveable(user.id) { mutableStateOf(ExportFormat.EPUB.value) }
-    var maxPerCategory by rememberSaveable(user.id) { mutableIntStateOf(defaultLimit) }
+    var maxPerCategory by rememberSaveable(user.id) { mutableIntStateOf(DEFAULT_BATCH_LIMIT) }
     var skipExisting by rememberSaveable(user.id) { mutableStateOf(true) }
     var excludeR18 by rememberSaveable(user.id) { mutableStateOf(defaultExcludeR18) }
     var unmeteredOnly by rememberSaveable(user.id) { mutableStateOf(true) }
@@ -296,6 +296,7 @@ fun UserBatchDownloadLayout(
                         shape = AppShapes.pill,
                         onClick = {
                             haptic(HapticCue.SUCCESS)
+                            onDismiss()
                             onStart(
                                 UserBatchOptions(
                                     includeIllust = includeIllust,

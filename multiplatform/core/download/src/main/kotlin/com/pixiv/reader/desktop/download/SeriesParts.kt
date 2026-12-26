@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.common.download.matchesChapters
 import com.pixiv.reader.core.novel.export.planExportChapters
 import com.pixiv.reader.core.novel.export.ChapterCheckpoints
 import com.pixiv.reader.shared.Download
@@ -24,7 +25,7 @@ internal fun Download.exportChapters(): List<Chapter>? {
     }
     require(key.type == "series" && work.seriesId == key.id)
     val plan = orderedSeries(requireNotNull(chapters))
-    require(key.scope.isEmpty() || key.scope == plan.chapterScope())
+    require(key.scope.isEmpty() || matchesChapters(key.scope, plan, Chapter::id) { it.chapterScope() })
     return plan
 }
 

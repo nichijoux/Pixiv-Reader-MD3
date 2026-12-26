@@ -41,7 +41,7 @@ class DownloadIntegrityChecker @Inject constructor(
         val path = entry.localPath?.takeIf { it.isNotBlank() } ?: return IntegrityResult.MISSING
         if (!path.startsWith("content://")) {
             val file = File(path)
-            return if (file.exists() && file.length() > 0L) IntegrityResult.COMPLETE else IntegrityResult.MISSING
+            return if (publishedFile(file.toPath())) IntegrityResult.COMPLETE else IntegrityResult.MISSING
         }
         return try {
             val afd = context.contentResolver.openAssetFileDescriptor(Uri.parse(path), "r")
@@ -62,7 +62,7 @@ class DownloadIntegrityChecker @Inject constructor(
     companion object {
         fun completePage(dir: File, index: Int): Boolean {
             val file = File(dir, "p_${index + 1}.jpg")
-            return file.isFile && file.length() > 0L && !File(dir, "${file.name}.part").exists()
+            return publishedFile(file.toPath(), File(dir, "${file.name}.part").toPath())
         }
 
         fun checkIllustDir(dir: File, expectedPageCount: Int): IntegrityResult {

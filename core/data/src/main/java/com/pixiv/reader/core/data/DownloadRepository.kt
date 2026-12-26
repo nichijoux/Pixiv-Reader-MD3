@@ -3,6 +3,7 @@ package com.pixiv.reader.core.data
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.common.model.limitedWindow
 import com.pixiv.reader.core.common.download.DownloadPageScope
+import com.pixiv.reader.core.common.download.checkedPage
 import com.pixiv.reader.core.common.download.pageScope
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
 import com.pixiv.reader.core.common.download.NovelExports
@@ -115,7 +116,7 @@ private fun DownloadEntryEntity.exportSnapshot(): ExportSnapshot {
     val json = payloadJson ?: return ExportSnapshot(target, pageCount, emptyList(), coverUrl)
     val snapshot = JsonParser.parseString(json).asJsonObject
     snapshot.get("id")?.let { require(it.asString.toLong() == targetId) }
-    val page = DownloadPageScope.checkedIndex(scopeKey, DownloadPageScope.pageIndexFrom(snapshot))
+    val page = checkedPage(scopeKey, DownloadPageScope.pageIndexFrom(snapshot))
     val expected = maxOf(pageCount, snapshot.get("pageCount")?.asInt ?: 0)
     val originals = snapshot.get("originalUrls")?.takeIf { it.isJsonArray }?.asJsonArray
     val pages = originals?.map { it.takeIf { url -> url.isJsonPrimitive && url.asJsonPrimitive.isString }?.asString }

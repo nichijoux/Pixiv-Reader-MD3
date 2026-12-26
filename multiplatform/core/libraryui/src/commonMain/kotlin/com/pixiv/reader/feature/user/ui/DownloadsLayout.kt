@@ -14,6 +14,14 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import com.pixiv.reader.core.common.download.DownloadRow
+import com.pixiv.reader.core.common.model.BatchProgress
+import com.pixiv.reader.core.common.model.ListWindow
+import com.pixiv.reader.core.ui.component.card.DownloadBadge
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,9 +38,96 @@ import com.pixiv.reader.feature.user.state.DownloadFilter
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
+private const val DOWNLOAD_PAGE_SIZE = 60
+
+@Composable
+fun <T : Any> DownloadsPage(
+    formats: Map<DownloadFilter, List<String>>,
+    batches: List<BatchProgress>,
+    onBack: () -> Unit,
+    onCancelBatch: (Long) -> Unit,
+    onRetryBatch: (Long) -> Unit,
+    onResumeBatch: (Long) -> Unit = onRetryBatch,
+    onDismissBatch: (Long) -> Unit,
+    snackbarHost: @Composable () -> Unit = {},
+    links: @Composable (DownloadListFilter, Boolean) -> Unit,
+    page: @Composable (DownloadFilter, DownloadListFilter, Int) -> ListWindow<T>?,
+    itemKey: (T) -> String,
+    row: (T) -> DownloadRow,
+    title: (T) -> String,
+    removeMessage: @Composable (String) -> String = { stringResource(Res.string.downloads_delete_message, it) },
+    progress: @Composable (T) -> Int,
+    onRetry: (T) -> Unit,
+    onRemove: (T, Boolean) -> Unit,
+    onOpen: (T) -> Unit,
+    card: @Composable (T, DownloadBadge, (@Composable () -> Unit)?, () -> Unit) -> Unit,
+) {
+    var pending by remember { mutableStateOf<Pair<T, Boolean>?>(null) }
+    DownloadsLayout(
+        formats, onBack, snackbarHost,
+        banner = { BatchDownloadBannerList(batches, onCancelBatch, onRetryBatch, onResumeBatch, onDismissBatch) },
+        links = links,
+    ) { tab, filter, reset ->
+        var limit by rememberSaveable(tab, filter) { mutableIntStateOf(DOWNLOAD_PAGE_SIZE) }
+        val window = key(tab, filter) { page(tab, filter, limit) } ?: return@DownloadsLayout LoadingBox()
+        if (filter.active && window.entries.isEmpty()) {
+            FilteredDownloadsEmpty(reset)
+        } else {
+            DownloadItems(
+                tab, window, itemKey, row, progress, loadingMore = limit > window.limit,
+                onLoadMore = { limit = window.limit + DOWNLOAD_PAGE_SIZE },
+                onRetry = onRetry,
+                onDelete = { item -> pending = item to row(item).canCancel },
+                onOpen = onOpen,
+                card = card,
+            )
+        }
+    }
+    // 确认期间刷新、换筛选或同键重试，仍然只提交点击时的记录和操作。
+    pending?.let { (entry, cancel) ->
+        val name = title(entry)
+        ConfirmDialog(
+            title = stringResource(if (cancel) Res.string.update_action_cancel_download else Res.string.downloads_delete_title),
+            message = if (cancel) name else removeMessage(name),
+            confirmText = stringResource(if (cancel) Res.string.update_action_cancel_download else Res.string.common_delete),
+            onDismiss = { pending = null },
+            onConfirm = {
+                pending = null
+                onRemove(entry, cancel)
+            },
+        )
+    }
+}
+
+@Composable
+fun <T> DownloadItems(
+    tab: DownloadFilter,
+    page: ListWindow<T>,
+    itemKey: (T) -> String,
+    row: (T) -> DownloadRow,
+    progress: @Composable (T) -> Int,
+    loadingMore: Boolean,
+    onLoadMore: () -> Unit,
+    onRetry: (T) -> Unit,
+    onDelete: (T) -> Unit,
+    onOpen: (T) -> Unit,
+    card: @Composable (T, DownloadBadge, (@Composable () -> Unit)?, () -> Unit) -> Unit,
+) {
+    when (tab) {
+        DownloadFilter.ILLUST -> IllustDownloadGrid(
+            page.entries, itemKey, row, progress, page.hasMore, loadingMore, onLoadMore, onRetry, onDelete,
+        ) { entry, badge -> card(entry, badge, null) { onOpen(entry) } }
+        DownloadFilter.NOVEL -> NovelDownloadColumn(
+            page.entries, itemKey, row, progress, page.hasMore, loadingMore, onLoadMore, onRetry, onDelete,
+        ) { entry, item ->
+            card(entry, DownloadBadge.None, { DownloadFormatBadge(item.target.format) }) { onOpen(entry) }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DownloadsLayout(
+private fun DownloadsLayout(
     formats: Map<DownloadFilter, List<String>>,
     onBack: () -> Unit,
     snackbarHost: @Composable () -> Unit = {},
@@ -137,7 +232,7 @@ fun DownloadsLayout(
 }
 
 @Composable
-fun FilteredDownloadsEmpty(onReset: () -> Unit) {
+private fun FilteredDownloadsEmpty(onReset: () -> Unit) {
     EmptyBox(
         text = stringResource(Res.string.downloads_filter_empty),
         actionLabel = stringResource(Res.string.downloads_filter_reset),

@@ -9,7 +9,6 @@ import com.pixiv.api.model.MetaPage
 import com.pixiv.api.model.MetaSinglePage
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
-import com.pixiv.reader.core.common.model.collectBatchPage
 import com.pixiv.reader.core.common.model.eligibleBatchItem
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.database.entity.BatchDownloadItemEntity
@@ -31,32 +30,8 @@ data class ScannedBatchItem(
     val metaJson: String?,
 )
 
-data class ScanPageOutcome(
-    val items: List<ScannedBatchItem>,
-    val nextPhase: String,
-    val nextUrl: String?,
-    val nextCollectedInPhase: Int,
-    val stalled: Boolean = false,
-)
-
-/**
- * 用户作品分页扫描器：按 phase（illust / manga / novel）逐页扫描，
- * 执行 R-18/动图过滤、每类筛选后上限截断、重复 ID 与游标停滞防死循环。
- */
 object UserWorksPaginator {
-
-    fun initialPhase(spec: BatchDownloadSpec): String =
-        spec.options.phases.firstOrNull() ?: BatchDownloadEntity.PHASE_DONE
-
-    fun nextPhaseAfter(spec: BatchDownloadSpec, currentPhase: String): String {
-        val phases = spec.options.phases
-        val idx = phases.indexOf(currentPhase)
-        return if (idx >= 0 && idx + 1 < phases.size) {
-            phases[idx + 1]
-        } else {
-            BatchDownloadEntity.PHASE_DONE
-        }
-    }
+    fun initialPhase(spec: BatchDownloadSpec): String = spec.options.firstPhase()
 
     fun processIllustPage(
         spec: BatchDownloadSpec,
@@ -67,22 +42,16 @@ object UserWorksPaginator {
         rawNextUrl: String?,
         seenKeys: MutableSet<String>,
         visitedUrls: Set<String>,
-    ): ScanPageOutcome = processPage(
-        spec = spec,
-        currentPhase = currentPhase,
-        currentUrl = currentUrl,
-        collectedInPhase = collectedInPhase,
-        items = illusts,
-        rawNextUrl = rawNextUrl,
-        visitedUrls = visitedUrls,
+    ): ScanPageOutcome<ScannedBatchItem> = spec.options.scanPage(
+        ScanCursor(currentPhase, currentUrl, collectedInPhase), illusts, rawNextUrl, visitedUrls,
     ) { illust ->
         if (!eligibleBatchItem(
                 illust.id, illust.user?.id, spec.targetUserId, !illust.isGif(),
                 illust.visible == false || illust.is_muted == true, illust.isR18(), spec.excludeR18,
             )
-        ) return@processPage null
+        ) return@scanPage null
         val key = ArtifactKey.illust(illust.id)
-        if (!seenKeys.add(key)) return@processPage null
+        if (!seenKeys.add(key)) return@scanPage null
         ScannedBatchItem(
             artifactKey = key,
             targetType = "illust",
@@ -103,22 +72,16 @@ object UserWorksPaginator {
         rawNextUrl: String?,
         seenKeys: MutableSet<String>,
         visitedUrls: Set<String>,
-    ): ScanPageOutcome = processPage(
-        spec = spec,
-        currentPhase = BatchDownloadEntity.PHASE_NOVEL,
-        currentUrl = currentUrl,
-        collectedInPhase = collectedInPhase,
-        items = novels,
-        rawNextUrl = rawNextUrl,
-        visitedUrls = visitedUrls,
+    ): ScanPageOutcome<ScannedBatchItem> = spec.options.scanPage(
+        ScanCursor(BatchDownloadEntity.PHASE_NOVEL, currentUrl, collectedInPhase), novels, rawNextUrl, visitedUrls,
     ) { novel ->
         if (!eligibleBatchItem(
                 novel.id, novel.user?.id, spec.targetUserId, true,
                 novel.visible == false || novel.is_muted == true, novel.isR18(), spec.excludeR18,
             )
-        ) return@processPage null
+        ) return@scanPage null
         val key = ArtifactKey.novel(novel.id, spec.novelFormat, scopeKey = "")
-        if (!seenKeys.add(key)) return@processPage null
+        if (!seenKeys.add(key)) return@scanPage null
         ScannedBatchItem(
             artifactKey = key,
             targetType = "novel",
@@ -129,25 +92,6 @@ object UserWorksPaginator {
             expectedPageCount = 1,
             metaJson = null,
         )
-    }
-
-    private inline fun <T> processPage(
-        spec: BatchDownloadSpec,
-        currentPhase: String,
-        currentUrl: String?,
-        collectedInPhase: Int,
-        items: List<T>,
-        rawNextUrl: String?,
-        visitedUrls: Set<String>,
-        mapItem: (T) -> ScannedBatchItem?,
-    ): ScanPageOutcome {
-        val page = collectBatchPage(
-            spec.maxPerCategory, collectedInPhase, currentUrl, rawNextUrl, visitedUrls, items, mapItem,
-        )
-        if (page.nextUrl == null) {
-            return ScanPageOutcome(page.items, nextPhaseAfter(spec, currentPhase), nextUrl = null, nextCollectedInPhase = 0)
-        }
-        return ScanPageOutcome(page.items, currentPhase, page.nextUrl, page.collected, stalled = page.stalled)
     }
 
     fun toEntities(

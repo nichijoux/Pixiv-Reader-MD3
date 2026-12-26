@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.runtime.Composable
 import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.batchName
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import com.pixiv.reader.core.download.BatchDownloadSpec
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
@@ -18,11 +19,10 @@ internal fun UserBatchDownloadSheet(
         user = user,
         activeBatch = activeBatch != null,
         defaultExcludeR18 = LocalContentFilter.current.hideR18,
-        defaultLimit = BatchDownloadSpec.DEFAULT_MAX_PER_CATEGORY,
         onStart = { draft ->
             onStart(BatchDownloadSpec(
                 targetUserId = user.id,
-                targetUserName = user.name.orEmpty().ifBlank { user.id.toString() },
+                targetUserName = user.batchName,
                 targetUserAvatarUrl = user.avatar,
                 includeIllust = draft.includeIllust,
                 includeManga = draft.includeManga,

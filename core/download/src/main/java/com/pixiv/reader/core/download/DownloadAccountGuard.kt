@@ -1,6 +1,8 @@
 package com.pixiv.reader.core.download
 
+import android.util.Log
 import androidx.work.ListenableWorker.Result
+import com.pixiv.reader.core.common.download.DownloadTarget
 import com.pixiv.reader.core.common.download.ownsDownload
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
@@ -24,26 +26,49 @@ import kotlin.coroutines.CoroutineContext
 class DownloadAccountGuard @Inject constructor(
     private val sessions: SessionRepository,
     private val dao: DownloadEntryDao,
+    private val claims: DownloadClaimRegistry,
 ) {
-    // 在产物认领锁内执行，防止旧任务取消时误写新任务的状态。
     suspend fun run(
         tags: Set<String>,
-        type: String,
-        id: Long,
-        format: String = "",
-        scopeKey: String = "",
-        block: suspend () -> Result,
+        target: DownloadTarget,
+        attempt: Int,
+        page: Int? = null,
+        block: suspend (DownloadFailure) -> Result,
     ): Result {
-        val owner = DownloadQueue.owner(tags) ?: sessions.activeUid.value
-        val generation = sessions.session.snapshot().generation
-        return whileAccountActive(sessions.activeUid, owner, {
-            ownsDownload(owner, sessions.session.loggedInUid, sessions.session.snapshot().generation == generation)
-        }, block) ?: run {
-            val entry = dao.get(type, id, format, scopeKey)
-            if (entry?.canCancelFromNotification() == true) {
-                dao.upsert(entry.copy(status = DownloadEntryEntity.STATUS_FAILED, updatedAt = System.currentTimeMillis()))
+        val outcome = claims.withClaims(ArtifactKey.claims(target)) {
+            val owner = DownloadQueue.owner(tags) ?: sessions.activeUid.value
+            val generation = sessions.session.snapshot().generation
+            fun active() = ownsDownload(owner, sessions.session.loggedInUid, sessions.session.snapshot().generation == generation)
+            suspend fun fail(status: String) {
+                val entry = dao.get(target.type, target.id, target.format, target.scope) ?: return
+                if (!entry.canCancelFromNotification()) return
+                dao.upsert(entry.copy(
+                    status = status,
+                    payloadJson = DownloadQueue.withPageIndex(entry.payloadJson, page),
+                    updatedAt = System.currentTimeMillis(),
+                ))
             }
-            Result.failure()
+            whileAccountActive(sessions.activeUid, owner, ::active) {
+                val failure = DownloadFailure.forAttempt(attempt)
+                try {
+                    block(failure)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ensureDownloadActive()
+                    Log.w("DownloadWorker", "下载失败 target=$target", e)
+                    // 导出器保留自己的封面快照和发布路径，原图失败仍需记住历史单页。
+                    if (target.type == "illust") runCatching { fail(failure.status) }
+                    failure.result()
+                }
+            } ?: run {
+                fail(DownloadEntryEntity.STATUS_FAILED)
+                Result.failure()
+            }
+        }
+        return when (outcome) {
+            ClaimOutcome.Busy -> Result.retry()
+            is ClaimOutcome.Acquired -> outcome.value
         }
     }
 }

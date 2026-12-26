@@ -12,6 +12,8 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.pixiv.reader.core.common.download.completeFile
 import com.pixiv.reader.core.common.download.publicationName
+import com.pixiv.reader.core.common.download.publishAvailable
+import com.pixiv.reader.core.download.publishedFile
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.checkPublishedSize
 import com.pixiv.reader.core.download.ensureDownloadActive
@@ -41,20 +43,19 @@ internal inline fun writePrivateExport(
     record: (File) -> Unit = {},
     write: (OutputStream) -> Unit,
 ): File {
-    for (collision in 0..9999) {
-        val file = File(dir, publicationName(name, collision, id))
-        if (!file.createNewFile()) continue
+    return publishAvailable(name, id) { candidate ->
+        val file = File(dir, candidate)
+        if (!file.createNewFile()) return@publishAvailable null
         try {
             file.outputStream().use(write)
             check(completeFile(file.length()))
             record(file)
-            return file
+            file
         } catch (e: Exception) {
             file.delete()
             throw e
         }
-    }
-    error("No free filename")
+    } ?: error("No free filename")
 }
 
 internal fun cleanupReplacedMediaStoreEntry(
@@ -167,8 +168,8 @@ internal class NovelExportStorage(
         // 旧文档在新文件发布并写入索引后才允许清理。
         val existing = tree.listFiles()
         val names = existing.mapNotNullTo(hashSetOf()) { it.name }
-        val availableName = (0..9999).asSequence().map { publicationName(fileName, it, novelId) }
-            .firstOrNull { it !in names } ?: error(context.getString(R.string.novel_export_create_failed))
+        val availableName = publishAvailable(fileName, novelId) { it.takeUnless(names::contains) }
+            ?: error(context.getString(R.string.novel_export_create_failed))
         active()
         val doc = try {
             tree.createFile(mime, availableName)
@@ -198,7 +199,7 @@ internal class NovelExportStorage(
         if (!marker.isFile) return null
         val path = marker.readText().trim().takeIf { it.isNotEmpty() } ?: return null
         if (!path.startsWith("content://")) {
-            return path.takeIf { File(it).isFile && completeFile(File(it).length()) }
+            return path.takeIf { publishedFile(File(it).toPath()) }
         }
         val uri = path.toUri()
         val resolver = context.contentResolver

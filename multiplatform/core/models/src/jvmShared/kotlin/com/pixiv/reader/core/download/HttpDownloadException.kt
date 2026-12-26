@@ -1,17 +1,19 @@
 package com.pixiv.reader.core.download
 
+import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-/** 结构化 HTTP 下载异常：透传状态码与 Retry-After，供限流冷却与错误分级处理。 */
+enum class RateLimitSource { APP_API, WEB_API, IMAGE_CDN }
+
 class HttpDownloadException(
     val code: Int,
     val retryAfterMs: Long? = null,
     val source: RateLimitSource = RateLimitSource.IMAGE_CDN,
     message: String = "HTTP $code",
-) : IllegalStateException(message)
+) : IOException(message)
 
-internal fun parseRetryAfterHeaderMs(
+fun parseRetryAfterHeaderMs(
     raw: String?,
     nowMs: Long = System.currentTimeMillis(),
 ): Long? {

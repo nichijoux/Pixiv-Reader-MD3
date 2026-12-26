@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.download.NovelExports
+import com.pixiv.reader.core.common.download.exportRange
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import com.pixiv.reader.core.network.novel.SeriesContents
 import com.pixiv.reader.core.network.novel.SeriesSelection
@@ -158,7 +159,7 @@ fun <T> NovelDownloadLayout(
     loadDirectory: suspend () -> SeriesContents<T>,
     chapterId: (T) -> Long,
     chapterLabel: (T) -> PartialChapter,
-    screenHeightDp: Int,
+    screenHeightDp: Int = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height.value.toInt(),
     onFormat: (NovelExportFormat, SeriesSelection<T>?) -> Unit,
     onDismiss: () -> Unit,
     exports: NovelExports = NovelExports(),
@@ -196,11 +197,7 @@ fun <T> NovelDownloadLayout(
         if (!needsSeries) null else directory?.select(selectedIds.takeIf { scope == NovelDownloadScope.PARTIAL }, chapterId)
     }
     val range = remember(selection, exports.seriesId) {
-        when {
-            selection == null -> null
-            selection.whole -> ""
-            else -> partialScope(selection.chapters)
-        }
+        selection.exportRange(partialScope)
     }
     val partialListMaxHeight = partialChapterListMaxHeight(screenHeightDp)
     val partialListScrollConnection = remember { createPartialListScrollConnection() }

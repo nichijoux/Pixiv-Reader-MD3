@@ -6,6 +6,9 @@ import com.pixiv.api.model.MetaPage
 import com.pixiv.api.model.MetaSinglePage
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.model.BatchIssue
+import com.pixiv.reader.core.common.model.BatchItemResult
+import com.pixiv.reader.core.common.model.BatchStage
 import com.pixiv.reader.core.database.entity.BatchDownloadEntity
 import java.io.File
 import java.nio.file.Files
@@ -24,6 +27,37 @@ import org.junit.Test
 import com.pixiv.reader.testing.DownloadSamples
 
 class BatchDownloadCoreTest {
+    @Test fun deferredLastAttemptKeepsOneTryAndCannotReviveAnOldGeneration() = runTest {
+        val events = mutableListOf<String>()
+        var generation = 1
+        val run = AuthorBatchRun(current = { true }, validGeneration = { generation == 1 }, attempts = 3) {
+            events += "${it.stage}:${it.issue}:${it.delayMs}"
+        }
+        val limiter = DownloadRateLimiter({ 0L }, { 0.0 })
+        val continued = run.item(
+            previous = 2,
+            execute = { throw HttpDownloadException(429, 60_000L) },
+            retry = { error, attempt -> limiter.retry(error, RateLimitSource.IMAGE_CDN, attempt) },
+            pause = { reason, count ->
+                assertEquals(BatchIssue.RATE_LIMITED, reason.issue)
+                events += "pending:$count"
+            },
+        ) { _, _, _ -> error("cooldown must not count the work") }
+        assertFalse(continued)
+        assertEquals(listOf("pending:2", "${BatchStage.WAITING_RETRY}:RATE_LIMITED:60000"), events)
+        assertFalse(run.item(
+            execute = { attempt ->
+                if (attempt == 1) {
+                    generation++
+                    throw java.io.IOException()
+                }
+                BatchItemResult.SAVED
+            },
+            retry = { _, _ -> BatchRetry() },
+        ) { _, _, _ -> error("stale item") })
+        assertEquals(2, events.size)
+    }
+
     @Test fun hiddenAndWrongAuthorCandidatesDoNotConsumeTheQuota() {
         val spec = BatchDownloadSpec(37, "test", maxPerCategory = 1)
         val same = Illust(38, user = User(37))

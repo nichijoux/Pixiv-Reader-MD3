@@ -9,10 +9,9 @@ import android.provider.MediaStore
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.download.completeFile
 import com.pixiv.reader.core.common.download.publicationName
+import com.pixiv.reader.core.common.download.publishAvailable
 import com.pixiv.reader.core.common.format.imageMimeTypeForExtension
 import com.pixiv.reader.core.common.format.inferImageExtension
-import com.pixiv.reader.core.common.format.renderIllustAuthorFolder
-import com.pixiv.reader.core.common.format.renderIllustFileName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.DataInputStream
 import java.io.File
@@ -91,26 +90,12 @@ class IllustGalleryExporter @Inject constructor(
         active()
         check(sourceFile.isFile && completeFile(sourceFile.length())) { "Gallery export source is missing or empty" }
         val fileName = if (illust != null) {
-            renderIllustFileName(
-                template = config.fileNameTemplate,
-                title = illust.title.orEmpty(),
-                author = illust.user?.name,
-                authorId = illust.user?.id,
-                id = illust.id,
-                pageIndex = pageIndex,
-                pageCount = pageCount,
-                publishDate = illust.create_date,
-                favoriteCount = illust.total_bookmarks,
-                extension = extension,
+            config.fileName(
+                illust.title.orEmpty(), illust.user?.name, illust.user?.id, illust.id, pageIndex, pageCount,
+                illust.create_date, illust.total_bookmarks, extension,
             )
-        } else {
-            checkNotNull(fallbackFileName)
-        }
-        val authorSubDir = if (config.folderByAuthor && illust != null) {
-            renderIllustAuthorFolder(illust.user?.name, illust.user?.id)
-        } else {
-            null
-        }
+        } else checkNotNull(fallbackFileName)
+        val authorSubDir = illust?.let { config.authorFolder(it.user?.name, it.user?.id) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             exportMediaToMediaStore(
                 sourceFile, publicationName(fileName), mimeType, authorSubDir, mimeType.startsWith("video/"), active,
@@ -130,7 +115,7 @@ class IllustGalleryExporter @Inject constructor(
 
     private fun recover(source: File, destination: String?, active: () -> Unit): Boolean {
         val receipt = File(source.parentFile, ".${source.name}.gallery")
-        if (!source.isFile || !completeFile(source.length()) || !receipt.isFile) return false
+        if (!publishedFile(source.toPath()) || !publishedFile(receipt.toPath())) return false
         val previous = receipt.readLines()
         if (previous.size != 2 || (destination != null && destination != previous[0])) return false
         active()
@@ -260,16 +245,16 @@ private inline fun sameGalleryContent(source: File, active: () -> Unit, open: ()
 internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: String, active: () -> Unit = {}): File {
     check(source.isFile && completeFile(source.length()))
     directory.mkdirs()
-    for (collision in 0..9999) {
+    return publishAvailable(fileName) { candidate ->
         active()
-        val target = File(directory, publicationName(fileName, collision))
+        val target = File(directory, candidate)
         val stream = try {
             Files.newOutputStream(target.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
         } catch (_: FileAlreadyExistsException) {
             if (target.isFile && target.length() == source.length() &&
                 sameGalleryContent(source, active) { target.inputStream() }
-            ) return target
-            continue
+            ) return@publishAvailable target
+            return@publishAvailable null
         }
         try {
             writeGalleryCopy(source, stream, active)
@@ -277,7 +262,6 @@ internal fun exportPrivateGalleryCopy(source: File, directory: File, fileName: S
             target.delete()
             throw e
         }
-        return target
-    }
-    error("No free filename")
+        target
+    } ?: error("No free filename")
 }

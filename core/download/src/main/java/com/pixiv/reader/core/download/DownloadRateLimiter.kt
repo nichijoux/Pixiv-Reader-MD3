@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.download
 
+import com.pixiv.reader.core.common.model.BatchIssue
+import com.pixiv.reader.core.common.model.BatchStage
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.delay
@@ -7,12 +9,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 import kotlin.random.Random
-
-enum class RateLimitSource {
-    APP_API,
-    WEB_API,
-    IMAGE_CDN,
-}
 
 /**
  * 跨请求共享的限流冷却器：按来源域名桶记录冷却窗口，尊重服务端 Retry-After，
@@ -73,6 +69,28 @@ class DownloadRateLimiter internal constructor(
             }
         }
         return delayMs
+    }
+
+    internal suspend fun retry(
+        error: Exception,
+        source: RateLimitSource,
+        attempt: Int,
+        lastScanAttempt: Boolean = false,
+    ): BatchRetry {
+        if (error is SafExportPermissionException) {
+            return BatchRetry(stop = BatchStop(BatchStage.FAILED, BatchIssue.SAF_REVOKED))
+        }
+        val code = extractHttpCode(error)
+        val origin = extractSource(error, source)
+        if (isAppAuthFailure(code, origin)) return BatchRetry(stop = BatchStop(BatchStage.PAUSED_AUTH))
+        if (isRateLimitCode(code)) {
+            val wait = recordRateLimit(origin, extractRetryAfterMs(error), attempt)
+            if (wait > DEFAULT_MAX_INLINE_WAIT_MS || lastScanAttempt) {
+                return BatchRetry(stop = BatchStop(BatchStage.WAITING_RETRY, BatchIssue.RATE_LIMITED, wait))
+            }
+            return BatchRetry(delayMs = wait)
+        }
+        return BatchRetry(delayMs = 2_000L * attempt, permanent = isPermanentClientError(code, origin))
     }
 
     suspend fun clearAll() = mutex.withLock {

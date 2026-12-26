@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.common.model
 
+const val DEFAULT_BATCH_LIMIT = 20
+
+val AuthorInfo.batchName get() = name.orEmpty().ifBlank { id.toString() }
+
 data class UserBatchOptions(
     val includeIllust: Boolean,
     val includeManga: Boolean,
@@ -15,6 +19,9 @@ data class UserBatchOptions(
         if (includeManga) add("manga")
         if (includeNovel) add("novel")
     }
+
+    inline fun initialStage(online: Boolean, unmetered: () -> Boolean) =
+        if (online && (!unmeteredOnly || unmetered())) BatchStage.QUEUED else BatchStage.WAITING_NETWORK
 
     val validSelection: Boolean get() = (includeIllust || includeManga || includeNovel) &&
         maxPerCategory in 1..100 && (!includeNovel || novelFormat in batchFormats)

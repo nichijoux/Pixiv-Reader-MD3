@@ -12,8 +12,6 @@ import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.matchesDownloadQuery
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal fun DownloadListFilter.select(entries: List<DownloadEntryEntity>) =
     selectRows(entries, DownloadEntryEntity::status, DownloadEntryEntity::format, DownloadEntryEntity::matchesDownloadQuery)
@@ -40,12 +38,11 @@ internal fun DownloadLinkMenu(
     DownloadLinksMenu(
         visible = visible,
         prepare = { share ->
-            val current = connectionCheck()
-            withContext(Dispatchers.Default) { DownloadLinkRequest(share, snapshot(), filter, current) }
+            prepareDownloadLinks(connectionCheck()) { current -> DownloadLinkRequest(share, snapshot(), filter, current) }
         },
         collect = collect,
         send = { links, share ->
-            if (!context.sendDownloadLinks(links.urls, share)) {
+            if (!context.sendDownloadLinks(links.text(), share)) {
                 failure()
             } else if (!share) {
                 notify(resources.getString(R.string.downloads_export_links_copied, links.urls.size), NotificationType.Success)
@@ -55,8 +52,7 @@ internal fun DownloadLinkMenu(
     )
 }
 
-private fun Context.sendDownloadLinks(urls: List<String>, share: Boolean): Boolean = runCatching {
-    val text = urls.joinToString("\n")
+private fun Context.sendDownloadLinks(text: String, share: Boolean): Boolean = runCatching {
     if (share) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

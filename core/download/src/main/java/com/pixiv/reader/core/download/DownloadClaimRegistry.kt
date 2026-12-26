@@ -2,7 +2,6 @@ package com.pixiv.reader.core.download
 
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -25,30 +24,13 @@ sealed interface ClaimOutcome<out T> {
 class DownloadClaimRegistry @Inject constructor() {
 
     private val mutex = Mutex()
-    private val activeClaims = mutableMapOf<String, ClaimToken>()
-    private val releases = mutableMapOf<String, CompletableDeferred<Unit>>()
+    private val claims = DownloadClaims<String, ClaimToken>()
 
-    internal suspend fun tryClaim(artifactKey: String, token: ClaimToken): Boolean = mutex.withLock {
-        if (activeClaims.containsKey(artifactKey)) return@withLock false
-        activeClaims[artifactKey] = token
-        true
-    }
+    internal suspend fun tryClaim(artifactKey: String, token: ClaimToken): Boolean =
+        mutex.withLock { claims.claim(artifactKey, token) }
 
-    private suspend fun tryClaimAll(artifactKeys: List<String>, token: ClaimToken): Boolean = mutex.withLock {
-        if (artifactKeys.any { activeClaims.containsKey(it) }) return@withLock false
-        artifactKeys.forEach { activeClaims[it] = token }
-        true
-    }
-
-    internal suspend fun release(artifactKey: String, token: ClaimToken) = mutex.withLock {
-        releaseLocked(artifactKey, token)
-    }
-
-    private fun releaseLocked(artifactKey: String, token: ClaimToken) {
-        if (activeClaims[artifactKey] !== token) return
-        activeClaims.remove(artifactKey)
-        releases.remove(artifactKey)?.complete(Unit)
-    }
+    internal suspend fun release(artifactKey: String, token: ClaimToken) =
+        mutex.withLock { claims.release(artifactKey, token) }
 
     /**
      * 获取成功后零挂起直接进入 `try/finally`，避免在重试循环或取消边界发生令牌泄漏；
@@ -65,10 +47,7 @@ class DownloadClaimRegistry @Inject constructor() {
         var acquired = tryClaim(artifactKey, token)
         var remaining = retryCount
         while (!acquired && waitForRelease) {
-            val release = mutex.withLock {
-                if (artifactKey in activeClaims) releases.getOrPut(artifactKey) { CompletableDeferred() } else null
-            }
-            release?.await()
+            mutex.withLock { claims.released(artifactKey) }?.await()
             acquired = tryClaim(artifactKey, token)
         }
         while (!acquired && remaining > 0) {
@@ -91,12 +70,12 @@ class DownloadClaimRegistry @Inject constructor() {
         block: suspend () -> T,
     ): ClaimOutcome<T> {
         val token = ClaimToken()
-        if (!tryClaimAll(artifactKeys, token)) return ClaimOutcome.Busy
+        if (!mutex.withLock { claims.claimAll(artifactKeys, token) }) return ClaimOutcome.Busy
         return try {
             ClaimOutcome.Acquired(block())
         } finally {
             withContext(NonCancellable) {
-                mutex.withLock { artifactKeys.forEach { releaseLocked(it, token) } }
+                mutex.withLock { artifactKeys.forEach { claims.release(it, token) } }
             }
         }
     }

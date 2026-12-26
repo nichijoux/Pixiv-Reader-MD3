@@ -24,6 +24,7 @@ import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.BatchPublication
 import com.pixiv.reader.core.download.DownloadFailure
 import com.pixiv.reader.core.download.ensureDownloadActive
+import com.pixiv.reader.core.download.executeDownload
 import com.pixiv.reader.core.download.bindDownloadCheckpoint
 import com.pixiv.reader.core.download.clearNovelCheckpoint
 import com.pixiv.reader.core.download.novelCheckpointDirectory
@@ -96,27 +97,24 @@ class NovelExporter @Inject constructor(
     ): Result<String> = withContext(Dispatchers.IO) {
         val scopeKey = if (legacyPartial) LEGACY_PARTIAL_SCOPE else novelScopeKey(seriesId, chapterIds)
         val activeBatchId = batch?.id
-        ensureDownloadActive()
-        upsertIndex(novelId, format, seriesId, DownloadEntryEntity.STATUS_DOWNLOADING, scopeKey, activeBatchId)
-        runCatching {
-            val cache = novelCheckpointDirectory(context.filesDir, novelId, format.name, scopeKey)
-            bindDownloadCheckpoint(cache, directory = true)
-            val (chapters, coverNovel) = loadChaptersWithCache(
-                cache,
-                novelId,
-                format,
-                seriesId,
-                chapterIds,
-                scopeKey,
-                activeBatchId,
-            )
-            val committedMarker = File(cache, committedMarkerName(seriesId, chapters.map { it.first.id }))
-            // 写盘后、落库前中断的重跑恢复：若上次已发布文件仍可读，直接复用其路径补写索引，避免 MediaStore 产生重复副本
-            val reusedPath = storage.readReusableCommittedPath(committedMarker)
-            val existingOwnPath = downloadEntryDao.get("novel", novelId, format.name, scopeKey)?.localPath
-            val seriesTitle = coverNovel.series?.title
-            val localPath = reusedPath ?: run {
-                val (ext, mime) = formatMeta(format)
+        val cache = novelCheckpointDirectory(context.filesDir, novelId, format.name, scopeKey)
+        var existingOwnPath: String? = null
+        executeDownload(
+            checkOwner = ::ensureDownloadActive,
+            prepare = {
+                upsertIndex(novelId, format, seriesId, DownloadEntryEntity.STATUS_DOWNLOADING, scopeKey, activeBatchId)
+                bindDownloadCheckpoint(cache, directory = true)
+                val chapters = loadChaptersWithCache(cache, novelId, format, seriesId, chapterIds, scopeKey, activeBatchId)
+                val marker = File(cache, committedMarkerName(seriesId, chapters.map { it.first.id }))
+                existingOwnPath = downloadEntryDao.get("novel", novelId, format.name, scopeKey)?.localPath
+                chapters to marker
+            },
+            recover = { (_, marker) -> storage.readReusableCommittedPath(marker) },
+            transfer = { (chapters, committedMarker) ->
+                val coverNovel = chapters.first().first
+                val seriesTitle = coverNovel.series?.title
+                val ext = format.extension
+                val mime = exportMime(format)
                 val fileName = fileName(coverNovel, seriesTitle, scopeKey, ext)
                 val book = formatChapters(chapters).exportBook(seriesTitle)
                 val job = currentCoroutineContext()
@@ -145,27 +143,25 @@ class NovelExporter @Inject constructor(
                 }) { file ->
                     storage.writeExportFile(fileName, mime, file, novelId, existingOwnPath, committedMarker)
                 }
-            }
-            ensureDownloadActive()
-            upsertIndex(
-                novelId, format, seriesId, DownloadEntryEntity.STATUS_DONE, scopeKey,
-                cover = coverNovel, path = localPath, count = chapters.size,
-                commit = batch?.commit ?: downloadEntryDao::upsert,
-            )
+            },
+            confirm = { (chapters, _), localPath ->
+                upsertIndex(
+                    novelId, format, seriesId, DownloadEntryEntity.STATUS_DONE, scopeKey,
+                    cover = chapters.first().first, path = localPath, count = chapters.size,
+                    commit = batch?.commit ?: downloadEntryDao::upsert,
+                )
+            },
+            failed = { error ->
+                val status = independentFailureStatus(error, activeBatchId, failure)
+                Log.e(TAG, "导出失败 novelId=$novelId format=$format seriesId=$seriesId", error)
+                if (status != null) upsertIndex(novelId, format, seriesId, status, scopeKey = scopeKey)
+            },
+        ).onSuccess { localPath ->
             // 老版记录没有选章标识，旧路径可能属于另一组分册。
             if (scopeKey != LEGACY_PARTIAL_SCOPE) storage.cleanupReplaced(existingOwnPath, localPath)
             if (!clearNovelCheckpoint(context.filesDir, novelId, format.name, scopeKey)) {
                 Log.w(TAG, "小说断点未能完全清理 novelId=$novelId")
             }
-            localPath
-        }.onFailure {
-            val status = independentFailureStatus(it, activeBatchId, failure)
-            Log.e(
-                TAG,
-                "导出失败 novelId=$novelId format=$format seriesId=$seriesId chapterIds=$chapterIds",
-                it
-            )
-            if (status != null) upsertIndex(novelId, format, seriesId, status, scopeKey = scopeKey)
         }
     }
 
@@ -177,7 +173,7 @@ class NovelExporter @Inject constructor(
         chapterIds: List<Long>? = null,
         scopeKey: String = "",
         activeBatchId: Long? = null,
-    ): Pair<List<Pair<Novel, NovelDocument>>, Novel> {
+    ): List<Pair<Novel, NovelDocument>> {
         val ids = if (seriesId != null && seriesId > 0L) {
             val novels = fetchAllSeriesChapters(pixivRepository, seriesId)
             if (novels.isEmpty()) error(context.getString(R.string.novel_export_series_empty))
@@ -189,7 +185,7 @@ class NovelExporter @Inject constructor(
         } else listOf(novelId)
         val job = currentCoroutineContext()
         var lastProgress = 0
-        val chapters = chapterCheckpoints(cache).read(
+        return chapterCheckpoints(cache).read(
             ids, checkOwner = { ensureDownloadActive(job) },
             progress = { done, count ->
                 val percent = done * 100 / count
@@ -203,7 +199,6 @@ class NovelExporter @Inject constructor(
             check(current())
             (detail ?: error(context.getString(R.string.novel_not_found))) to document
         }
-        return chapters to chapters.first().first
     }
 
     private suspend fun updateProgress(
@@ -304,12 +299,12 @@ class NovelExporter @Inject constructor(
         )
     }
 
-    private fun formatMeta(format: NovelExportFormat): Pair<String, String> = when (format) {
-        NovelExportFormat.TXT -> "txt" to "text/plain"
-        NovelExportFormat.EPUB -> "epub" to "application/epub+zip"
-        NovelExportFormat.PDF -> "pdf" to "application/pdf"
-        NovelExportFormat.MARKDOWN -> "md" to "text/markdown"
-        NovelExportFormat.DOCX -> "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    private fun exportMime(format: NovelExportFormat): String = when (format) {
+        NovelExportFormat.TXT -> "text/plain"
+        NovelExportFormat.EPUB -> "application/epub+zip"
+        NovelExportFormat.PDF -> "application/pdf"
+        NovelExportFormat.MARKDOWN -> "text/markdown"
+        NovelExportFormat.DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }
 
     private fun buildPdfContents(

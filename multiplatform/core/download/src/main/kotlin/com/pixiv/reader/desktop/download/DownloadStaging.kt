@@ -1,7 +1,7 @@
 package com.pixiv.reader.desktop.download
 
 import com.pixiv.reader.core.common.download.completeFile
-import com.pixiv.reader.core.common.download.publicationName
+import com.pixiv.reader.core.common.download.publishAvailable
 import com.pixiv.reader.core.novel.export.stageExport
 import java.io.IOException
 import java.io.OutputStream
@@ -31,20 +31,19 @@ internal class DownloadStaging private constructor(val path: Path) {
         stageExport(target.toFile(), checkConnection, keepOnFailure = true, write = write) { saved(target) }
     }
 
-    suspend fun <T> publish(part: Path, name: String, reserve: suspend (Path) -> T): T {
+    suspend fun <T : Any> publish(part: Path, name: String, reserve: suspend (Path) -> T): T {
         require(part.parent == path && Files.isRegularFile(part, NOFOLLOW_LINKS) && completeFile(Files.size(part)))
-        for (n in 0..9999) {
-            val dest = path.parent.resolve(publicationName(name, n))
-            if (Files.exists(dest, NOFOLLOW_LINKS)) continue
+        return publishAvailable(name) { candidate ->
+            val dest = path.parent.resolve(candidate)
+            if (Files.exists(dest, NOFOLLOW_LINKS)) return@publishAvailable null
             val entry = reserve(dest)
             try {
                 Files.move(part, dest)
-                return entry
+                entry
             } catch (_: FileAlreadyExistsException) {
-                // 同名文件也可能在记录目标路径时出现，绝不覆盖。
+                null
             }
-        }
-        throw IOException("No free filename")
+        } ?: throw IOException("No free filename")
     }
 
     fun discard() {

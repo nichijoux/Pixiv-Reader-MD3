@@ -326,15 +326,8 @@ class BatchDownloadLauncherImpl @Inject constructor(
         runCatching { workManager.cancelAllWorkByTag(batchTag(batchId)).await() }
     }
 
-    private fun initialStatusFor(spec: BatchDownloadSpec): String {
-        val networkReady = networkMonitor.isOnline.value &&
-            (!spec.unmeteredOnly || networkMonitor.isUnmetered.value)
-        return if (networkReady) {
-            BatchDownloadEntity.STATUS_QUEUED
-        } else {
-            BatchDownloadEntity.STATUS_WAITING_NETWORK
-        }
-    }
+    private fun initialStatusFor(spec: BatchDownloadSpec): String =
+        spec.options.initialStage(networkMonitor.isOnline.value) { networkMonitor.isUnmetered.value }.name.lowercase()
 
     private suspend fun enqueueWork(
         batchId: Long,

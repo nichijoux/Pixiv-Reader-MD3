@@ -131,9 +131,9 @@ internal fun cancelBatchEntry(filesDir: File, entry: DownloadEntryEntity): Downl
     if (!published) {
         val receipt = when (entry.targetType) {
             "illust" -> File(filesDir, "Downloads/pixiv_${entry.targetId}").listFiles()
-                ?.any { it.name.endsWith(".gallery") && it.isFile }
+                ?.any { it.name.endsWith(".gallery") && publishedFile(it.toPath()) }
             "novel" -> checkpointPath(filesDir, entry.targetId, entry.format, entry.scopeKey)?.listFiles()
-                ?.any { it.name.startsWith(".committed_path") && it.isFile }
+                ?.any { it.name.startsWith(".committed_path") && publishedFile(it.toPath()) }
             else -> false
         }
         // 取消可发生在外部文件公开后、索引确认前，重试需要原回执和快照。

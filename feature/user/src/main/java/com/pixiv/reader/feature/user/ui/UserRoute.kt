@@ -105,10 +105,7 @@ fun UserRoute(
             val active by viewModel.activeBatch.collectAsStateWithLifecycle()
             UserBatchDownloadSheet(
                 user, activeBatch = active,
-                onStart = { spec ->
-                    dismiss()
-                    viewModel.startBatchDownload(spec)
-                },
+                onStart = viewModel::startBatchDownload,
                 onOpenDownloads = onOpenDownloads,
                 onDismiss = dismiss,
             )

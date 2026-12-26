@@ -7,9 +7,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.download.NovelExports
-import com.pixiv.reader.core.common.download.novelScopeKey
+import com.pixiv.reader.core.network.novel.submitExport
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
@@ -21,7 +20,6 @@ import com.pixiv.reader.core.network.novel.SeriesSelection
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.SeriesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -71,26 +69,13 @@ class NovelViewModel @Inject constructor(
     fun export(formatName: String, selected: SeriesSelection<Novel>?) {
         val detail = uiState.value.source ?: return
         if (selected != null && directory.anchorFor(selected) == null) return
-        val seriesId = if (selected == null) null else detail.series?.id?.takeIf { it > 0 } ?: return
-        val ids = selected?.takeUnless { it.whole }?.chapters?.map(Novel::id).orEmpty()
-        val range = seriesId?.let { if (ids.isEmpty()) "" else novelScopeKey(it, ids) }
-        if (exportState.value.forSelection(detail.id, detail.series?.id).status(formatName, range)?.active == true) return
         val current = this.detail.currentCheck()
+        val exports = exportState.value.forSelection(detail.id, detail.series?.id)
         viewModelScope.launch {
-            try {
-                val scopeKey = downloads.enqueue(detail, seriesId, ids, formatName, downloadOwner)
-                if (!current()) return@launch
-                if (scopeKey == null) {
-                    trySendMessage(UiMessage(CoreR.string.core_msg_batch_selected_all_done))
-                    return@launch
-                }
-                trySendMessage(UiMessage(CoreR.string.core_msg_export_queued))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!current()) return@launch
-                trySendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
-            }
+            val message = downloads.submitExport(
+                detail, selected, formatName, downloadOwner, exports, CoreR.string.core_msg_export_queued,
+            )
+            if (message != null && current()) trySendMessage(message)
         }
     }
 }

@@ -71,7 +71,7 @@ import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
 @Composable
-fun <T> IllustDownloadGrid(
+internal fun <T> IllustDownloadGrid(
     entries: List<T>,
     key: (T) -> Any,
     row: (T) -> DownloadRow,
@@ -105,7 +105,7 @@ fun <T> IllustDownloadGrid(
             Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
                     val badge = when (item.status) {
-                        DownloadStatus.DOWNLOADING -> DownloadBadge.Running(progress(entry) / 100f)
+                        DownloadStatus.DOWNLOADING -> DownloadBadge.Running(progress(entry).coerceIn(0, 100) / 100f)
                         DownloadStatus.FAILED -> if (item.cancelled) DownloadBadge.None else DownloadBadge.Failed
                         else -> DownloadBadge.None
                     }
@@ -130,7 +130,7 @@ fun <T> IllustDownloadGrid(
 }
 
 @Composable
-fun <T> NovelDownloadColumn(
+internal fun <T> NovelDownloadColumn(
     entries: List<T>,
     key: (T) -> Any,
     row: (T) -> DownloadRow,
@@ -140,7 +140,7 @@ fun <T> NovelDownloadColumn(
     onLoadMore: () -> Unit,
     onRetry: (T) -> Unit,
     onDelete: (T) -> Unit,
-    content: @Composable (T) -> Unit,
+    content: @Composable (T, DownloadRow) -> Unit,
 ) {
     if (entries.isEmpty()) {
         EmptyBox(stringResource(Res.string.downloads_empty))
@@ -161,7 +161,7 @@ fun <T> NovelDownloadColumn(
             val item = row(entry)
             Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
-                    content(entry)
+                    content(entry, item)
                     DownloadCardOverlays(item, { onRetry(entry) }, { onDelete(entry) })
                 }
                 DownloadStatusRow(item) { progress(entry) }
@@ -185,7 +185,7 @@ private fun DownloadStatusRow(
             modifier = modifier.padding(top = Spacing.xs),
         )
         DownloadStatus.DOWNLOADING -> Column(modifier = modifier.fillMaxWidth().padding(top = Spacing.xsPlus)) {
-            val percent = progress()
+            val percent = progress().coerceIn(0, 100)
             LinearWavyProgressIndicator(
                 progress = { percent / 100f },
                 modifier = Modifier.fillMaxWidth(),

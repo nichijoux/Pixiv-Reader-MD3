@@ -2,6 +2,7 @@ package com.pixiv.reader.core.download
 
 import android.content.Context
 import com.pixiv.reader.core.network.download.executeCancellable
+import com.pixiv.reader.core.network.download.readTransfer
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.EOFException
@@ -108,39 +109,16 @@ class ProgressDownloader internal constructor(
         maxBytes: Long,
         onProgress: suspend (done: Long, total: Long) -> Unit,
     ) {
-        val body = resp.body
-        body.source().use { source ->
-            if (plan.partial && file.length() != plan.start) throw EOFException("Checkpoint changed")
-            FileOutputStream(file, plan.partial).use { output ->
-                val buffer = okio.Buffer()
-                var received = 0L
-                while (true) {
-                    ensureDownloadActive()
-                    val read = source.read(buffer, CHUNK_SIZE)
-                    ensureDownloadActive()
-                    if (version !== connection()) throw EOFException("Connection changed")
-                    if (read == -1L) break
-                    if (!plan.fits(received, read) || read > maxBytes - plan.start - received) {
-                        throw EOFException("Excess download bytes")
-                    }
-                    // 确认最后一块没有越界后才写入，避免下次 416 误认坏断点为完整文件。
-                    if (received + read == plan.expected) {
-                        if (!source.exhausted()) throw EOFException("Excess download bytes")
-                        ensureDownloadActive()
-                        if (version !== connection()) throw EOFException("Connection changed")
-                    }
-                    output.write(buffer.readByteArray())
-                    received += read
-                    onProgress(plan.start + received, plan.total)
-                }
-                if (!plan.complete(received) || file.length() != plan.start + received) {
-                    throw EOFException("Incomplete download: ${plan.start + received} / ${plan.total} bytes")
-                }
+        val target = TransferFile(plan.start, maxBytes, file::length) { FileOutputStream(file, it) }
+        target.use {
+            resp.readTransfer(plan, chunkSize = 8192, active = {
+                ensureDownloadActive()
+                if (version !== connection()) throw EOFException("Connection changed")
+            }) { bytes, count ->
+                val written = target.write(bytes, count, plan.total, plan.partial)
+                onProgress(written, plan.total)
             }
         }
-    }
-
-    private companion object {
-        const val CHUNK_SIZE = 8192L
+        target.verify()
     }
 }

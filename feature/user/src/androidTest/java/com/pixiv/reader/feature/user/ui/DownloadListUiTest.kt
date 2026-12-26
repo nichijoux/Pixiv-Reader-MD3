@@ -20,6 +20,8 @@ import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.core.download.downloadRow
+import com.pixiv.reader.feature.user.state.DownloadFilter
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -77,8 +79,12 @@ class DownloadListUiTest {
         val actions = mutableListOf<DownloadTaskKey>()
         compose.setContent {
             PixivReaderTheme(dynamicColor = false) {
-                NovelDownloadList(
-                    page = DownloadWindow(listOf(row), 60, false), progress = progress, loadingMore = false,
+                DownloadItems(
+                    tab = DownloadFilter.NOVEL,
+                    itemKey = DownloadEntryEntity::itemKey,
+                    row = DownloadEntryEntity::downloadRow,
+                    card = { entry, badge, format, open -> DownloadCard(entry, badge, format, open) },
+                    page = DownloadWindow(listOf(row), 60, false), progress = { it.liveProgress(progress) }, loadingMore = false,
                     onLoadMore = {}, onOpen = {}, onRetry = { actions += DownloadTaskKey(it) }, onDelete = {},
                 )
             }
@@ -117,9 +123,13 @@ class DownloadListUiTest {
         var requests = 0
         compose.setContent {
             PixivReaderTheme(dynamicColor = false) {
-                NovelDownloadList(
+                DownloadItems(
+                    tab = DownloadFilter.NOVEL,
+                    itemKey = DownloadEntryEntity::itemKey,
+                    row = DownloadEntryEntity::downloadRow,
+                    card = { entry, badge, format, open -> DownloadCard(entry, badge, format, open) },
                     page = DownloadWindow(entries.take(limit), limit, limit < entries.size),
-                    progress = progress,
+                    progress = { it.liveProgress(progress) },
                     loadingMore = false,
                     onLoadMore = {
                         requests++

@@ -20,7 +20,8 @@ fun selectionDigest(seriesId: Long, orderedIds: List<Long>): String {
 fun partialSelection(series: Long?, scope: String, payload: String?): List<Long>? {
     if (series == null || series <= 0) return null
     val ids = retryChapterIds(payload) ?: return null
-    return ids.takeIf { scope == LEGACY_PARTIAL_SCOPE || scope == novelScopeKey(series, ids) }
+    if (scope == LEGACY_PARTIAL_SCOPE) return ids
+    return ids.takeIf { matchesChapters(scope, ids, { id -> id }) { novelScopeKey(series, it) } }
 }
 
 // 分册清单不可用时保留失败记录，避免空清单退化成整系列下载。

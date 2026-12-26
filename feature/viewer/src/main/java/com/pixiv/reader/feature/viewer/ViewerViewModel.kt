@@ -13,13 +13,11 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
-import com.pixiv.reader.core.database.entity.DownloadEntryEntity
+import com.pixiv.reader.core.network.download.pendingImage
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.network.model.work
-import com.pixiv.reader.core.network.model.bestCoverUrl
-import com.pixiv.reader.core.network.model.snapshotPayload
 import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
@@ -279,15 +277,7 @@ class ViewerViewModel @Inject constructor(
     private fun enqueueDownload(pageIndex: Int? = null, count: Int = 0, animation: UgoiraExportFormat? = null) {
         val item = illust ?: return
         if (session.snapshot().generation != ownerGeneration) return
-        val entry = DownloadEntryEntity(
-            targetId = illustId,
-            targetType = if (animation == null) "illust" else "ugoira",
-            title = item.title,
-            coverUrl = item.bestCoverUrl,
-            width = item.width,
-            height = item.height,
-            payloadJson = item.snapshotPayload(),
-        ).let { if (animation == null) it.copy(pageCount = count) else it.copy(format = animation.format) }
+        val entry = pendingImage(illustId, item, animation, count)
         val ownerUid = session.loggedInUid
         viewModelScope.launch {
             try {

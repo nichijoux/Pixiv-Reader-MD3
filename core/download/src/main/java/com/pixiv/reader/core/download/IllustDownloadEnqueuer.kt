@@ -14,8 +14,8 @@ import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.common.download.pageScope
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import com.pixiv.reader.core.network.illust.IllustDownloadWorker
-import com.pixiv.reader.core.network.model.bestCoverUrl
-import com.pixiv.reader.core.network.model.snapshotPayload
+import com.pixiv.reader.core.network.download.pendingImage
+import com.pixiv.reader.core.common.download.imageTarget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -40,90 +40,68 @@ class IllustDownloadEnqueuer @Inject constructor(
     private val enqueueMutex = Mutex()
 
     override suspend fun enqueue(entry: DownloadEntryEntity, ownerUid: Long, pageIndex: Int?): Boolean {
-        val pending = entry.forNewPage(pageIndex)
+        return submit(entry.forNewPage(pageIndex), ownerUid, pageIndex) == Submission.ENQUEUED
+    }
+
+    private suspend fun submit(entry: DownloadEntryEntity, ownerUid: Long, pageIndex: Int?): Submission {
         val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(
             targetId = entry.targetId,
             isGif = entry.targetType == "ugoira",
             ugoiraFormat = UgoiraExportFormat.from(entry.format),
-            workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, pending.scopeKey),
-            scopeKey = pending.scopeKey,
+            workTag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey),
+            scopeKey = entry.scopeKey,
             ownerUid = ownerUid,
             pageIndex = pageIndex,
         )
-        return downloads.enqueueIfNeeded(pending, request) { previous ->
-            isCompleteIllustArtifact(previous, pending.pageCount, pageIndex)
-        } == Submission.ENQUEUED
+        return downloads.enqueueIfNeeded(entry, request) { previous ->
+            isCompleteIllustArtifact(previous, entry.pageCount, pageIndex)
+        }
     }
 
     suspend fun enqueueSelection(items: List<Illust>, selected: Set<Long>): UiMessage? {
-        val targets = items.filter { it.id in selected }
+        val targets = selectedWorks(items, selected, Illust::id)
         if (targets.isEmpty()) return null
-        val result = enqueue(targets)
+        val result = submitSelection(targets.values)
         return if (result.enqueued > 0) UiMessage(
             CoreR.string.core_msg_batch_selected_enqueued, listOf(result.enqueued), MessageType.SUCCESS,
         ) else UiMessage(CoreR.string.core_msg_batch_selected_all_done)
     }
 
-    suspend fun enqueue(illusts: List<Illust>): IllustBatchEnqueueResult = withContext(NonCancellable + Dispatchers.IO) {
+    suspend fun enqueue(illusts: List<Illust>): IllustBatchEnqueueResult =
+        submitSelection(selectedWorks(illusts, null, Illust::id).values)
+
+    private suspend fun submitSelection(illusts: Collection<Illust>): IllustBatchEnqueueResult {
         val ownerUid = session.loggedInUid
-        enqueueMutex.withLock {
-            val unique = illusts.distinctBy { it.id }.filter { it.id > 0L }
-            var enqueued = 0
-            var skippedDone = 0
+        return withContext(NonCancellable + Dispatchers.IO) {
+            enqueueMutex.withLock {
+                var enqueued = 0
+                var skippedDone = 0
 
-            for (illust in unique) {
-                val isGif = illust.isGif()
-                val targetType = if (isGif) "ugoira" else IllustDownloadWorker.TARGET_TYPE
-                val format = if (isGif) UgoiraExportFormat.MP4.format else ""
-                val workTag = DownloadQueue.workTag(targetType, illust.id, format, "")
-                val localPath = if (isGif) {
-                    null
-                } else {
-                    File(context.filesDir, "Downloads/pixiv_${illust.id}").path
+                for (illust in illusts) {
+                    val isGif = illust.isGif()
+                    val pending = pendingImage(
+                        illust.id, illust, UgoiraExportFormat.MP4.takeIf { isGif },
+                        pageCount = if (isGif) 1 else illust.page_count.coerceAtLeast(1),
+                        directory = if (isGif) null else File(context.filesDir, "Downloads/pixiv_${illust.id}").path,
+                    )
+                    when (submit(pending, ownerUid, null)) {
+                        Submission.ENQUEUED -> enqueued++
+                        Submission.COMPLETE -> skippedDone++
+                        Submission.BUSY -> Unit
+                    }
                 }
-                val pending = DownloadEntryEntity(
-                    targetId = illust.id,
-                    targetType = targetType,
-                    title = illust.title.orEmpty(),
-                    coverUrl = illust.bestCoverUrl,
-                    format = format,
-                    localPath = localPath,
-                    status = DownloadEntryEntity.STATUS_PENDING,
-                    progress = 0,
-                    pageCount = if (isGif) 1 else illust.page_count.coerceAtLeast(1),
-                    width = illust.width,
-                    height = illust.height,
-                    payloadJson = illust.snapshotPayload(),
-                    activeBatchId = null,
-                    authorId = illust.user?.id?.takeIf { it > 0L },
-                    authorName = illust.user?.name,
-                )
-                val request = DownloadQueue.buildIllustOrUgoiraWorkRequest(
-                    ownerUid = ownerUid,
-                    targetId = illust.id,
-                    isGif = isGif,
-                    ugoiraFormat = UgoiraExportFormat.MP4,
-                    workTag = workTag,
-                )
-                val outcome = downloads.enqueueIfNeeded(pending, request) { previous ->
-                    isCompleteIllustArtifact(previous, illust.page_count)
-                }
-                when (outcome) {
-                    Submission.ENQUEUED -> enqueued++
-                    Submission.COMPLETE -> skippedDone++
-                    Submission.BUSY -> Unit
-                }
+
+                IllustBatchEnqueueResult(enqueued, skippedDone)
             }
-
-            IllustBatchEnqueueResult(enqueued, skippedDone)
         }
     }
 }
 
 internal fun DownloadEntryEntity.forNewPage(index: Int?): DownloadEntryEntity {
     if (index == null) return this
-    require(targetType == "illust" && (pageCount <= 0 || index < pageCount))
-    return copy(scopeKey = pageScope(index), payloadJson = DownloadQueue.withPageIndex(payloadJson, index))
+    require(targetType == "illust")
+    val page = imageTarget(targetId, null, index, pageCount)
+    return copy(scopeKey = page.scope, payloadJson = DownloadQueue.withPageIndex(payloadJson, index))
 }
 
 internal fun isCompleteIllustArtifact(
@@ -140,7 +118,7 @@ internal fun isCompleteIllustArtifact(
         } else {
             entry.scopeKey == pageScope(page) && DownloadIntegrityChecker.completePage(file, page)
         }
-        "ugoira" -> file.isFile && file.length() > 0L
+        "ugoira" -> publishedFile(file.toPath())
         else -> false
     }
 }
