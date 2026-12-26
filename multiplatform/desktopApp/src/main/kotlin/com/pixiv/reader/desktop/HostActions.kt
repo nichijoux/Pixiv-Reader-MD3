@@ -105,7 +105,7 @@ internal class HostActions(
             val clipboard = Toolkit.getDefaultToolkit().systemClipboard
             if (!clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor)) return@runCatching null
             val text = clipboard.getData(DataFlavor.stringFlavor) as? String
-            text?.takeIf { it.length <= 4096 }?.let(::parseLink)
+            text?.let(PixivUrlParser::clipboard)
         }.getOrNull()
     }
     override fun dateRange(bucket: String?) = durationRange(bucket)

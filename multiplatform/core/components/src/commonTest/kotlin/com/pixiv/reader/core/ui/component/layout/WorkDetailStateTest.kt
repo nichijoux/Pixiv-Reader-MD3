@@ -11,6 +11,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.Test
+import com.pixiv.reader.shared.Creator
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Work
 
 class WorkDetailStateTest {
     @Test fun compactUsesOriginalNavigationAndExpandedReplacesDetailWithoutNavigation() {
@@ -106,6 +113,20 @@ class WorkDetailStateTest {
         state.close()
         state.back()
         assertNull(state.selected)
+    }
+
+    @Test fun profilePreviewsNovelSeriesButNavigatesToMangaAndKeepsTheSourcePane() {
+        val shown = mutableListOf<Destination>()
+        val pages = PageActions { shown += it }
+        val pane = WorkDetailState()
+        val series = Work(7, Kind.SERIES, "fixture", Creator(1, ""), novelSeries = true)
+        pane.openWork(series, true, pages, true, ::WorkDetailTarget)
+        pane.push(7, WorkPaneKind.NOVEL)
+        pane.back()
+        assertEquals(WorkPaneKind.SERIES, pane.selected?.kind)
+        pane.openWork(series.copy(novelSeries = false), true, pages, true, ::WorkDetailTarget)
+        assertEquals(Destination.Listing(Query(Feed.MANGA_SERIES, id = 7)), shown.single())
+        assertEquals(WorkPaneKind.SERIES, pane.selected?.kind)
     }
 
     @Test fun invalidOrIncompleteSavedSelectionNeverStartsADetailRequest() {

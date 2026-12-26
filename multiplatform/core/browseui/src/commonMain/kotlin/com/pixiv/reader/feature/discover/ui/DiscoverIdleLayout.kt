@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.Destination
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -91,12 +94,7 @@ fun DiscoverIdleLayout(
     options: SearchOptions,
     onSearch: (String) -> Unit,
     onOpenSaved: (SavedSearch) -> Unit,
-    onOpenPixivision: () -> Unit,
-    onOpenUserRanking: () -> Unit,
-    onOpenAiRanking: () -> Unit,
-    onOpenEraRanking: () -> Unit,
-    onOpenWallpaperRanking: () -> Unit,
-    onOpenReverseSearch: () -> Unit,
+    pages: PageActions,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -110,14 +108,7 @@ fun DiscoverIdleLayout(
             ),
         ) {
             item(key = "discover_entries") {
-                DiscoverEntries(
-                    onOpenPixivision = onOpenPixivision,
-                    onOpenUserRanking = onOpenUserRanking,
-                    onOpenAiRanking = onOpenAiRanking,
-                    onOpenEraRanking = onOpenEraRanking,
-                    onOpenWallpaperRanking = onOpenWallpaperRanking,
-                    onOpenReverseSearch = onOpenReverseSearch,
-                )
+                DiscoverEntries(pages)
             }
             if (savedSearches.isNotEmpty()) {
                 item(key = "saved_searches_title") {
@@ -384,20 +375,15 @@ private data class DiscoverEntrySpec(
 
 @Composable
 private fun DiscoverEntries(
-    onOpenPixivision: () -> Unit,
-    onOpenUserRanking: () -> Unit,
-    onOpenAiRanking: () -> Unit,
-    onOpenEraRanking: () -> Unit,
-    onOpenWallpaperRanking: () -> Unit,
-    onOpenReverseSearch: () -> Unit,
+    pages: PageActions,
 ) {
     val entries = listOf(
-        DiscoverEntrySpec(Icons.Filled.TravelExplore, Res.string.discover_entry_pixivision, SettingAccentTeal, onOpenPixivision),
-        DiscoverEntrySpec(Icons.Filled.Groups, Res.string.discover_entry_user_ranking, SettingAccentPink, onOpenUserRanking),
-        DiscoverEntrySpec(Icons.Filled.SmartToy, Res.string.discover_entry_ai_ranking, SettingAccentViolet, onOpenAiRanking),
-        DiscoverEntrySpec(Icons.Filled.History, Res.string.discover_entry_era_ranking, SettingAccentAmber, onOpenEraRanking),
-        DiscoverEntrySpec(Icons.Filled.Wallpaper, Res.string.discover_entry_wallpaper_ranking, SettingAccentGreen, onOpenWallpaperRanking),
-        DiscoverEntrySpec(Icons.Filled.ImageSearch, Res.string.discover_entry_reverse_search, SettingAccentBlue, onOpenReverseSearch),
+        DiscoverEntrySpec(Icons.Filled.TravelExplore, Res.string.discover_entry_pixivision, SettingAccentTeal) { pages.openList(Feed.ARTICLES) },
+        DiscoverEntrySpec(Icons.Filled.Groups, Res.string.discover_entry_user_ranking, SettingAccentPink) { pages.openList(Feed.USER_RANK) },
+        DiscoverEntrySpec(Icons.Filled.SmartToy, Res.string.discover_entry_ai_ranking, SettingAccentViolet) { pages.openList(Feed.AI_RANK) },
+        DiscoverEntrySpec(Icons.Filled.History, Res.string.discover_entry_era_ranking, SettingAccentAmber) { pages.openList(Feed.ERA_RANK) },
+        DiscoverEntrySpec(Icons.Filled.Wallpaper, Res.string.discover_entry_wallpaper_ranking, SettingAccentGreen) { pages.openList(Feed.WALLPAPER_RANK) },
+        DiscoverEntrySpec(Icons.Filled.ImageSearch, Res.string.discover_entry_reverse_search, SettingAccentBlue) { pages.navigate(Destination.ReverseSearch) },
     )
     // 手机竖屏 2×3 对称网格；平板宽屏 3×2 对称网格
     val isCompact = currentWindowSizeClass() == WindowSizeClass.Compact

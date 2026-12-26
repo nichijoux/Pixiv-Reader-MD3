@@ -6,6 +6,9 @@ import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.Destination
 import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.MainTab
+import com.pixiv.reader.shared.BrowsePage
+import com.pixiv.reader.shared.page
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -56,6 +59,25 @@ class ReaderNavigationTest {
         nav.push(novel)
         assertNull(nav.push(Destination.Reader(13)))
         assertEquals(3, nav.stack.size)
+    }
+
+    @Test fun discoveryRestoresItsSourceAndKeepsEmbeddedWatchlistOnTheNovelTab() {
+        val nav = ReaderNavigation(true)
+        nav.main.switchTo(MainTab.NOVEL)
+        val watched = Query(Feed.WATCH_NOVELS)
+        requireNotNull(nav.listing()).choose(watched)
+        assertEquals(BrowsePage.FEED, watched.page(nav.main.tab))
+        assertEquals(BrowsePage.WATCHLIST, watched.page())
+        val search = Query(Feed.SEARCH_NOVELS, text = "fixture")
+        nav.push(Destination.Listing(search))
+        nav.push(Destination.Reader(7))
+        nav.pop()
+        assertEquals(search, nav.main.discovery)
+        nav.pop()
+        assertNull(nav.main.discovery)
+        assertEquals(watched, nav.listing()?.query)
+        nav.pop()
+        assertEquals(MainTab.HOME, nav.main.tab)
     }
 
     @Test fun downloadedBookRemainsUnderAnOnlineVisit() {

@@ -57,68 +57,41 @@ internal fun Feed.label(): StringResource = when (this) {
 }
 
 internal val searchFeeds = setOf(Feed.SEARCH, Feed.SEARCH_NOVELS, Feed.SEARCH_USERS)
-private val bookmarks = setOf(Feed.BOOKMARKS, Feed.BOOKMARK_NOVELS)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(
     state: BrowseState,
-    rootTab: String? = null,
+    rootTab: MainTab? = null,
 ) {
     val app = LocalApp.current
-    if (state.query.feed == Feed.HISTORY || state.query.feed == Feed.LATER) {
-        StoredWorksScreen(state)
-        return
-    }
-    if (state.query.feed == Feed.FANBOX) {
-        FanboxScreen(state.query)
-        return
-    }
-    if (state.query.feed == Feed.COMIC) {
-        ComicScreen(state.query)
-        return
-    }
-    if (state.query.feed == Feed.ARTICLES) {
-        ArticleScreen(state)
-        return
-    }
-    if (state.query.feed == Feed.BOOKMARK_USERS ||
-        state.query.id > 0 && state.query.feed in setOf(Feed.BOOKMARKS, Feed.FOLLOWING_USERS)) {
-        UserListing(state)
-        return
-    }
-    if (state.query.feed == Feed.NOTIFICATIONS) {
-        NotificationScreen(state)
-        return
-    }
-    if (rootTab != "novel_tab" && (state.query.feed == Feed.WATCH_NOVELS || state.query.feed == Feed.WATCH_MANGA)) {
-        WatchlistScreen(state)
-        return
-    }
-    if (state.query.feed == Feed.MANGA_SERIES) {
-        MangaSeriesScreen(state)
-        return
-    }
-    if (state.query.feed == Feed.SERIES) {
-        NovelSeriesScreen(state)
-        return
-    }
-    if (state.query.feed in bookmarks) {
-        BookmarkPager(state)
-        return
-    }
-    val home = rootTab == "home_tab"
-    val novel = rootTab == "novel_tab"
-    val manga = rootTab == "manga_tab"
-    val follow = rootTab == "follow_tab"
-    val back = detailPaneBackAction(state.selection, app.back)
     val q = state.query
+    val page = q.page(rootTab)
+    when (page) {
+        BrowsePage.STORED -> return StoredWorksScreen(state)
+        BrowsePage.FANBOX -> return FanboxScreen(q)
+        BrowsePage.COMIC -> return ComicScreen(q)
+        BrowsePage.ARTICLES -> return ArticleScreen(state)
+        BrowsePage.BOOKMARK_USERS, BrowsePage.USER_BOOKMARKS, BrowsePage.USER_FOLLOWING -> return UserListing(state)
+        BrowsePage.NOTIFICATIONS -> return NotificationScreen(state)
+        BrowsePage.WATCHLIST -> return WatchlistScreen(state)
+        BrowsePage.MANGA_SERIES -> return MangaSeriesScreen(state)
+        BrowsePage.NOVEL_SERIES -> return NovelSeriesScreen(state)
+        BrowsePage.BOOKMARKS -> return BookmarkPager(state)
+        BrowsePage.SEARCH, BrowsePage.RANKING, BrowsePage.FEED -> Unit
+    }
+    val home = rootTab == MainTab.HOME
+    val novel = rootTab == MainTab.NOVEL
+    val manga = rootTab == MainTab.MANGA
+    val follow = rootTab == MainTab.FOLLOW
+    val discover = page == BrowsePage.SEARCH
+    val ranking = q.feed in rankingFeeds
+    val back = detailPaneBackAction(state.selection, app.back)
     val results = state.results(q)
-    fun openList(feed: Feed) = app.navigate(Destination.Listing(Query(feed)))
     val tagRefresh = if (home) state.results(Query(Feed.HOME)).refresh else 0
     val scope = rememberCoroutineScope()
-    LaunchedEffect(state, home, q.feed in searchFeeds, tagRefresh, app.catalog) {
-        if (home || q.feed in searchFeeds) {
+    LaunchedEffect(state, home, discover, tagRefresh, app.catalog) {
+        if (home || discover) {
             state.trends.load(scope, refresh = tagRefresh != state.tagsRefresh, fetch = app.catalog::trending)
             state.tagsRefresh = tagRefresh
         }
@@ -133,15 +106,15 @@ fun BrowserScreen(
         @Composable
         fun ChannelCard(work: Work, dual: Boolean) {
             FeedCard(work, menu, prefs, state.selection?.key == work.key, null,
-                open = { item -> state.pane.open(item, dual) { app.navigate(Destination.Detail(it)) } })
+                open = { item -> state.pane.openWork(item, dual, app) { entry, _ -> entry } })
         }
         when {
             home -> HomeChannels<Work, Trend>(
                 state.selection, state.pane::close, homeFeeds.indexOf(q).coerceAtLeast(0),
                 { state.choose(homeFeeds[it]) }, state.trending, { it.term }, { it.label },
-                search = { openList(Feed.SEARCH) },
-                searchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH, it))) },
-                notifications = { openList(Feed.NOTIFICATIONS) },
+                search = { app.search() },
+                searchTag = app::searchIllustTag,
+                pages = app,
                 feed = { index, current -> homeFeeds[index].let { catalogPage(it, state.results(it), current) } },
                 refresh = { state.results(homeFeeds[it]).refresh++ }, id = Work::id,
                 grid = { state.results(homeFeeds[it]).grid },
@@ -156,15 +129,14 @@ fun BrowserScreen(
                         MangaContentType.UGOIRA -> Query(Feed.HOME, contentType = "ugoira")
                     })
                 },
-                watchlist = { openList(Feed.WATCH_MANGA) }, mangaRanking = { openList(Feed.MANGA_RANK) },
-                illustRanking = { openList(Feed.ILLUST_RANK) }, feed = { catalogPage(q, results) },
+                pages = app, feed = { catalogPage(q, results) },
                 refresh = { results.refresh++ }, id = Work::id, grid = { results.grid },
                 card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
             )
             else -> NovelChannels<Work, Work>(
                 selected = state.selection, onClose = state.pane::close,
                 onOpenDocument = { app.runTask { app.actions.chooseDocument()?.let(app.navigate) } },
-                onOpenRanking = { openList(Feed.NOVEL_RANK) },
+                pages = app,
                 initial = if (!state.novelTabApplied) NovelChannel.initial(prefs.novelDefaultTab)
                     else NovelChannel.entries[novelFeeds.indexOf(q).coerceAtLeast(0)],
                 onSelect = {
@@ -185,8 +157,8 @@ fun BrowserScreen(
                 },
                 watchId = Work::id, watchStates = { app.watchStates(true).collectAsState().value },
                 series = { it.seriesCard() }, characters = app.actions::novelCount,
-                onOpenSeries = { item, _ -> app.navigate(Destination.Listing(Query(Feed.SERIES, id = item.id))) },
-                onOpenAuthor = { app.openDetail(it.creator.id, Kind.USER) },
+                onOpenSeries = { item, _ -> app.openSeries(item.id) },
+                onOpenAuthor = { app.openUser(it.creator.id) },
                 recent = { ContinueReading() }, card = { work, dual -> ChannelCard(work, dual) }, detail = detail,
             )
         }
@@ -198,9 +170,9 @@ fun BrowserScreen(
         minListWidth = if (follow) 240.dp else 400.dp,
         leading = { if (follow) FollowUsers(state) },
         topBar = {
-            if (q.feed in rankingFeeds) {
+            if (ranking) {
                 RankingTitle(state, back)
-            } else if (!follow && q.feed !in searchFeeds) TopAppBar(
+            } else if (!follow && !discover) TopAppBar(
                 navigationIcon = { if (rootTab == null) BackButton(back) },
                 title = {
                     Text(
@@ -215,16 +187,11 @@ fun BrowserScreen(
         },
         listContent = { pane ->
             val onOpen: (Work) -> Unit = { selection ->
-                when (selection.kind) {
-                    Kind.USER -> app.navigate(Destination.Detail(selection))
-                    Kind.ARTICLE -> if (selection.link != null) app.runTask {
-                        app.actions.openLink(requireNotNull(selection.link))
-                    } else app.message(Res.string.desktop_open_locked)
-                    Kind.COMIC -> app.navigate(Destination.Listing(Query(Feed.COMIC, id = selection.id)))
-                    Kind.SERIES -> app.navigate(Destination.Listing(Query(
-                        if (selection.novelSeries) Feed.SERIES else Feed.MANGA_SERIES, id = selection.id)))
-                    else -> state.pane.open(selection, pane) { app.navigate(Destination.Detail(it)) }
-                }
+                if (selection.kind == Kind.ARTICLE) {
+                    val url = selection.link
+                    if (url == null) app.message(Res.string.desktop_open_locked)
+                    else app.runTask { app.actions.openLink(url) }
+                } else state.pane.openWork(selection, pane, app) { item, _ -> item }
             }
             Column(Modifier.fillMaxSize()) {
                 when {
@@ -232,11 +199,11 @@ fun BrowserScreen(
                         FollowingFeed(state, onOpen)
                         return@Column
                     }
-                    q.feed in searchFeeds -> {
+                    discover -> {
                         DiscoverPane(state, onOpen)
                         return@Column
                     }
-                    q.feed in rankingFeeds -> {
+                    ranking -> {
                         RankingPane(state, onOpen)
                         return@Column
                     }

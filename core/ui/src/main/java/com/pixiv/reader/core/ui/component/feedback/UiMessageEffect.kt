@@ -15,12 +15,9 @@ fun UiMessageEffect(
     val resources = LocalResources.current
     LaunchedEffect(messages, hostState, resources) {
         messages.collect { msg ->
-            hostState.show(
-                text = resources.getString(msg.res, *msg.args.toTypedArray()),
-                type = msg.type.toNotificationType(),
-                actionText = msg.actionRes?.let { resources.getString(it) },
-                onAction = msg.onAction,
-            )
+            hostState.show(msg) { id, args ->
+                if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args.toTypedArray())
+            }
         }
     }
 }

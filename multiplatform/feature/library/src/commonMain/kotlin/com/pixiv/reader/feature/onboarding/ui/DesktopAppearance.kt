@@ -14,7 +14,7 @@ import com.pixiv.reader.shared.design.LocalPreviewLanguage
 import com.pixiv.reader.shared.design.LocalSystemLanguage
 import org.jetbrains.compose.resources.painterResource
 
-internal object DesktopAppearance : AppearanceHost {
+object DesktopAppearance : AppearanceHost {
     @Composable
     override fun window(): AppearanceWindow {
         val size = LocalWindowInfo.current.containerSize

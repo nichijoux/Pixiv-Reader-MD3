@@ -39,7 +39,7 @@ internal fun FanboxScreen(query: Query, close: (() -> Unit)? = null) {
             FanboxHomeLayout(
                 session, app.back,
                 onOpenPost = { value ->
-                    value.toLongOrNull()?.let { app.navigate(Destination.Listing(Query(Feed.FANBOX, id = it))) }
+                    if (value.toLongOrNull() != null) app.openFanboxPost(value)
                 },
                 onOpenWeb = web, onOpenImage = image, onExternal = open,
                 formatBytes = app.actions::fileSize, formatMetric = app.actions::count,

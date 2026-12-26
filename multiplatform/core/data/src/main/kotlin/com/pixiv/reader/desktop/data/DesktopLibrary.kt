@@ -711,8 +711,7 @@ class DesktopLibrary internal constructor(
                     val present = query("SELECT id FROM positions WHERE source=''") { it.getLong(1) }
                     snapshot.missingRecords(present) { it.place.novelId }.forEach { writePosition(it) }
                 }
-                readingVersion.value++
-                Unit
+                readingVersion.value += 1
             }
         }
     }

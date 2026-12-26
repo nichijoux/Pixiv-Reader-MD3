@@ -12,7 +12,7 @@ internal fun NavGraphBuilder.comicGraph(navigator: AppNavigator) {
         ComicHomeRoute(
             onBack = navigator::back,
             onOpenWork = navigator::openComicWork,
-            onOpenSearch = { navigator.open(ROUTE_COMIC_SEARCH) },
+            onOpenSearch = navigator::openComicSearch,
         )
     }
     composable(ROUTE_COMIC_WORK, arguments = listOf(longArg("workId"))) {

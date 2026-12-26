@@ -1,6 +1,7 @@
 package com.pixiv.reader.shared
 
 import com.pixiv.reader.core.interaction.LocalResult
+import com.pixiv.reader.core.common.parse.NavigationOwner
 import com.pixiv.reader.feature.discover.state.SearchStore
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.core.datastore.SettingsSnapshot
@@ -40,6 +41,8 @@ data class SessionState(
     val webVersion: Long = 0,
     val fanboxVersion: Long = 0,
 )
+
+val SessionState.navigationOwner get() = NavigationOwner(active?.uid ?: 0L, generation)
 
 interface FirstRunConsent : StartupHost {
     override val accepted: StateFlow<Boolean>

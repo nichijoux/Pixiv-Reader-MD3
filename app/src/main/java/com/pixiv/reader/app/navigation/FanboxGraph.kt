@@ -12,7 +12,7 @@ internal fun NavGraphBuilder.fanboxGraph(navigator: AppNavigator) {
     composable(ROUTE_FANBOX_HOME) {
         FanboxHomeRoute(
             onBack = navigator::back,
-            onOpenPost = { navigator.open("fanbox_post/$it") },
+            onOpenPost = navigator::openFanboxPost,
             onOpenWeb = navigator::openFanboxWeb,
             onOpenImage = navigator::openImage,
         )

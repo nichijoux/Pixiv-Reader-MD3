@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.follow.ui
 
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,11 +38,8 @@ import com.pixiv.reader.feature.follow.state.FollowViewModel
  */
 @Composable
 fun FollowRoute(
+    pages: PageActions,
     reselectKey: Int = 0,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
     onOpenViewer: (Long, Int) -> Unit,
     onSearchTag: (String) -> Unit = {},
     novelDetailPane: NovelPaneSlot,
@@ -99,10 +97,10 @@ fun FollowRoute(
             ) { item, visible ->
                 FollowFeedItemCard(
                     item, visible, Modifier.fillMaxWidth(), onSearchTag,
-                    onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust) },
-                    onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, onOpenNovel) },
-                    onOpenUser = onOpenUser,
-                    onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries) },
+                    onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, detailPaneEnabled, pages::openIllust) },
+                    onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, pages::openNovel) },
+                    onOpenUser = pages::openUser,
+                    onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, pages::openSeries) },
                     onToggleIllustFavorite = viewModel::toggleIllustFavorite,
                     onToggleNovelFavorite = viewModel::toggleNovelFavorite,
                 )
@@ -111,7 +109,7 @@ fun FollowRoute(
         detailPane = {
             Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                 MixedWorkDetailPane(
-                    pane, stringResource(R.string.follow_detail_placeholder), onOpenUser, onOpenViewer,
+                    pane, stringResource(R.string.follow_detail_placeholder), pages::openUser, onOpenViewer,
                     onSearchTag, novelDetailPane, seriesDetailPane,
                 )
             }

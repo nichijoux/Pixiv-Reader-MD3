@@ -51,24 +51,20 @@ import com.pixiv.reader.core.ui.theme.SettingAccentTeal
 import com.pixiv.reader.core.ui.theme.SettingAccentViolet
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.design.localizedString as stringResource
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.resources.*
 
 @Composable
 fun MeContent(
     reselectKey: Int,
-    onOpenHistory: () -> Unit,
-    onOpenBookmarks: () -> Unit,
-    onOpenWatchlist: () -> Unit,
-    onOpenReadLater: () -> Unit,
-    onOpenPixivision: () -> Unit,
-    onOpenBlocked: () -> Unit,
-    onOpenDownloads: () -> Unit,
-    onOpenFanbox: () -> Unit,
-    onOpenComic: () -> Unit,
+    pages: PageActions,
+    onOpenFanbox: () -> Unit = { pages.openList(Feed.FANBOX) },
     onOpenTalk: () -> Unit,
     onLogout: () -> Unit,
     account: @Composable (requestLogout: () -> Unit) -> Unit,
-    onOpenSettings: (MeSettingsCategory) -> Unit,
+    onOpenSettings: (MeSettingsCategory) -> Unit = { pages.navigate(Destination.Settings(it.routeValue)) },
     settingsSummary: @Composable (MeSettingsCategory) -> String,
     settingsPane: @Composable (MeSettingsCategory, onClose: () -> Unit) -> Unit,
     snackbarHost: @Composable () -> Unit = {},
@@ -139,12 +135,12 @@ fun MeContent(
                     SectionSpacer()
                     SectionTitle(stringResource(Res.string.user_label_content))
                     val contentItems = listOf(
-                        SettingsCardItem(Icons.Filled.Favorite, stringResource(Res.string.me_bookmarks_title), stringResource(Res.string.me_bookmarks_desc), accent = SettingAccentPink, onClick = onOpenBookmarks),
-                        SettingsCardItem(Icons.Filled.History, stringResource(Res.string.history_title), stringResource(Res.string.me_history_desc), accent = SettingAccentBlue, onClick = onOpenHistory),
-                        SettingsCardItem(Icons.Filled.Schedule, stringResource(Res.string.read_later_title), stringResource(Res.string.me_read_later_desc), accent = SettingAccentOrange, onClick = onOpenReadLater),
-                        SettingsCardItem(Icons.Filled.Notifications, stringResource(Res.string.me_watchlist_title), stringResource(Res.string.me_watchlist_desc), accent = SettingAccentGreen, onClick = onOpenWatchlist),
-                        SettingsCardItem(Icons.Filled.Download, stringResource(Res.string.downloads_title), stringResource(Res.string.me_downloads_desc), accent = SettingAccentViolet, onClick = onOpenDownloads),
-                        SettingsCardItem(Icons.Filled.Block, stringResource(Res.string.me_blocked_title), stringResource(Res.string.me_blocked_desc), accent = SettingAccentTeal, onClick = onOpenBlocked),
+                        SettingsCardItem(Icons.Filled.Favorite, stringResource(Res.string.me_bookmarks_title), stringResource(Res.string.me_bookmarks_desc), accent = SettingAccentPink, onClick = { pages.openList(Feed.BOOKMARKS) }),
+                        SettingsCardItem(Icons.Filled.History, stringResource(Res.string.history_title), stringResource(Res.string.me_history_desc), accent = SettingAccentBlue, onClick = { pages.openList(Feed.HISTORY) }),
+                        SettingsCardItem(Icons.Filled.Schedule, stringResource(Res.string.read_later_title), stringResource(Res.string.me_read_later_desc), accent = SettingAccentOrange, onClick = { pages.openList(Feed.LATER) }),
+                        SettingsCardItem(Icons.Filled.Notifications, stringResource(Res.string.me_watchlist_title), stringResource(Res.string.me_watchlist_desc), accent = SettingAccentGreen, onClick = { pages.openList(Feed.WATCH_NOVELS) }),
+                        SettingsCardItem(Icons.Filled.Download, stringResource(Res.string.downloads_title), stringResource(Res.string.me_downloads_desc), accent = SettingAccentViolet, onClick = pages::openDownloads),
+                        SettingsCardItem(Icons.Filled.Block, stringResource(Res.string.me_blocked_title), stringResource(Res.string.me_blocked_desc), accent = SettingAccentTeal, onClick = pages::openBlocked),
                     )
                     MeQuickGrid(items = contentItems, columns = columns)
                 }
@@ -166,7 +162,7 @@ fun MeContent(
                             "pixiv COMIC",
                             stringResource(Res.string.me_comic_desc),
                             accent = SettingAccentOrange,
-                            onClick = onOpenComic,
+                            onClick = { pages.openList(Feed.COMIC) },
                         ),
                         SettingsCardItem(
                             Icons.Filled.Email,
@@ -180,7 +176,7 @@ fun MeContent(
                             "pixivision",
                             stringResource(Res.string.me_pixivision_desc),
                             accent = SettingAccentTeal,
-                            onClick = onOpenPixivision,
+                            onClick = { pages.openList(Feed.ARTICLES) },
                         ),
                     )
                     MeQuickGrid(items = ecoItems, columns = columns.coerceAtMost(2))

@@ -14,6 +14,12 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.pixiv.reader.core.ui.component.command.CommandAction
+import com.pixiv.reader.core.ui.component.command.CommandPaletteContent
+import com.pixiv.reader.core.common.parse.PixivLink
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Query
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
@@ -21,12 +27,49 @@ enum class CommandTarget(private val local: Boolean = false) {
     SEARCH, BOOKMARKS, DOWNLOADS(true), READ_LATER(true), HISTORY(true), WATCHLIST, NOTIFICATIONS,
     BLOCKED(true), COMIC, FANBOX;
 
+    val page: Destination get() = when (this) {
+        SEARCH -> Destination.Listing(Query(Feed.SEARCH))
+        BOOKMARKS -> Destination.Listing(Query(Feed.BOOKMARKS))
+        DOWNLOADS -> Destination.Downloads
+        READ_LATER -> Destination.Listing(Query(Feed.LATER))
+        HISTORY -> Destination.Listing(Query(Feed.HISTORY))
+        WATCHLIST -> Destination.Listing(Query(Feed.WATCH_NOVELS))
+        NOTIFICATIONS -> Destination.Listing(Query(Feed.NOTIFICATIONS))
+        BLOCKED -> Destination.Settings("blocked")
+        COMIC -> Destination.Listing(Query(Feed.COMIC))
+        FANBOX -> Destination.Listing(Query(Feed.FANBOX))
+    }
+
     val actionId = "cmd_" + name.lowercase()
     fun available(signedIn: Boolean) = signedIn || local
 }
 
 @Composable
-fun tabletCommands(signedIn: Boolean, open: (CommandTarget) -> Unit): List<CommandAction> {
+fun AppCommandPalette(
+    pages: PageActions,
+    signedIn: Boolean,
+    parseLink: (String) -> PixivLink?,
+    onDismiss: () -> Unit,
+    open: (Destination) -> Unit = pages.navigate,
+    resolve: (String) -> Destination? = { null },
+    extras: List<CommandAction> = emptyList(),
+) {
+    CommandPaletteContent(
+        actions = tabletCommands(signedIn) { open(it.page) } + extras,
+        signedIn = signedIn,
+        parseLink = parseLink,
+        onDismiss = onDismiss,
+        onOpenIllust = pages::openIllust,
+        onOpenNovel = pages::openNovel,
+        onOpenUser = pages::openUser,
+        onOpenSeries = pages::openSeries,
+        onOpenMangaSeries = pages::openMangaSeries,
+        onSearchKeyword = { text -> open(resolve(text) ?: Destination.Listing(Query(Feed.SEARCH, text))) },
+    )
+}
+
+@Composable
+private fun tabletCommands(signedIn: Boolean, open: (CommandTarget) -> Unit): List<CommandAction> {
     fun CommandTarget.action(title: String, icon: ImageVector, keywords: String): CommandAction? =
         if (available(signedIn)) CommandAction(actionId, title, icon = icon, keywords = keywords) { open(this) }
         else null

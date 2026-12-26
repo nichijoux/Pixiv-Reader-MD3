@@ -21,6 +21,7 @@ import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.desktop.network.DesktopNetwork
 import com.pixiv.reader.shared.app.ReaderApp
 import com.pixiv.reader.shared.app.ReaderNavigation
+import com.pixiv.reader.shared.navigationOwner
 import com.pixiv.reader.shared.design.BackStack
 import com.pixiv.reader.shared.design.LocalSystemLanguage
 import com.pixiv.reader.shared.resources.*
@@ -131,7 +132,8 @@ private fun launchReader(argument: String, root: Path, smoke: Boolean) {
                     }
                     val state by session.status.collectAsState()
                     val auth by network.state.collectAsState()
-                    val navigation = remember(auth.generation) { ReaderNavigation(auth.active != null) }
+                    val owner = auth.navigationOwner
+                    val navigation = remember(owner) { ReaderNavigation(owner.signedIn) }
                     val ready = state as? DesktopSession.Status.Ready
                     val fontsReady by produceState(false) {
                         fonts.await()

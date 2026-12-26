@@ -9,6 +9,7 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
+import com.pixiv.reader.core.common.runNotified
 import com.pixiv.reader.core.common.feedbackFailure
 import com.pixiv.reader.core.ui.component.feedback.messageId
 import com.pixiv.reader.core.ui.component.feedback.LibraryEdits
@@ -47,13 +48,7 @@ abstract class MessageViewModel : ViewModel() {
     protected val libraryEdits by lazy {
         LibraryEdits(launch = { action ->
             viewModelScope.launch {
-                try {
-                    action()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    notifyFailure(e)
-                }
+                runNotified(onFailure = { notifyFailure(it) }, action = action)
             }
         }) { message, args, undo ->
             sendMessage(UiMessage(message.androidResourceId(), args, actionRes = CoreR.string.core_action_undo, onAction = undo))

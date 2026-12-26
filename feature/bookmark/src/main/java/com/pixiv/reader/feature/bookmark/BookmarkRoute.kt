@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Destination
 import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.shared.novelCard
 import com.pixiv.reader.core.ui.component.grid.fallbackCoverHeight
@@ -17,14 +19,8 @@ import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 @Composable
 fun BookmarkRoute(
     onBack: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onSearchTag: (String) -> Unit,
+    pages: PageActions,
     detailPane: @Composable (WorkDetailTarget) -> Unit,
-    // 小说分区标签搜小说类型；空则复用 [onSearchTag]
-    onNovelSearchTag: ((String) -> Unit)? = null,
     viewModel: BookmarkViewModel = hiltViewModel(),
 ) {
     val host = rememberNotificationHostState()
@@ -32,7 +28,7 @@ fun BookmarkRoute(
     val filter = LocalContentFilter.current
     BookmarkScreen(
         viewModel.collection, viewModel.scope, viewModel.batch, onBack,
-        onOpen = { if (it.work.isNovel) onOpenNovel(it.work.id) else onOpenIllust(it.work.id) },
+        onOpen = { pages.navigate(Destination.Detail(it.work)) },
         loadTags = viewModel::tagsFor, removed = viewModel::removed, failed = viewModel::failed,
         report = viewModel::report, detailPane = { target, _, _ -> detailPane(target) },
         notifications = { NotificationHost(host, modifier = it) },
@@ -40,7 +36,7 @@ fun BookmarkRoute(
         queueImages = viewModel::download,
     ) { row, items, modifier, checked, toggle, open, favorite ->
         val work = row.work
-        val author = { if (work.creator.id > 0) onOpenUser(work.creator.id) }
+        val author = { pages.openUser(work.creator.id) }
         val image = row.image
         if (image != null) {
             IllustCard(
@@ -51,7 +47,7 @@ fun BookmarkRoute(
             )
         } else {
             NovelCard(
-                work.novelCard(), open, author, favorite, onNovelSearchTag ?: onSearchTag, onOpenSeries,
+                work.novelCard(), open, author, favorite, pages::searchNovelTag, pages::openSeries,
                 modifier = modifier, selectionMode = toggle != null, selected = checked, onToggleSelect = toggle,
             )
         }

@@ -42,7 +42,8 @@ private fun AppUi.openDownload(item: Download) {
                 return@runTask
             }
             val slot = library.position(key.id, key.imageSource)
-            navigate(Destination.Viewer(item.work, pages.restore(slot.coerceIn(0, Int.MAX_VALUE - 1) + 1), item))
+            val gallery = LocalGallery(item.owner, key.scope, pages)
+            navigate(Destination.Viewer(item.work, pages.restore(slot.coerceIn(0, Int.MAX_VALUE - 1) + 1), gallery))
         }
         ExportOpenMethod.NONE -> navigate(Destination.Detail(item.work))
         ExportOpenMethod.SYSTEM -> runTask(Res.string.downloads_open_failed) { actions.openFile(requireNotNull(file)) }

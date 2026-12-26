@@ -52,18 +52,6 @@ internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> 
             app.remoteBlocks.change(id, next) { app.catalog.changeUserBlock(id, next) }.getOrThrow()
         }
     }
-    fun open(item: Work, pane: Boolean) {
-        when {
-            item.kind == Kind.USER -> app.navigate(Destination.Detail(item))
-            item.kind == Kind.SERIES && !item.novelSeries ->
-                app.navigate(Destination.Listing(Query(Feed.MANGA_SERIES, id = item.id)))
-            else -> detail.open(item, pane) { current ->
-                if (current.kind == Kind.SERIES) {
-                    app.navigate(Destination.Listing(Query(Feed.SERIES, id = current.id)))
-                } else app.navigate(Destination.Detail(current))
-            }
-        }
-    }
     UserProfilePage(
         profile, pages, self, work.creator.followed, app.busy("follow:$id"), localBlocked,
         remoteBlock == true, remoteBlock == null || blocking, close, retry,
@@ -73,15 +61,13 @@ internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> 
             app.runTask { app.localActions.filter(FilterTarget.Author(id, work.creator.name), !localBlocked) }
         },
         onOpenCover = { app.navigate(Destination.Viewer(work.copy(cover = it))) },
-        onOpenUserBookmarks = { app.navigate(Destination.Listing(Query(Feed.BOOKMARKS, id = id))) },
-        onOpenUserFollowing = { app.navigate(Destination.Listing(Query(Feed.FOLLOWING_USERS, id = id))) },
+        navigation = app,
         formatCount = { app.actions.count(it.toInt()) },
         formatCharacters = app.actions::novelCount,
-        selected = selected, closeDetail = detail::close, backDetail = detail::back,
-        openSeries = ::open,
-        openAuthor = { app.openDetail(it, Kind.USER) },
-        card = { row, _, dual, modifier ->
-            FeedCard(row, menu, prefs, selected?.key == row.key, null, { open(it, dual) }, modifier)
+        pane = detail,
+        preview = { item, _ -> item },
+        card = { row, _, _, modifier, open ->
+            FeedCard(row, menu, prefs, selected?.key == row.key, null, open, modifier)
         },
         detailPane = {
             detail.Content { current ->
@@ -99,7 +85,7 @@ internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> 
                 onStart = { options ->
                     app.runTask { app.downloads.startBatch(author, options) }
                 },
-                onOpenDownloads = { app.navigate(Destination.Downloads) },
+                onOpenDownloads = app::openDownloads,
                 onDismiss = dismiss,
             )
         },

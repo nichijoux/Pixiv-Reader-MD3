@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Feed
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +21,8 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
+import com.pixiv.reader.core.ui.component.layout.PaneSelection
+import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.list.*
 import com.pixiv.reader.feature.user.state.UserSection
@@ -37,7 +41,7 @@ private fun UserSection.list(manga: Boolean) = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T : Any> UserProfilePage(
+fun <T : Any, P : Any> UserProfilePage(
     profile: DetailSnapshot<Work>,
     pages: UserPages<T>,
     isSelf: Boolean,
@@ -52,24 +56,23 @@ fun <T : Any> UserProfilePage(
     toggleBlock: () -> Unit,
     toggleLocalBlock: () -> Unit,
     onOpenCover: (String) -> Unit,
-    onOpenUserBookmarks: () -> Unit,
-    onOpenUserFollowing: () -> Unit,
+    navigation: PageActions,
     formatCount: (Long) -> String,
     formatCharacters: (Int) -> String,
-    selected: Any?,
-    closeDetail: () -> Unit,
-    backDetail: () -> Unit,
-    openSeries: (Work, Boolean) -> Unit,
-    openAuthor: (Long) -> Unit,
-    card: @Composable (T, List<T>, Boolean, Modifier) -> Unit,
+    pane: PaneSelection<P>,
+    preview: (Work, WorkPaneKind) -> P,
+    card: @Composable (T, List<T>, Boolean, Modifier, (Work) -> Unit) -> Unit,
     detailPane: @Composable () -> Unit,
     batch: @Composable (AuthorInfo, () -> Unit) -> Unit,
     messages: @Composable () -> Unit = {},
 ) {
     val user = profile.work?.takeUnless { it.muted }?.authorInfo?.takeIf { it.id == pages.target }
+    val selected = pane.selected.takeIf { user != null }
+    val onOpenUserBookmarks = { navigation.openList(Feed.BOOKMARKS, pages.target) }
+    val onOpenUserFollowing = { navigation.openList(Feed.FOLLOWING_USERS, pages.target) }
     var showBatchSheet by rememberSaveable(pages.target) { mutableStateOf(false) }
     var showBlockConfirm by remember(user?.id, isBlocked) { mutableStateOf(false) }
-    LaunchedEffect(user?.id) { if (user == null) closeDetail() }
+    LaunchedEffect(user?.id) { if (user == null) pane.close() }
     val sections = UserSection.entries
     val pagerState = rememberPagerState(
         pageCount = { sections.size },
@@ -87,8 +90,8 @@ fun <T : Any> UserProfilePage(
     )
     ListDetailScaffold(
         selected = selected,
-        onClose = closeDetail,
-        onBack = backDetail,
+        onClose = pane::close,
+        onBack = pane::back,
         topBar = {
             UserPageTopBar(
                 title = user?.name ?: stringResource(Res.string.user_title_default),
@@ -103,6 +106,9 @@ fun <T : Any> UserProfilePage(
         },
         snackbarHost = messages,
         listContent = { detailPaneEnabled ->
+            val open: (Work) -> Unit = { work ->
+                pane.openWork(work, detailPaneEnabled, navigation, previewSeries = true, preview = preview)
+            }
             when {
                 profile.loading && user == null -> UserProfileSkeleton()
                 profile.error != null && profile.error !is NoSuchElementException && user == null ->
@@ -159,7 +165,7 @@ fun <T : Any> UserProfilePage(
                             PullToRefreshBox(frame.refreshing, retry) {
                                 if (tab == UserSection.ILLUST || tab == UserSection.MANGA) {
                                     PagedFeedLayout(page, stringResource(empty), retry) { rows ->
-                                        UserGrid(pages, rows, more) { row, visible -> card(row, visible, detailPaneEnabled, Modifier) }
+                                        UserGrid(pages, rows, more) { row, visible -> card(row, visible, detailPaneEnabled, Modifier, open) }
                                     }
                                 } else {
                                     PagedUserColumn(page, empty, retry, more, { _, row -> pages.work(row).id }) { row ->
@@ -169,11 +175,11 @@ fun <T : Any> UserProfilePage(
                                             val infos by pages.info.collectAsState()
                                             SeriesCardLayout(
                                                 series.seriesCard(if (manga) null else infos[series.id]),
-                                                formatCharacters, { openSeries(series, detailPaneEnabled) }, pixivCardResources,
-                                                onOpenAuthor = { if (series.creator.id > 0) openAuthor(series.creator.id) },
+                                                formatCharacters, { open(series) }, pixivCardResources,
+                                                onOpenAuthor = { navigation.openUser(series.creator.id) },
                                                 modifier = modifier,
                                             )
-                                        } else card(row, frame.items, detailPaneEnabled, modifier)
+                                        } else card(row, frame.items, detailPaneEnabled, modifier, open)
                                     }
                                 }
                             }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.home
 
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.ui.component.grid.HomeChannels
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
@@ -28,11 +29,9 @@ import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
  */
 @Composable
 fun HomeRoute(
+    pages: PageActions,
     onOpenSearch: () -> Unit,
     onSearchTag: (String) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenNotifications: () -> Unit,
     onOpenViewer: (Long, Int) -> Unit,
     modifier: Modifier = Modifier,
     // 主壳「再次点击当前 Tab」回顶信号（计数 key，变化即滚回顶部）
@@ -59,7 +58,7 @@ fun HomeRoute(
         active = tab.ordinal, onSelect = { viewModel.selectTab(HomeTab.entries[it]) },
         tags = trendingTags, tagKey = { it.tag.orEmpty() + it.translated_name.orEmpty() },
         tagLabel = { it.translated_name ?: it.tag.orEmpty() }, search = onOpenSearch,
-        searchTag = onSearchTag, notifications = onOpenNotifications,
+        searchTag = onSearchTag, pages = pages,
         feed = { index, current ->
             val page = HomeTab.entries[index]
             FeedPage(viewModel.pagedFor(page).collectAsPagedUiState(current),
@@ -70,15 +69,15 @@ fun HomeRoute(
         searchModifier = modifier, searchVisible = searchBarVisible, searchHero = searchBarHeroEnabled,
         reselect = reselectKey, messages = { NotificationHost(notificationHost) },
         card = { item, items, dual ->
-            GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, onOpenIllust) },
-                viewModel::toggleIllustFavorite, onOpenUser, onSearchTag)
+            GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, pages::openIllust) },
+                viewModel::toggleIllustFavorite, pages::openUser, onSearchTag)
         },
         detail = {
             pane.Content { target ->
                 IllustDetailWithCommentsPane(
                     selectedId = target.id,
                     placeholder = stringResource(R.string.home_pane_placeholder),
-                    onOpenUser = onOpenUser,
+                    onOpenUser = pages::openUser,
                     onOpenViewer = onOpenViewer,
                 )
             }

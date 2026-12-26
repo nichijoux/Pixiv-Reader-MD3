@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
@@ -19,7 +21,7 @@ fun <N, S> NovelChannels(
     selected: Any?,
     onClose: () -> Unit,
     onOpenDocument: () -> Unit,
-    onOpenRanking: () -> Unit,
+    pages: PageActions,
     onSelect: (NovelChannel) -> Unit,
     onRefresh: (NovelChannel) -> Unit,
     novels: @Composable (NovelChannel, Boolean) -> FeedPage<N>,
@@ -43,6 +45,7 @@ fun <N, S> NovelChannels(
     filter: ((NovelChannel, N) -> Boolean)? = null,
     detail: @Composable () -> Unit,
 ) {
+    val onOpenRanking = { pages.openList(Feed.NOVEL_RANK) }
     ListDetailScaffold(
         selected, onClose, onBack, snackbarHost = messages,
         topBar = { NovelTopBar(onOpenDocument, onOpenRanking, Modifier.heroReturnChrome()) },

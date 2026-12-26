@@ -1,62 +1,14 @@
 package com.pixiv.reader.shared
 
 import com.pixiv.reader.core.common.config.MangaContentType
-import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.FanboxSource
-import com.pixiv.reader.feature.discover.state.SearchFilters
-import com.pixiv.reader.feature.discover.state.SearchRequest
-import com.pixiv.reader.feature.discover.state.SearchType
-
-enum class Feed {
-    HOME, FOLLOWING, MANGA, NOVELS, NOVEL_FOLLOWING, FOLLOWING_USERS, ALL_FOLLOWING,
-    ILLUST_RANK, MANGA_RANK, NOVEL_RANK, USER_RANK, AI_RANK, ERA_RANK, WALLPAPER_RANK,
-    SEARCH, SEARCH_NOVELS, SEARCH_USERS,
-    BOOKMARKS, BOOKMARK_NOVELS, USER_WORKS, USER_NOVELS, RELATED_USERS, BOOKMARK_USERS, RELATED, SERIES, MANGA_SERIES,
-    USER_NOVEL_SERIES, USER_MANGA_SERIES, WATCH_NOVELS, WATCH_MANGA, HISTORY, LATER, NOTIFICATIONS, ARTICLES, COMIC, FANBOX
-}
-
-val SearchType.feed: Feed get() = when (this) {
-    SearchType.ILLUST -> Feed.SEARCH
-    SearchType.NOVEL -> Feed.SEARCH_NOVELS
-    SearchType.USER -> Feed.SEARCH_USERS
-}
-
-fun Feed.searchTypeOrNull(): SearchType? = SearchType.entries.firstOrNull { it.feed == this }
-
-private val boards = mapOf(
-    Feed.ILLUST_RANK to RankingBoard.ILLUST,
-    Feed.MANGA_RANK to RankingBoard.MANGA,
-    Feed.NOVEL_RANK to RankingBoard.NOVEL,
-    Feed.AI_RANK to RankingBoard.AI,
-    Feed.ERA_RANK to RankingBoard.ERA,
-    Feed.WALLPAPER_RANK to RankingBoard.WALLPAPER,
-    Feed.USER_RANK to RankingBoard.USERS,
-)
-
-val rankingFeeds = boards.keys - Feed.USER_RANK
-fun Query.rankingQuery() = boards.getValue(feed).request(sort, date)
 
 data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>, val bookmarked: Boolean = true)
 
 data class Trend(val term: String, val label: String)
-
-data class Query(
-    val feed: Feed,
-    val text: String = "",
-    val id: Long = 0,
-    val sort: String = "",
-    val target: String = "",
-    val startDate: String = "",
-    val minBookmarks: Int = 0,
-    val contentType: String = "",
-    val filters: SearchFilters? = null,
-    val request: SearchRequest? = null,
-    val privateOnly: Boolean = false,
-    val date: String = "",
-)
 
 val Query.artworkType: MangaContentType get() = when {
     feed == Feed.MANGA -> MangaContentType.MANGA
@@ -121,16 +73,4 @@ interface Catalog {
     suspend fun animation(id: Long): AnimationInfo
     suspend fun sourceThumbnail(url: String): ByteArray
     suspend fun findSources(image: SearchImage, key: String): SourceResults
-}
-
-sealed interface Destination {
-    data class Detail(val work: Work) : Destination
-    data class Listing(val query: Query) : Destination
-    data class Viewer(val work: Work, val page: Int = 0, val downloaded: Download? = null) : Destination
-    data class Reader(val id: Long, val source: String = "", val title: String = "", val toEnd: Boolean = false) : Destination
-    data object Downloads : Destination
-    data object ReverseSearch : Destination
-    data class Settings(val section: String = "") : Destination
-    data object AddAccount : Destination
-    data object Disclaimer : Destination
 }

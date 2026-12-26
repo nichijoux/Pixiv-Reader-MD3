@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.detailPage
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,11 +31,8 @@ fun DiscoverPage(
     options: SearchOptions,
     parseLink: (String) -> PixivLink?,
     onSearch: (String) -> Unit,
-    onOpenReverseSearch: () -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
+    pages: PageActions,
+    openWork: (Work) -> Unit = { pages.navigate(Destination.Detail(it)) },
     fieldModifier: Modifier = Modifier,
     onEdit: () -> Unit = {},
     onApply: (SearchFilters) -> Unit = { session.applyFilters(it, submitDraft = true) },
@@ -50,7 +52,7 @@ fun DiscoverPage(
             onSearch = { onSearch(word) },
             onClear = { onEdit(); session.clear() },
             onOpenFilter = { showFilter = true },
-            onOpenReverseSearch = onOpenReverseSearch,
+            onOpenReverseSearch = { pages.navigate(Destination.ReverseSearch) },
             showFilter = type != SearchType.USER,
             activeFilterCount = activeSearchFilters(type, filters, options.genres, options.languages).size,
             fieldModifier = fieldModifier,
@@ -62,8 +64,11 @@ fun DiscoverPage(
                 val link = remember(word) { parseLink(word) }
                 SuggestionList(
                     suggestions, link, if (link == null) parseNumericId(word) else null,
-                    onOpenLink = { onSearch(word) }, onOpenNovel = onOpenNovel, onOpenIllust = onOpenIllust,
-                    onOpenUser = onOpenUser, onOpenSeries = onOpenSeries, onPick = onSearch,
+                    onOpenLink = { onSearch(word) },
+                    onOpenNovel = { openWork(detailPage(it, Kind.NOVEL).work) },
+                    onOpenIllust = { openWork(detailPage(it, Kind.ILLUST).work) },
+                    onOpenUser = { openWork(detailPage(it, Kind.USER).work) },
+                    onOpenSeries = pages::openSeries, onPick = onSearch,
                 )
             }
         }

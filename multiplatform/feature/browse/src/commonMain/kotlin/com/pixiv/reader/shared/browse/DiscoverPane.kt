@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
-import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.feature.discover.state.*
 import com.pixiv.reader.feature.discover.ui.*
 import com.pixiv.reader.shared.*
@@ -55,7 +54,6 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
     val scope = rememberCoroutineScope()
     val records = remember(app, edits) { SearchRecords(scope, app.library, app.localActions, edits) }
     val saved by records.saved.collectAsState()
-    val reverse = { app.navigate(Destination.ReverseSearch) }
 
     LaunchedEffect(app.catalog) {
         com.pixiv.reader.core.common.model.optional { app.catalog.searchOptions() }?.let { options = it }
@@ -74,19 +72,13 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
             app.message(Res.string.desktop_failed)
             return
         }
-        val link = app.actions.parseLink(word)
-        val term = if (link?.type == PixivLinkType.TAG) link.tag.orEmpty() else word
-        if (link?.type != PixivLinkType.TAG) app.actions.resolveLink(word)?.let { app.navigate(it); return }
-        state.pane.close()
-        session.submit(term, target.searchType, criteria)
+        app.searchOrOpen(word, app.actions.resolveLink(word)) { term ->
+            state.pane.close()
+            session.submit(term, target.searchType, criteria)
+        }
     }
-    fun list(feed: Feed) = app.navigate(Destination.Listing(Query(feed)))
     DiscoverPage(
-        session, options, app.actions::parseLink, { submit(it) }, reverse,
-        onOpenNovel = { open(Work(it, Kind.NOVEL, "", Creator(0, ""))) },
-        onOpenIllust = { open(Work(it, Kind.ILLUST, "", Creator(0, ""))) },
-        onOpenUser = { open(Work(it, Kind.USER, "", Creator(it, ""))) },
-        onOpenSeries = { app.navigate(Destination.Listing(Query(Feed.SERIES, id = it))) },
+        session, options, app.actions::parseLink, { submit(it) }, app, open,
         onEdit = state.pane::close,
         onApply = { if (input.changed) submit(input.draft, criteria = it) else session.applyFilters(it) },
         fieldModifier = Modifier.focusRequester(focus).onPreviewKeyEvent {
@@ -104,12 +96,7 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
                 options = options,
                 onSearch = { submit(it) },
                 onOpenSaved = { submit(it.keyword, it.type.feed, it.filters) },
-                onOpenPixivision = { list(Feed.ARTICLES) },
-                onOpenUserRanking = { list(Feed.USER_RANK) },
-                onOpenAiRanking = { list(Feed.AI_RANK) },
-                onOpenEraRanking = { list(Feed.ERA_RANK) },
-                onOpenWallpaperRanking = { list(Feed.WALLPAPER_RANK) },
-                onOpenReverseSearch = reverse,
+                pages = app,
             )
         },
     ) {

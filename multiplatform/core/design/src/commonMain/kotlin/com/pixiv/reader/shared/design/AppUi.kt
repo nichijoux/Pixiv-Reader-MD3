@@ -1,6 +1,7 @@
 package com.pixiv.reader.shared.design
 
 import com.pixiv.reader.core.common.config.Tour
+import com.pixiv.reader.feature.auth.LoginSession
 import com.pixiv.reader.core.interaction.CommentDrafts
 import com.pixiv.reader.core.interaction.WorkActions
 import com.pixiv.reader.core.interaction.LocalResult
@@ -9,13 +10,10 @@ import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.interaction.WorkRelations
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.MessageType
+import com.pixiv.reader.core.common.runNotified
 import com.pixiv.reader.core.common.feedbackFailure
 import com.pixiv.reader.core.ui.component.feedback.messageId
 import com.pixiv.reader.core.ui.component.feedback.LibraryEdits
-import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
-import com.pixiv.reader.core.ui.component.feedback.NotificationType
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.InteractionVersion
 import androidx.compose.runtime.*
@@ -32,17 +30,12 @@ import org.jetbrains.compose.resources.StringResource
 
 @Composable
 fun AppUi.rememberLibraryEdits(): LibraryEdits {
-    val notices = LocalNotificationHostState.current
-    val undo = stringResource(Res.string.action_undo)
-    return remember(this, notices, undo) {
+    return remember(this) {
         LibraryEdits(launch = { action -> runTask(block = action) }) { message, args, action ->
-            val text = if (args.isEmpty()) getString(message) else getString(message, *args.toTypedArray())
-            notices?.show(text, NotificationType.Info, undo, action)
+            notify(AppNotice(message, MessageType.INFO, args, Res.string.action_undo, action))
         }
     }
 }
-
-data class AppNotice(val text: StringResource, val type: MessageType)
 
 // 旧桌面调用只传资源键。在解析四语文案前确定语义，不依赖翻译文本。
 private fun StringResource.messageType() = when (this) {
@@ -68,11 +61,11 @@ class AppUi(
     val catalog: Catalog,
     val downloads: Downloads,
     val actions: PlatformActions,
-    val navigate: (Destination) -> Unit,
+    navigate: (Destination) -> Unit,
     val back: () -> Unit,
     private val publish: (AppNotice) -> Unit,
     private val scope: CoroutineScope,
-) {
+) : PageActions(navigate) {
     private val updates = mutableStateMapOf<String, Work>()
     private val creators = mutableStateMapOf<Long, Boolean>()
     private val pending = mutableStateMapOf<String, Boolean>()
@@ -126,13 +119,31 @@ class AppUi(
             return remember(catalog, session.connectionVersion) { catalog.translations }
         }
 
-    var signingIn by mutableStateOf(false)
-        private set
-    var signInError by mutableStateOf<StringResource?>(null)
-        private set
+    val login = LoginSession(scope, { accounts.state.value.generation == ownerGeneration }) { error ->
+        if (error is SignInFailure) when (error.problem) {
+            SignInProblem.CALLBACK -> Res.string.auth_desktop_callback
+            SignInProblem.NO_PENDING -> Res.string.auth_desktop_no_pending
+            SignInProblem.BROWSER -> Res.string.auth_desktop_browser
+            SignInProblem.REJECTED -> Res.string.auth_desktop_rejected
+            SignInProblem.DENIED -> Res.string.auth_desktop_denied
+            SignInProblem.RATE_LIMIT -> Res.string.auth_desktop_rate_limit
+            SignInProblem.SERVER -> Res.string.auth_desktop_server
+            SignInProblem.DNS -> Res.string.auth_desktop_dns
+            SignInProblem.TLS -> Res.string.auth_desktop_tls
+            SignInProblem.TIMEOUT -> Res.string.auth_desktop_timeout
+            SignInProblem.NETWORK -> Res.string.auth_desktop_network
+            SignInProblem.RESPONSE -> Res.string.auth_desktop_response
+            SignInProblem.SESSION -> Res.string.auth_desktop_session
+            SignInProblem.STORAGE -> Res.string.auth_desktop_storage
+        } else error.feedbackFailure()?.let { Res.string.desktop_sign_in_error }
+    }
 
     fun message(text: StringResource, type: MessageType = text.messageType()) {
-        if (accounts.state.value.generation == ownerGeneration) publish(AppNotice(text, type))
+        notify(AppNotice(text, type))
+    }
+
+    internal fun notify(notice: AppNotice) {
+        if (accounts.state.value.generation == ownerGeneration) publish(notice)
     }
 
     fun failure(error: Throwable, fallback: StringResource = Res.string.desktop_failed) {
@@ -141,43 +152,17 @@ class AppUi(
         message(label ?: fallback, MessageType.ERROR)
     }
 
-    fun clearSignInError() {
-        signInError = null
+    fun signIn(block: suspend () -> Unit) {
+        login.submit {
+            block()
+            null
+        }
     }
 
-    fun signIn(block: suspend () -> Unit) {
-        if (signingIn || accounts.state.value.generation != ownerGeneration) return
-        signingIn = true
-        clearSignInError()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: SignInFailure) {
-                signInError = when (e.problem) {
-                    SignInProblem.CALLBACK -> Res.string.auth_desktop_callback
-                    SignInProblem.NO_PENDING -> Res.string.auth_desktop_no_pending
-                    SignInProblem.BROWSER -> Res.string.auth_desktop_browser
-                    SignInProblem.REJECTED -> Res.string.auth_desktop_rejected
-                    SignInProblem.DENIED -> Res.string.auth_desktop_denied
-                    SignInProblem.RATE_LIMIT -> Res.string.auth_desktop_rate_limit
-                    SignInProblem.SERVER -> Res.string.auth_desktop_server
-                    SignInProblem.DNS -> Res.string.auth_desktop_dns
-                    SignInProblem.TLS -> Res.string.auth_desktop_tls
-                    SignInProblem.TIMEOUT -> Res.string.auth_desktop_timeout
-                    SignInProblem.NETWORK -> Res.string.auth_desktop_network
-                    SignInProblem.RESPONSE -> Res.string.auth_desktop_response
-                    SignInProblem.SESSION -> Res.string.auth_desktop_session
-                    SignInProblem.STORAGE -> Res.string.auth_desktop_storage
-                }
-            } catch (error: Exception) {
-                if (error.feedbackFailure() != null && accounts.state.value.generation == ownerGeneration) {
-                    signInError = Res.string.desktop_sign_in_error
-                }
-            } finally {
-                signingIn = false
-            }
+    suspend fun completeAuthorization(link: String) {
+        login.callback {
+            accounts.completeAuthorization(link)
+            null
         }
     }
 
@@ -223,15 +208,11 @@ class AppUi(
 
     fun runTask(error: StringResource = Res.string.desktop_failed, block: suspend () -> Unit): Job =
         scope.launch {
-            // 切号通知可能比 Compose 销毁旧页面更早到达，丢弃仍在 UI 调度队列中的旧操作。
-            if (accounts.state.value.generation != ownerGeneration) return@launch
-            try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failure(e, error)
-            }
+            runNotified(
+                current = { accounts.state.value.generation == ownerGeneration },
+                onFailure = { failure(it, error) },
+                action = block,
+            )
         }
 
     fun shown(seed: Work): Work {

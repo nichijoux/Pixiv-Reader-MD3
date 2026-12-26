@@ -4,11 +4,13 @@ import androidx.annotation.StringRes
 
 data class UiMessage(
     @param:StringRes val res: Int,
-    val args: List<Any> = emptyList(),
-    val type: MessageType = MessageType.INFO,
-    @param:StringRes val actionRes: Int? = null,
-    val onAction: (() -> Unit)? = null,
-)
+    override val args: List<Any> = emptyList(),
+    override val type: MessageType = MessageType.INFO,
+    @param:StringRes override val actionRes: Int? = null,
+    override val onAction: (() -> Unit)? = null,
+) : ResourceNotice<Int> {
+    override val text get() = res
+}
 
 fun loadFailureMessage(
     failure: Throwable,

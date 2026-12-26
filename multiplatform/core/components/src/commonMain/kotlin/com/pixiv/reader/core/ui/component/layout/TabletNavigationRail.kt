@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.layout
 
+import com.pixiv.reader.shared.MainTab
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -80,35 +82,35 @@ fun rememberMainNavigationItems(): List<AdaptiveNavItem> {
 
 fun mainNavigationItems(home: String, manga: String, novel: String, follow: String, me: String): List<AdaptiveNavItem> = listOf(
     AdaptiveNavItem(
-        "home_tab",
+        MainTab.HOME.route,
         home,
         Icons.Filled.Home,
         accent = SettingAccentBlue,
         tourTarget = AppTourTarget.TAB_HOME,
     ),
     AdaptiveNavItem(
-        "manga_tab",
+        MainTab.MANGA.route,
         manga,
         Icons.Filled.Collections,
         accent = SettingAccentViolet,
         tourTarget = AppTourTarget.TAB_MANGA,
     ),
     AdaptiveNavItem(
-        "novel_tab",
+        MainTab.NOVEL.route,
         novel,
         Icons.AutoMirrored.Filled.MenuBook,
         accent = SettingAccentTeal,
         tourTarget = AppTourTarget.TAB_NOVEL,
     ),
     AdaptiveNavItem(
-        "follow_tab",
+        MainTab.FOLLOW.route,
         follow,
         Icons.Filled.Favorite,
         accent = SettingAccentPink,
         tourTarget = AppTourTarget.TAB_FOLLOW,
     ),
     AdaptiveNavItem(
-        "me_tab",
+        MainTab.ME.route,
         me,
         Icons.Filled.Person,
         accent = SettingAccentGreen,

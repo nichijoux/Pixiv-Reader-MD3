@@ -25,7 +25,7 @@ class BrowseState(val initial: Query) {
     internal var rankings: RankingSession<Work, Results>? = null
     internal var rankingSource: Pair<Catalog, FeedFilter>? = null
     var privateUsers by mutableStateOf(false)
-    val isDiscover get() = initial.feed in searchFeeds
+    val isDiscover get() = initial.page() == BrowsePage.SEARCH
     internal var novelTabApplied = false
     internal val trends = TrendingTags<Trend>()
     internal val trending @Composable get() = trends.tags.collectAsState().value

@@ -6,70 +6,109 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.pixiv.reader.core.common.parse.BackStep
-import com.pixiv.reader.core.common.parse.BookStep
 import com.pixiv.reader.core.common.parse.OpenTarget
 import com.pixiv.reader.core.common.parse.PixivLink
-import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.backStep
-import com.pixiv.reader.core.common.parse.bookStep
 import androidx.navigation.toRoute
-import com.pixiv.reader.core.common.model.TagType
-import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
+import com.pixiv.reader.shared.*
 
-internal class AppNavigator(val nav: NavHostController) {
+internal class AppNavigator(val nav: NavHostController) : PageActions({ nav.showPage(it) }) {
     fun back() = nav.safeBack()
     fun open(route: String) = nav.navigate(route)
-    fun openIllust(id: Long) = nav.navigate(IllustDestination(id))
-    fun openNovel(id: Long) = nav.navigate(NovelDestination(id))
-    fun openUser(id: Long) = nav.navigate(UserDestination(id))
-    fun openSeries(id: Long) = nav.navigate(NovelSeriesDestination(id))
-    fun openMangaSeries(id: Long) = nav.navigate(MangaSeriesDestination(id))
     fun openViewer(id: Long, page: Int) = nav.navigate(ViewerDestination(id, page))
-    fun openReader(id: Long) = nav.navigate(ReaderDestination(id))
+    fun command(target: Destination) = nav.showPage(target, fromCommand = true)
 
     fun openNovelFromReader(id: Long) {
         val current = nav.currentBackStackEntry?.book() as? OpenTarget.Reader ?: return
-        val target = PixivLink(PixivLinkType.NOVEL, id)
-        if (bookStep(current, nav.previousBackStackEntry?.book(), target) == BookStep.RETURN) back() else openNovel(id)
+        follow(current, detailPage(id, Kind.NOVEL))
     }
 
     fun openReaderFromNovel(id: Long) {
         val current = nav.currentBackStackEntry?.book() as? PixivLink ?: return
-        val previous = nav.previousBackStackEntry?.book(onlineOnly = true)
-        if (bookStep(current, previous, OpenTarget.Reader(id)) == BookStep.RETURN) back() else openReader(id)
+        follow(current, Destination.Reader(id))
+    }
+
+    fun replaceReader(id: Long, toEnd: Boolean) {
+        val current = nav.currentBackStackEntry?.book(onlineOnly = true) as? OpenTarget.Reader ?: return
+        follow(current, Destination.Reader(id, toEnd = toEnd))
+    }
+
+    private fun follow(current: OpenTarget, target: Destination) {
+        target.followBook(current, nav.previousBackStackEntry?.book(onlineOnly = true), ::back) { replace ->
+            if (replace && target is Destination.Reader) {
+                nav.navigate(ReaderDestination(target.id, target.toEnd)) { popUpTo<ReaderDestination> { inclusive = true } }
+            } else navigate(target)
+        }
     }
 
     fun openIllustComments(id: Long) = open("comments/illust/$id")
     fun openNovelComments(id: Long) = open("comments/novel/$id")
-    fun openBookmarkUsers(id: Long) = nav.navigate(BookmarkUsersDestination(id))
-    fun openWatchlist(segment: WatchlistSegment) = open("watchlist?type=${segment.routeValue}")
     fun openCover(url: String) = open("image_preview?url=${Uri.encode(url)}")
     fun openImage(url: String, title: String) = open("image_preview?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
     fun openFanboxWeb(url: String, title: String) = open("fanbox_web?url=${Uri.encode(url)}&title=${Uri.encode(title)}")
-    fun openComicWork(workId: Long) = open("comic_work/$workId")
-    fun openReverseSearch(uri: String? = null) {
-        val route = if (uri.isNullOrBlank()) "reverse_search" else "reverse_search?uri=${Uri.encode(uri)}"
-        open(route)
-    }
-    fun openSettings(category: MeSettingsCategory) = open("settings/${category.routeValue}")
-    fun searchIllustTag(tag: String) = nav.navigateTagSearch(tag, TagType.ILLUST)
-    fun searchNovelTag(tag: String) = nav.navigateTagSearch(tag, TagType.NOVEL)
+}
 
-    // 章节切换用 popUpTo(inclusive=true) 替换栈，使返回键直接退出阅读器
-    fun replaceReader(id: Long, toEnd: Boolean) {
-        val current = nav.currentBackStackEntry?.book(onlineOnly = true)
-        if (bookStep(current, null, OpenTarget.Reader(id)) != BookStep.REPLACE) return
-        nav.navigate(ReaderDestination(id, toEnd)) { popUpTo<ReaderDestination> { inclusive = true } }
+private fun NavHostController.showPage(target: Destination, fromCommand: Boolean = false) {
+    fun route(path: String) = navigate(path) { launchSingleTop = fromCommand || path == ROUTE_DOWNLOADS }
+    when (target) {
+        is Destination.Detail -> with(target.work) {
+            when {
+                isImage -> navigate(IllustDestination(id))
+                isNovel -> navigate(NovelDestination(id))
+                kind == Kind.USER -> navigate(UserDestination(id))
+                else -> error("无法打开详情 $kind")
+            }
+        }
+        is Destination.Viewer -> navigate(ViewerDestination(target.work.id, target.page))
+        is Destination.Reader -> navigate(ReaderDestination(target.id, target.toEnd))
+        is Destination.Settings -> route(if (target.section == "blocked") ROUTE_BLOCKED else "settings/${target.section}")
+        Destination.Disclaimer -> route(ROUTE_DISCLAIMER)
+        Destination.AddAccount -> route(ROUTE_ADD_ACCOUNT)
+        Destination.Downloads -> if (currentDestination?.route != ROUTE_DOWNLOADS) route(ROUTE_DOWNLOADS)
+        Destination.ReverseSearch -> route("reverse_search")
+        is Destination.Listing -> with(target.query) {
+            when (page()) {
+                BrowsePage.SEARCH -> {
+                    // 搜索保留原来的来源页，sn 仍兼容旧发现页和小说标签链接。
+                    if (text.isEmpty()) navigate("main?sn=discover")
+                    else {
+                        val sn = if (feed == Feed.SEARCH_NOVELS) "&sn=1" else ""
+                        navigate("main?search=${Uri.encode(text)}$sn") { launchSingleTop = !fromCommand }
+                    }
+                }
+                BrowsePage.USER_BOOKMARKS -> navigate(UserBookmarksDestination(id))
+                BrowsePage.USER_FOLLOWING -> navigate(UserFollowingDestination(id))
+                BrowsePage.BOOKMARK_USERS -> navigate(BookmarkUsersDestination(id))
+                BrowsePage.NOVEL_SERIES -> navigate(NovelSeriesDestination(id))
+                BrowsePage.MANGA_SERIES -> navigate(MangaSeriesDestination(id))
+                BrowsePage.BOOKMARKS -> route(ROUTE_BOOKMARKS)
+                BrowsePage.WATCHLIST -> {
+                    val segment = if (feed == Feed.WATCH_MANGA) WatchlistSegment.MANGA else WatchlistSegment.NOVEL
+                    route("$ROUTE_WATCHLIST?type=${segment.routeValue}")
+                }
+                BrowsePage.STORED -> route(if (feed == Feed.HISTORY) ROUTE_HISTORY else ROUTE_READ_LATER)
+                BrowsePage.NOTIFICATIONS -> route(
+                    if (id == 0L) ROUTE_NOTIFICATION else "notification_group/$id?title=${Uri.encode(text)}"
+                )
+                BrowsePage.ARTICLES -> route(ROUTE_PIXIVISION)
+                BrowsePage.COMIC -> route(when {
+                    id > 0 -> "comic_work/$id"
+                    this.target == "search" -> ROUTE_COMIC_SEARCH
+                    else -> ROUTE_COMIC_HOME
+                })
+                BrowsePage.FANBOX -> route(if (text.isEmpty()) ROUTE_FANBOX_HOME else "fanbox_post/$text")
+                BrowsePage.RANKING -> route(rankingRoutes.getValue(feed))
+                BrowsePage.FEED -> error("频道不作为独立页面打开 $feed")
+            }
+        }
     }
 }
 
-private fun NavBackStackEntry.book(onlineOnly: Boolean = false): OpenTarget? = when {
-    destination.hasRoute<ReaderDestination>() -> OpenTarget.Reader(toRoute<ReaderDestination>().novelId)
-    !onlineOnly && destination.hasRoute<LocalReaderDestination>() -> OpenTarget.Reader(toRoute<LocalReaderDestination>().novelId)
-    destination.hasRoute<NovelDestination>() -> PixivLink(PixivLinkType.NOVEL, toRoute<NovelDestination>().novelId)
-    else -> null
-}
+private fun NavBackStackEntry.book(onlineOnly: Boolean = false): OpenTarget? =
+    if (!onlineOnly && destination.hasRoute<LocalReaderDestination>()) {
+        OpenTarget.Reader(toRoute<LocalReaderDestination>().novelId)
+    } else currentPage().onlineBook()
 
 private fun NavHostController.safeBack() {
     val singlePage = currentDestination?.run {
@@ -84,13 +123,5 @@ private fun NavHostController.safeBack() {
             launchSingleTop = true
         }
         else -> Log.d("PixivNavGraph", "safeBack: 栈底忽略")
-    }
-}
-
-/** 压栈新 main 搜索会话而非清栈：popUpTo(main) 会弹掉排行/详情来源页导致返回链断裂。 */
-private fun NavHostController.navigateTagSearch(tag: String, tagType: TagType = TagType.ILLUST) {
-    val sn = if (tagType == TagType.NOVEL) "&sn=1" else ""
-    navigate("main?search=${Uri.encode(tag)}$sn") {
-        launchSingleTop = true
     }
 }

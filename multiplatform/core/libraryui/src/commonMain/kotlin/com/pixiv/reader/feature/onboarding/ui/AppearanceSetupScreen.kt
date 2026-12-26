@@ -132,7 +132,6 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 import com.pixiv.reader.core.datastore.SettingsSnapshot
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.pixiv.reader.shared.resources.*
@@ -246,31 +245,15 @@ fun AppearanceWizard(
     onExit: () -> Unit = {},
     commit: suspend (AppearanceSetupDraft?) -> Unit,
 ) {
-    var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    fun save(draft: AppearanceSetupDraft?) {
-        if (saving) return
-        saving = true
-        failed = false
-        scope.launch {
-            try {
-                commit(draft)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                failed = true
-            } finally {
-                saving = false
-            }
-        }
-    }
+    val state = remember(scope) { SetupSave(scope) }
+    fun save(draft: AppearanceSetupDraft?) = state.submit { commit(draft) }
     AppearanceSetupScreen(
         host = host,
         mode = mode,
         initialDraft = initialDraft,
         homeContentWidthPx = homeContentWidthPx,
-        saving = saving,
-        errorMessageRes = if (failed) Res.string.appearance_setup_save_failed else null,
+        saving = state.saving,
+        errorMessageRes = if (state.failed) Res.string.appearance_setup_save_failed else null,
         onApply = ::save,
         onSkip = { save(null) },
         onBack = onExit,

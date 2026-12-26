@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.ui.component.layout
 
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Destination
 import androidx.compose.foundation.border
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,6 +28,7 @@ import androidx.compose.ui.unit.dp
 enum class WorkPaneKind { ILLUST, NOVEL, SERIES }
 
 class WorkDetailTarget internal constructor(val id: Long, val kind: WorkPaneKind) {
+    constructor(work: Work, kind: WorkPaneKind) : this(work.id, kind)
     val isNovel get() = kind == WorkPaneKind.NOVEL
 }
 
@@ -39,6 +44,28 @@ open class PaneSelection<T : Any>(
 
     fun open(item: T, enabled: Boolean, openFullScreen: (T) -> Unit) {
         if (enabled) replace(item) else openFullScreen(item)
+    }
+
+    fun openWork(
+        work: Work,
+        dual: Boolean,
+        pages: PageActions,
+        previewSeries: Boolean = false,
+        preview: (Work, WorkPaneKind) -> T,
+    ) {
+        val kind = when {
+            work.isImage -> WorkPaneKind.ILLUST
+            work.isNovel -> WorkPaneKind.NOVEL
+            work.kind == Kind.SERIES && work.novelSeries && previewSeries -> WorkPaneKind.SERIES
+            else -> null
+        }
+        when {
+            dual && kind != null -> replace(preview(work, kind))
+            work.kind == Kind.SERIES && work.novelSeries -> pages.openSeries(work.id)
+            work.kind == Kind.SERIES -> pages.openMangaSeries(work.id)
+            work.kind == Kind.COMIC -> pages.openComicWork(work.id)
+            else -> pages.navigate(Destination.Detail(work))
+        }
     }
 
     fun replace(item: T) {

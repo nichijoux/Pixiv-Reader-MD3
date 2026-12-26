@@ -3,7 +3,6 @@ package com.pixiv.reader.app.navigation
 import androidx.activity.compose.LocalActivity
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -91,6 +90,12 @@ import com.pixiv.reader.feature.user.ui.UserRoute
 import com.pixiv.reader.feature.viewer.ViewerRoute
 import com.pixiv.reader.feature.watchlist.WatchlistRoute
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
+import com.pixiv.reader.core.common.parse.NavigationOwner
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.rankingBoards
+import com.pixiv.reader.core.common.model.RankingBoard
 
 const val ROUTE_AUTH = "auth"
 const val ROUTE_ADD_ACCOUNT = "add_account"
@@ -129,6 +134,18 @@ const val ROUTE_SETTINGS = "settings/{category}"
 const val ROUTE_DISCLAIMER = "disclaimer"
 const val ROUTE_APPEARANCE_SETUP = "appearance_setup"
 
+internal val rankingRoutes = rankingBoards.mapValues { (_, board) ->
+    when (board) {
+        RankingBoard.ILLUST -> ROUTE_ILLUST_RANKING
+        RankingBoard.MANGA -> ROUTE_MANGA_RANKING
+        RankingBoard.NOVEL -> ROUTE_NOVEL_RANKING
+        RankingBoard.AI -> ROUTE_AI_RANKING
+        RankingBoard.ERA -> ROUTE_ERA_RANKING
+        RankingBoard.WALLPAPER -> ROUTE_WALLPAPER_RANKING
+        RankingBoard.USERS -> ROUTE_USER_RANKING
+    }
+}
+
 internal fun shouldResetNavigation(
     previousUid: Long,
     activeUid: Long,
@@ -137,12 +154,12 @@ internal fun shouldResetNavigation(
     settingsCategory: String?,
     newSession: Boolean = false,
 ): Boolean {
-    if (activeUid > 0L) return newSession || previousUid != activeUid || route == ROUTE_AUTH
-    if (route == ROUTE_AUTH) return false
-    // 未登录时只恢复从登录页打开的网络设置，登出后不能沿用旧账号的返回栈。
-    val loginNetwork = previousUid == activeUid && route == ROUTE_SETTINGS &&
-        previousRoute == ROUTE_AUTH && settingsCategory == MeSettingsCategory.NETWORK.routeValue
-    return !loginNetwork
+    return NavigationOwner.replaceStack(
+        previousUid, activeUid, newSession,
+        atLogin = route == ROUTE_AUTH,
+        loginNetwork = route == ROUTE_SETTINGS && previousRoute == ROUTE_AUTH &&
+            settingsCategory == MeSettingsCategory.NETWORK.routeValue,
+    )
 }
 
 /**
@@ -168,7 +185,8 @@ fun PixivNavGraph(
     onApplyAppearanceSetup: suspend (AppearanceSetupDraft) -> Unit = {},
 ) {
     // startDestination 只在首次装配确定，后续登录态变化通过替换返回栈切换；实景引导在登录进入主壳后展示
-    val rootRoute = if (activeUid > 0L) ROUTE_MAIN else ROUTE_AUTH
+    val owner = NavigationOwner(activeUid, generation)
+    val rootRoute = if (owner.loginRequired()) ROUTE_AUTH else ROUTE_MAIN
     var previousUid by rememberSaveable { mutableLongStateOf(activeUid) }
     // 代次仅在当前进程内有意义，恢复已保存的路由时沿用 UID 判断。
     var previousGeneration by remember { mutableLongStateOf(generation) }
@@ -195,7 +213,7 @@ fun PixivNavGraph(
     fun applyWallpaperNow() {
         AutoWallpaperScheduler.runNow(settingsContext, activeUid, generation)
     }
-    val loggedIn by rememberUpdatedState(activeUid > 0L)
+    val loggedIn by rememberUpdatedState(owner.signedIn)
     val homeContentWidth = remember { mutableStateOf<Pair<Configuration, Int>?>(null) }
     // 插画/小说详情自带封面 sharedBounds hero，走无位移容器淡入微缩，避免与全局侧滑打架
     fun isHeroDetailRoute(destination: NavDestination) =
@@ -218,11 +236,11 @@ fun PixivNavGraph(
         },
     ) {
         composable(ROUTE_AUTH) {
-            AuthRoute(onNetwork = { navigator.openSettings(MeSettingsCategory.NETWORK) })
+            AuthRoute(onNetwork = navigator::openNetwork)
         }
         composable(ROUTE_ADD_ACCOUNT) {
             AuthRoute(
-                onNetwork = { navigator.openSettings(MeSettingsCategory.NETWORK) },
+                onNetwork = navigator::openNetwork,
                 onClose = navigator::back,
             )
         }
@@ -340,42 +358,17 @@ fun PixivNavGraph(
         }
         heroComposable<UserDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://user/{userId}" }),
-        ) { backStackEntry ->
-            val userId = backStackEntry.toRoute<UserDestination>().userId
+        ) {
             UserRoute(
                 onBack = navigator::back,
-                onOpenIllust = navigator::openIllust,
-                onOpenNovel = navigator::openNovel,
+                pages = navigator,
                 onOpenViewer = navigator::openViewer,
                 onOpenCover = navigator::openCover,
-                onOpenUser = navigator::openUser,
-                onSearchTag = navigator::searchIllustTag,
-                onNovelSearchTag = navigator::searchNovelTag,
-                onOpenSeries = navigator::openSeries,
-                onOpenMangaSeries = navigator::openMangaSeries,
-                onOpenUserBookmarks = { navController.navigate(UserBookmarksDestination(userId)) },
-                onOpenUserFollowing = { navController.navigate(UserFollowingDestination(userId)) },
-                onOpenDownloads = { navigator.open(ROUTE_DOWNLOADS) },
-                novelDetailPane = { selectedId, novelVm, commentVm, onOpenSeries ->
-                    NovelDetailPaneSlot(
-                        selectedId = selectedId,
-                        novelVm = novelVm,
-                        commentVm = commentVm,
-                        onOpenSeries = onOpenSeries,
-                        onOpenReader = navigator::openReader,
-                        onOpenUser = navigator::openUser,
-                        onSearchTag = navigator::searchNovelTag,
-                    )
+                novelDetailPane = { id, novel, comments, series ->
+                    navigator.NovelDetailPaneSlot(id, novel, comments, series)
                 },
-                seriesDetailPane = { selectedId, onOpenNovel, onOpenSeries ->
-                    NovelSeriesPaneSlot(
-                        selectedId = selectedId,
-                        onOpenNovel = onOpenNovel,
-                        onOpenSeries = onOpenSeries,
-                        onOpenUser = navigator::openUser,
-                        onOpenCover = navigator::openCover,
-                        onSearchTag = navigator::searchNovelTag,
-                    )
+                seriesDetailPane = { id, novel, series ->
+                    navigator.NovelSeriesPaneSlot(id, novel, series)
                 },
             )
         }
@@ -410,16 +403,15 @@ fun PixivNavGraph(
                 onOpenUser = navigator::openUser,
             )
         }
-        heroComposable(ROUTE_HISTORY) {
-            StoredCardsRoute(
-                later = false,
-                onBack = navigator::back,
-                detailPane = { WorkDetailPaneSlot(it, navigator) },
-                onOpenIllust = navigator::openIllust,
-                onOpenNovel = navigator::openNovel,
-                onOpenUser = navigator::openUser,
-                onOpenSeries = navigator::openSeries,
-            )
+        for (route in listOf(ROUTE_HISTORY, ROUTE_READ_LATER)) {
+            heroComposable(route) {
+                StoredCardsRoute(
+                    later = route == ROUTE_READ_LATER,
+                    onBack = navigator::back,
+                    pages = navigator,
+                    detailPane = { WorkDetailPaneSlot(it, navigator) },
+                )
+            }
         }
         heroComposable(
             route = "bookmarks?type={type}&tag={tag}",
@@ -427,13 +419,8 @@ fun PixivNavGraph(
         ) {
             BookmarkRoute(
                 onBack = navigator::back,
+                pages = navigator,
                 detailPane = { WorkDetailPaneSlot(it, navigator) },
-                onOpenIllust = navigator::openIllust,
-                onOpenNovel = navigator::openNovel,
-                onOpenUser = navigator::openUser,
-                onOpenSeries = navigator::openSeries,
-                onSearchTag = navigator::searchIllustTag,
-                onNovelSearchTag = navigator::searchNovelTag,
             )
         }
         composable(
@@ -447,37 +434,14 @@ fun PixivNavGraph(
                 onOpenIllust = navigator::openIllust,
             )
         }
-        heroComposable(ROUTE_READ_LATER) {
-            StoredCardsRoute(
-                later = true,
-                onBack = navigator::back,
-                detailPane = { WorkDetailPaneSlot(it, navigator) },
-                onOpenIllust = navigator::openIllust,
-                onOpenNovel = navigator::openNovel,
-                onOpenUser = navigator::openUser,
-            )
-        }
         composable(ROUTE_NOTIFICATION) {
-            NotificationRoute(
-                onBack = navigator::back,
-                onOpenUser = navigator::openUser,
-                onOpenIllust = navigator::openIllust,
-                onOpenNovel = navigator::openNovel,
-                onOpenGroup = { groupId, title ->
-                    navigator.open("notification_group/$groupId?title=${Uri.encode(title.orEmpty())}")
-                },
-            )
+            NotificationRoute(navigator::back, navigator, allowGroups = true)
         }
         composable(
             route = ROUTE_NOTIFICATION_GROUP,
             arguments = listOf(longArg("groupId"), nullableStringArg("title")),
         ) {
-            NotificationRoute(
-                onBack = navigator::back,
-                onOpenUser = navigator::openUser,
-                onOpenIllust = navigator::openIllust,
-                onOpenNovel = navigator::openNovel,
-            )
+            NotificationRoute(navigator::back, navigator, allowGroups = false)
         }
         composable(ROUTE_BLOCKED) {
             BlockedRoute(
@@ -532,33 +496,24 @@ fun PixivNavGraph(
                 onOpenUser = navigator::openUser,
             )
         }
-        composable(ROUTE_USER_RANKING) {
-            UserRankingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
-        }
-        illustRankingComposable(ROUTE_AI_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
-            AiRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
-        }
-        illustRankingComposable(ROUTE_ERA_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
-            EraRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
-        }
-        illustRankingComposable(ROUTE_WALLPAPER_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
-            WallpaperRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
-        }
-        illustRankingComposable(ROUTE_MANGA_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
-            MangaRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
-        }
-        illustRankingComposable(ROUTE_ILLUST_RANKING, navigator) { onBack, onIllust, onUser, onViewer, onTag ->
-            IllustRankingRoute(onBack, onIllust, onUser, onViewer, onTag)
-        }
-        heroComposable(ROUTE_NOVEL_RANKING) {
-            NovelRankingRoute(
-                onBack = navigator::back,
-                onOpenNovel = navigator::openNovel,
-                onOpenUser = navigator::openUser,
-                onSearchTag = navigator::searchNovelTag,
-                onOpenSeries = navigator::openSeries,
-                onOpenReader = navigator::openReader,
-            )
+        rankingBoards.forEach { (feed, board) ->
+            val route = rankingRoutes.getValue(feed)
+            when (board) {
+                RankingBoard.USERS -> composable(route) {
+                    UserRankingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
+                }
+                RankingBoard.NOVEL -> heroComposable(route) {
+                    NovelRankingRoute(
+                        onBack = navigator::back,
+                        onOpenNovel = navigator::openNovel,
+                        onOpenUser = navigator::openUser,
+                        onSearchTag = navigator::searchNovelTag,
+                        onOpenSeries = navigator::openSeries,
+                        onOpenReader = navigator::openReader,
+                    )
+                }
+                else -> heroComposable(route) { IllustrationBoard(board, navigator) }
+            }
         }
         fanboxGraph(navigator)
         comicGraph(navigator)
@@ -579,8 +534,8 @@ fun PixivNavGraph(
                     navigator.back()
                 },
                 onApplyWallpaperNow = ::applyWallpaperNow,
-                onOpenBlocked = { navigator.open(ROUTE_BLOCKED) },
-                onOpenDisclaimer = { navigator.open(ROUTE_DISCLAIMER) },
+                onOpenBlocked = navigator::openBlocked,
+                onOpenDisclaimer = navigator::openDisclaimer,
                 onOpenAppearanceSetup = { navigator.open(ROUTE_APPEARANCE_SETUP) },
             )
         }
@@ -616,7 +571,7 @@ fun PixivNavGraph(
             route = entry?.destination?.route,
             previousRoute = navController.previousBackStackEntry?.destination?.route,
             settingsCategory = entry?.arguments?.getString("category"),
-            newSession = previousGeneration != generation,
+            newSession = previousGeneration != owner.generation,
         )
         previousUid = activeUid
         previousGeneration = generation
@@ -628,13 +583,13 @@ fun PixivNavGraph(
         }
 
         // 内容深链等会话就绪后再交由 Navigation 处理
-        if (rootRoute == ROUTE_MAIN && pendingDeepLink != null) {
+        if (owner.signedIn && pendingDeepLink != null) {
             val host = pendingDeepLink.data?.host
             when (host) {
-                "discover" -> navController.navigate("main?sn=discover")
-                "illust_ranking" -> navController.navigate(ROUTE_ILLUST_RANKING) { launchSingleTop = true }
-                "bookmarks" -> navController.navigate(ROUTE_BOOKMARKS) { launchSingleTop = true }
-                "read_later" -> navController.navigate(ROUTE_READ_LATER) { launchSingleTop = true }
+                "discover" -> navigator.search()
+                "illust_ranking" -> navigator.command(Destination.Listing(Query(Feed.ILLUST_RANK)))
+                "bookmarks" -> navigator.command(Destination.Listing(Query(Feed.BOOKMARKS)))
+                "read_later" -> navigator.command(Destination.Listing(Query(Feed.LATER)))
                 else -> {
                     // 已在下载管理页时直接消费，避免点击通知重复叠栈
                     val alreadyAtDownloads = host == "downloads" &&
@@ -681,24 +636,19 @@ private fun NavGraphBuilder.heroComposable(
     }
 }
 
-private fun NavGraphBuilder.illustRankingComposable(
-    route: String,
-    navigator: AppNavigator,
-    content: @Composable (
-        onBack: () -> Unit,
-        onOpenIllust: (Long) -> Unit,
-        onOpenUser: (Long) -> Unit,
-        onOpenViewer: (Long, Int) -> Unit,
-        onSearchTag: (String) -> Unit,
-    ) -> Unit,
-) {
-    heroComposable(route) {
-        content(
-            navigator::back,
-            navigator::openIllust,
-            navigator::openUser,
-            navigator::openViewer,
-            navigator::searchIllustTag,
-        )
+@Composable
+private fun IllustrationBoard(board: RankingBoard, navigator: AppNavigator) {
+    val back = navigator::back
+    val illust = navigator::openIllust
+    val user = navigator::openUser
+    val viewer = navigator::openViewer
+    val search = navigator::searchIllustTag
+    when (board) {
+        RankingBoard.AI -> AiRankingRoute(back, illust, user, viewer, search)
+        RankingBoard.ERA -> EraRankingRoute(back, illust, user, viewer, search)
+        RankingBoard.WALLPAPER -> WallpaperRankingRoute(back, illust, user, viewer, search)
+        RankingBoard.MANGA -> MangaRankingRoute(back, illust, user, viewer, search)
+        RankingBoard.ILLUST -> IllustRankingRoute(back, illust, user, viewer, search)
+        RankingBoard.USERS, RankingBoard.NOVEL -> error("非插画榜单 $board")
     }
 }

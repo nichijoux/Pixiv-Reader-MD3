@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -63,6 +64,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.core.common.MessageType
+import com.pixiv.reader.core.common.ResourceNotice
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -103,6 +105,18 @@ class NotificationHostState internal constructor() {
     private val _items = MutableStateFlow<List<NotificationData>>(emptyList())
 
     val items: StateFlow<List<NotificationData>> = _items.asStateFlow()
+
+    suspend fun <R : Any> show(
+        message: ResourceNotice<R>,
+        resolve: suspend (R, List<Any>) -> String,
+    ) {
+        show(
+            text = resolve(message.text, message.args),
+            type = message.type.toNotificationType(),
+            actionText = message.actionRes?.let { resolve(it, emptyList()) },
+            onAction = message.onAction,
+        )
+    }
 
     fun show(
         text: String,
@@ -151,10 +165,12 @@ fun rememberNotificationHostState(): NotificationHostState =
 @Composable
 fun NotificationStack(
     state: NotificationHostState,
-    modifier: Modifier,
-    contentModifier: Modifier,
-    activeItems: List<NotificationData>,
+    modifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
+    collect: @Composable () -> List<NotificationData> = { state.items.collectAsState().value },
 ) {
+    if (LocalNotificationHostState.current === state) return
+    val activeItems = collect()
     val displayItems = remember { mutableStateListOf<NotificationData>() }
     val transitionStates = remember { mutableStateMapOf<Long, MutableTransitionState<Boolean>>() }
 

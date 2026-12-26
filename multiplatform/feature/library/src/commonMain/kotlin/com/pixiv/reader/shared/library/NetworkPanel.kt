@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.ui.theme.*
+import com.pixiv.reader.feature.auth.LoginInputDialog
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.design.TabletText as Text
@@ -19,15 +20,23 @@ internal fun NetworkPanel(
 ) {
     val app = LocalApp.current
     var callback by remember { mutableStateOf(false) }
-    if (callback) CallbackDialog { callback = false }
+    val login by app.login.state.collectAsState()
+    if (callback) LoginInputDialog(
+        title = stringResource(Res.string.desktop_callback),
+        label = "pixiv://account/login",
+        hint = stringResource(Res.string.desktop_callback_hint),
+        isLoading = login.busy,
+        onSubmit = { link -> app.signIn { app.accounts.completeAuthorization(link) } },
+        onDismiss = { callback = false },
+    )
     Column(Modifier.fillMaxWidth()) {
         if (fromLogin) {
-            app.signInError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            login.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                TextButton(enabled = !app.signingIn, onClick = { callback = true }) {
+                TextButton(enabled = !login.busy, onClick = { callback = true }) {
                     Text(stringResource(Res.string.desktop_callback))
                 }
-                if (onOffline != null) TextButton(enabled = !app.signingIn, onClick = onOffline) {
+                if (onOffline != null) TextButton(enabled = !login.busy, onClick = onOffline) {
                     Text(stringResource(Res.string.desktop_local))
                 }
             }

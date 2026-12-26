@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.notification
 
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -71,10 +72,8 @@ import com.pixiv.reader.shared.resources.*
 fun NotificationFeed(
     inbox: InboxController,
     onBack: () -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenGroup: ((Long, String?) -> Unit)?,
+    pages: PageActions,
+    allowGroups: Boolean,
     onOpenMessages: (String) -> Unit,
     unsupported: () -> Unit,
     scope: CoroutineScope = rememberCoroutineScope(),
@@ -87,8 +86,8 @@ fun NotificationFeed(
         groupTitle = inbox.groupTitle, signedIn = inbox.signedIn(),
         onOpenMessages = { onOpenMessages(PIXIV_MESSAGES_URL) },
     ) { item ->
-        val group = onOpenGroup.takeIf { inbox.groupTitle == null }
-        if (!item.openNotificationLink(group, onOpenUser, onOpenIllust, onOpenNovel)) unsupported()
+        val group = (pages::openNotificationGroup).takeIf { allowGroups && inbox.groupTitle == null }
+        if (!item.openNotificationLink(group, pages::openUser, pages::openIllust, pages::openNovel)) unsupported()
     }
 }
 

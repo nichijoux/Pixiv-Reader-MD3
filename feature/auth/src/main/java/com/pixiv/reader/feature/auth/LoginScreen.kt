@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.auth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.ui.component.rememberApplicationIcon
 
 @Composable
@@ -12,16 +13,15 @@ fun LoginScreen(
     savedAccounts: List<User>,
     onSwitch: (Long) -> Unit,
     onToken: (String) -> Unit,
-    uiState: AuthUiState,
+    uiState: AuthUiState<UiMessage>,
     onLogin: () -> Unit,
     onRegister: () -> Unit,
     onDismissError: () -> Unit,
 ) {
-    val error = (uiState as? AuthUiState.Error)?.message
     LoginForm(
         appIcon = rememberApplicationIcon(),
-        isLoading = uiState is AuthUiState.Loading,
-        errorText = error?.let { stringResource(it.res, *it.args.toTypedArray()) },
+        isLoading = uiState.busy,
+        errorText = uiState.error?.let { stringResource(it.res, *it.args.toTypedArray()) },
         savedAccounts = savedAccounts.map { it.id to it.name.orEmpty() },
         onNetwork = onNetwork,
         onClose = onClose,

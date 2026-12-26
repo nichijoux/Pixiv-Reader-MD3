@@ -30,12 +30,7 @@ internal fun NotificationScreen(state: BrowseState) {
 
     NotificationFeed(
         inbox, app.back,
-        onOpenUser = { app.openDetail(it, Kind.USER) },
-        onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
-        onOpenNovel = { app.openDetail(it, Kind.NOVEL) },
-        onOpenGroup = { id, title ->
-            app.navigate(Destination.Listing(Query(Feed.NOTIFICATIONS, title.orEmpty(), id = id)))
-        },
+        pages = app, allowGroups = query.id == 0L,
         onOpenMessages = { url ->
             app.runTask(Res.string.notification_open_browser_failed) { app.actions.openLink(url) }
         },

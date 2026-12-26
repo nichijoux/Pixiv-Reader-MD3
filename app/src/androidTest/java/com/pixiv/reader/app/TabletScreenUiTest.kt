@@ -134,6 +134,7 @@ import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.user.ui.MeAppearanceSection
 import com.pixiv.reader.feature.user.ui.MeContent
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.user.ui.SettingsPage
 import com.pixiv.reader.feature.viewer.R as ViewerR
@@ -359,9 +360,7 @@ class TabletScreenUiTest {
                     ) {
                         MeContent(
                             reselectKey = 0,
-                            onOpenHistory = {}, onOpenBookmarks = {}, onOpenWatchlist = {}, onOpenReadLater = {},
-                            onOpenPixivision = {}, onOpenBlocked = {}, onOpenDownloads = {}, onOpenFanbox = {},
-                            onOpenComic = {}, onOpenTalk = {}, onLogout = {}, account = { Text("Sora") },
+                            pages = PageActions {}, onOpenTalk = {}, onLogout = {}, account = { Text("Sora") },
                             onOpenSettings = { opened = it },
                             settingsSummary = { it.routeValue },
                             settingsPane = { category, close ->
@@ -919,7 +918,7 @@ class TabletScreenUiTest {
     }
 
     @Test fun loginPreservesAccountActionsAndBlocksResubmission() {
-        var state by mutableStateOf<AuthUiState>(AuthUiState.Error(UiMessage(AuthR.string.auth_error_network)))
+        var state by mutableStateOf<AuthUiState<UiMessage>>(AuthUiState.Error(UiMessage(AuthR.string.auth_error_network)))
         val events = mutableListOf<String>()
         screen {
             LoginScreen(

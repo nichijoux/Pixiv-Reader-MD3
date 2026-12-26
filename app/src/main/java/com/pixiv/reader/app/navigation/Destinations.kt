@@ -1,5 +1,13 @@
 package com.pixiv.reader.app.navigation
 
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.detailPage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -72,3 +80,18 @@ internal data class UserBookmarksDestination(val userId: Long)
 @Serializable
 @SerialName("user_following")
 internal data class UserFollowingDestination(val userId: Long)
+
+// 仅用于比较当前页面，不把 Android 返回栈、文件地址和正文摘要传给外链。
+internal fun NavBackStackEntry.currentPage(): Destination? = when {
+    destination.hasRoute<IllustDestination>() -> detailPage(toRoute<IllustDestination>().illustId, Kind.ILLUST)
+    destination.hasRoute<ViewerDestination>() -> detailPage(toRoute<ViewerDestination>().illustId, Kind.ILLUST)
+    destination.hasRoute<NovelDestination>() -> detailPage(toRoute<NovelDestination>().novelId, Kind.NOVEL)
+    destination.hasRoute<ReaderDestination>() -> Destination.Reader(toRoute<ReaderDestination>().novelId)
+    destination.hasRoute<UserDestination>() -> detailPage(toRoute<UserDestination>().userId, Kind.USER)
+    destination.hasRoute<NovelSeriesDestination>() ->
+        Destination.Listing(Query(Feed.SERIES, id = toRoute<NovelSeriesDestination>().seriesId))
+    destination.hasRoute<MangaSeriesDestination>() ->
+        Destination.Listing(Query(Feed.MANGA_SERIES, id = toRoute<MangaSeriesDestination>().seriesId))
+    destination.route == ROUTE_DOWNLOADS -> Destination.Downloads
+    else -> arguments?.getString("search")?.let { Destination.Listing(Query(Feed.SEARCH, it)) }
+}

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.WatchlistSeries
@@ -40,13 +41,9 @@ import com.pixiv.reader.feature.novel.state.matchesLanguageFilter
  */
 @Composable
 fun NovelRoute(
+    pages: PageActions,
     reselectKey: Int = 0,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
     onSearchTag: (String) -> Unit,
-    onOpenNovelRanking: () -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onOpenReader: (Long) -> Unit,
     onResumeLocal: (Long, String) -> Unit,
     onOpenDocument: (String) -> Unit,
     onOpenCover: (String) -> Unit,
@@ -76,7 +73,7 @@ fun NovelRoute(
                 "text/plain", "text/markdown", "text/x-markdown", "application/epub+zip", "application/octet-stream",
             ))
         },
-        onOpenRanking = onOpenNovelRanking, reselect = reselectKey,
+        pages = pages, reselect = reselectKey,
         readDefault = viewModel::loadDefaultTab, onSelect = viewModel::select,
         onRefresh = { viewModel.load(it, refresh = true) },
         novels = { tab, current -> feed(tab, viewModel.pagedFor(tab).collectAsPagedUiState(current)) },
@@ -88,14 +85,14 @@ fun NovelRoute(
         watchId = WatchlistSeries::id, watchStates = { viewModel.watchStates.collectAsStateWithLifecycle().value },
         series = { it.toSeriesCardData(info[it.id], stringResource(R.string.novel_watchlist_masked)) },
         characters = { formatCountForNovel(it) },
-        onOpenSeries = { item, dual -> if (!item.isMasked) pane.open(item.id, WorkPaneKind.SERIES, dual, onOpenSeries) },
-        onOpenAuthor = { it.user?.id?.let(onOpenUser) },
+        onOpenSeries = { item, dual -> if (!item.isMasked) pane.open(item.id, WorkPaneKind.SERIES, dual, pages::openSeries) },
+        onOpenAuthor = { it.user?.id?.let(pages::openUser) },
         card = { novel, dual ->
             NovelCard(
-                novel = novel.toCardData(), onClick = { pane.open(novel.id, WorkPaneKind.NOVEL, dual, onOpenNovel) },
-                onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
+                novel = novel.toCardData(), onClick = { pane.open(novel.id, WorkPaneKind.NOVEL, dual, pages::openNovel) },
+                onOpenAuthor = { novel.user?.id?.let(pages::openUser) },
                 onToggleFavorite = { viewModel.toggleNovelFavorite(novel.id, it) }, onTagClick = onSearchTag,
-                onSeriesClick = { pane.open(it, WorkPaneKind.SERIES, dual, onOpenSeries) }, modifier = Modifier.fillMaxWidth(),
+                onSeriesClick = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) }, modifier = Modifier.fillMaxWidth(),
             )
         },
         recent = {
@@ -103,7 +100,7 @@ fun NovelRoute(
                 shelf = viewModel.reading,
                 entries = recentReading,
                 onOpenReader = { entry ->
-                    if (entry.sourceKey.isEmpty()) onOpenReader(entry.novelId)
+                    if (entry.sourceKey.isEmpty()) pages.openReader(entry.novelId)
                     else onResumeLocal(entry.novelId, entry.sourceKey)
                 },
             )
@@ -117,8 +114,8 @@ fun NovelRoute(
                     NovelDetailPane(
                         selectedId = target.id,
                         placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
-                        onOpenReader = onOpenReader,
-                        onOpenUser = onOpenUser,
+                        onOpenReader = pages::openReader,
+                        onOpenUser = pages::openUser,
                         onSearchTag = onSearchTag,
                         onOpenSeries = { pane.push(it, WorkPaneKind.SERIES) },
                         commentVm = commentVm,
@@ -130,7 +127,7 @@ fun NovelRoute(
                         placeholder = stringResource(R.string.novel_series_pane_placeholder),
                         onOpenNovel = { pane.push(it, WorkPaneKind.NOVEL) },
                         onOpenSeries = { pane.push(it, WorkPaneKind.SERIES) },
-                        onOpenUser = onOpenUser,
+                        onOpenUser = pages::openUser,
                         onOpenCover = onOpenCover,
                         onSearchTag = onSearchTag,
                         viewModel = hiltViewModel(),

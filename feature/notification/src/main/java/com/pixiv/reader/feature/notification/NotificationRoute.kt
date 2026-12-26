@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.notification
 
+import com.pixiv.reader.shared.PageActions
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
@@ -12,17 +13,15 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 @Composable
 fun NotificationRoute(
     onBack: () -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenGroup: ((groupId: Long, title: String?) -> Unit)? = null,
+    pages: PageActions,
+    allowGroups: Boolean,
     viewModel: NotificationViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val notificationHost = rememberNotificationHostState()
     NotificationFeed(
-        viewModel.inbox, onBack, onOpenUser, onOpenIllust, onOpenNovel, onOpenGroup,
+        viewModel.inbox, onBack, pages, allowGroups,
         scope = viewModel.scope,
         onOpenMessages = { url ->
             runCatching {

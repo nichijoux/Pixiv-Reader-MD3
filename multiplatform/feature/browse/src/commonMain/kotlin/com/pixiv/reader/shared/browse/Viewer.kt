@@ -58,9 +58,10 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val offline = route.downloaded
-    val local = remember(offline) { offline?.imagePages() }
+    val local = offline?.pages
+    val key = remember(route) { offline?.let { DownloadKey("illust", route.work.id, "original", it.scope) } }
     fun downloaded(page: ViewerPage) = offline?.let {
-        DownloadPage(it.key, requireNotNull(page.localSlot), it.owner)
+        DownloadPage(requireNotNull(key), requireNotNull(page.localSlot), it.owner)
     }
     if (offline == null && !route.work.allowedBy(prefs)) {
         Feedback(Res.string.content_filtered_empty)
@@ -83,7 +84,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     editing?.let { BookmarkDialog(it) { editing = null } }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    if (offline != null) DisposableEffect(offline.key) {
+    if (offline != null) DisposableEffect(key) {
         onDispose { app.runTask { app.library.flushPositions() } }
     }
     fun enqueue(work: Work, format: String, page: String = "") {
@@ -94,7 +95,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     }
     val zoom = remember(route, orientation) { DesktopZoom() }
     ViewerSurface(
-        contentKey = route.work.key to offline?.key,
+        contentKey = route.work.key to key,
         pages = pages,
         start = start,
         orientation = orientation,
@@ -124,7 +125,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         onOpenOnline = { app.navigate(Destination.Detail(it)) },
         onSettled = { item ->
             if (offline != null) {
-                app.library.savePosition(offline.key.id, offline.key.imageSource, requireNotNull(item.localSlot), offline.work.title)
+                app.library.savePosition(route.work.id, requireNotNull(key).imageSource, requireNotNull(item.localSlot), route.work.title)
                 delay(350)
                 app.library.flushPositions()
             } else if (listing?.selection != null && pages.first().work.key != pages.last().work.key &&

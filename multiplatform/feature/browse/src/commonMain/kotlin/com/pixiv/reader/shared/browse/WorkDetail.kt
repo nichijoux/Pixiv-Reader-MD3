@@ -239,10 +239,6 @@ internal fun SeriesLink(work: Work, series: Long) {
     }
 }
 
-internal fun AppUi.openDetail(id: Long, kind: Kind) {
-    if (id > 0) navigate(Destination.Detail(Work(id, kind, "", Creator(if (kind == Kind.USER) id else 0, ""))))
-}
-
 internal fun AppUi.openCaptionLink(url: String) {
     actions.resolveLink(url)?.let(navigate) ?: runTask { actions.openLink(url) }
 }

@@ -23,7 +23,7 @@ internal fun ComicScreen(query: Query) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
     val site = remember(app.catalog, session.connectionVersion) { app.catalog.comics }
-    val open: (Long) -> Unit = { app.navigate(Destination.Listing(Query(Feed.COMIC, id = it))) }
+    val open = app::openComicWork
     key(site, query) {
         when {
             query.id > 0 -> ComicWorkPage(site, query.id)
@@ -50,7 +50,7 @@ private fun ComicHomePage(site: ComicSource, open: (Long) -> Unit) {
     }
     ComicHomeLayout(
         app.back, open,
-        onOpenSearch = { app.navigate(Destination.Listing(Query(Feed.COMIC, target = "search"))) },
+        onOpenSearch = app::openComicSearch,
         home = home,
     )
 }

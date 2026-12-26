@@ -56,20 +56,18 @@ internal class DesktopSession(
         ) { sources.isCurrent() }
         try {
             val consent = DesktopConsent(root)
-            val accepted = consent.acceptsBackgroundWork()
-            if (!sources.isCurrent()) return
-            if (accepted) queue.start()
-            val services = AppServices(network, library, sources.catalog, queue, actions,
-                sources.books, DesktopArtwork(sources.media, queue, DesktopWallpaper.detect(root), library.previews) {
-                    sources.connection.takeIf { sources.isCurrent() }
+            val started = consent.startWhenAccepted(
+                current = { sources.isCurrent() },
+                ready = {
+                    val artwork = DesktopArtwork(sources.media, queue, DesktopWallpaper.detect(root), library.previews) {
+                        sources.connection.takeIf { sources.isCurrent() }
+                    }
+                    val services = AppServices(network, library, sources.catalog, queue, actions, sources.books, artwork, consent)
+                    statuses.value = Status.Ready(services, generation)
                 },
-                consent)
-            statuses.value = Status.Ready(services, generation)
-            if (!accepted) {
-                consent.awaitBackgroundWork()
-                if (!sources.isCurrent()) return
-                queue.start()
-            }
+                start = { queue.start() },
+            )
+            if (!started) return
             library.preferences.collect { network.applyNetwork(it, generation) }
         } finally {
             withContext(NonCancellable) { queue.stop() }

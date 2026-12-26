@@ -18,6 +18,8 @@ object PixivUrlParser {
     private val TAG_PATH_REGEX = Regex("""tags/([^/?#]+)(?:/.*)?""")
     private val ID_PATH_REGEX = Regex("""(novel/series|novel|artworks|manga|i|users?|u)/(\d+)(?:/.*)?""")
 
+    fun clipboard(text: String): PixivLink? = if (text.length <= 4096) parse(text) else null
+
     fun parse(text: String): PixivLink? = first(text, ::parseUrl)
 
     // 分享、协议和桌面单实例转交使用同一顺序。授权回调由宿主单独消费。

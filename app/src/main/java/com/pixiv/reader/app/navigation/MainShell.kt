@@ -10,13 +10,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.MainTab
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.design.MainNavigation
+import com.pixiv.reader.shared.design.ReaderShell
+import com.pixiv.reader.shared.feed
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -43,25 +47,18 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.compose.LocalSavedStateRegistryOwner
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.common.parse.BackStep
-import com.pixiv.reader.core.common.parse.backStep
-import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.SEARCH_BAR_HERO_KEY
 import com.pixiv.reader.core.ui.component.detail.searchBarHeroBounds
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
-import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
 import com.pixiv.reader.core.ui.component.layout.DiscoverOverlay
 import com.pixiv.reader.core.ui.component.layout.KeepAliveTabContainer
-import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
-import com.pixiv.reader.core.ui.component.layout.rememberMainNavigationItems
 import com.pixiv.reader.feature.discover.ui.DiscoverRoute
 import com.pixiv.reader.feature.follow.ui.FollowRoute
 import com.pixiv.reader.feature.home.HomeRoute
 import com.pixiv.reader.feature.manga.MangaRoute
 import com.pixiv.reader.feature.novel.ui.NovelRoute
-import com.pixiv.reader.feature.onboarding.ui.AppTourHost
 import com.pixiv.reader.feature.user.ui.MeRoute
-import com.pixiv.reader.feature.watchlist.WatchlistSegment
 
 /**
  * 随 MainShell 所在的顶层 backStackEntry 存活：隔离 5 个常驻 Tab 各自的 ViewModelStore
@@ -125,7 +122,20 @@ private class TabScopeOwner(
     }
 }
 
-/** 登录后主壳：跨 Tab 搜索经 pendingSearch 单次消费，深链进入时以 discover_tab 为单条目栈。 */
+private val mainNavigationSaver = listSaver<MainNavigation, Any>(
+    save = {
+        listOf(it.tab.route, it.discovery?.feed?.name.orEmpty(), it.discovery?.text.orEmpty(), it.searchSequence)
+    },
+    restore = { values ->
+        val feed = Feed.entries.firstOrNull { it.name == values[1] }
+        MainNavigation(
+            initial = MainTab.from(values[0] as String),
+            search = feed?.let { Query(it, text = values[2] as String) },
+            sequence = values[3] as Int,
+        )
+    },
+)
+
 @Composable
 internal fun MainShell(
     navigator: AppNavigator,
@@ -139,16 +149,20 @@ internal fun MainShell(
     initialSearchTagType: TagType? = null,
     onContentWidthChanged: (Int) -> Unit = {},
 ) {
-    val tabs = rememberMainNavigationItems()
-    val useRail = currentWindowSizeClass().useRail()
-    val hasInitialSearch = initialSearch != null
-    var activeTab by rememberSaveable { mutableStateOf("home_tab") }
-    var discoverOpen by rememberSaveable { mutableStateOf(hasInitialSearch) }
+    val navigation = rememberSaveable(initialSearch, initialSearchTagType, saver = mainNavigationSaver) {
+        MainNavigation(search = initialSearch?.let {
+            Query((initialSearchTagType ?: TagType.ILLUST).search.feed, text = it)
+        })
+    }
+    val activeTab = navigation.tab.route
+    val discoverOpen = navigation.searching
+    val activeSearch = navigation.discovery?.text?.takeIf(String::isNotBlank)
+    val activeTagType = if (navigation.discovery?.feed == Feed.SEARCH_NOVELS) TagType.NOVEL else TagType.ILLUST
     // 仅从首页搜索栏进入搜索时激活 hero 共享边界，退场空闲后自动复位为零开销
     var searchHeroEnabled by rememberSaveable { mutableStateOf(false) }
     var replayingTour by rememberSaveable { mutableStateOf(false) }
     var lastTourReplayKey by rememberSaveable { mutableIntStateOf(tourReplayKey) }
-    val showAppTour = !hasInitialSearch && !discoverOpen && (!onboardingComplete || replayingTour)
+    val showAppTour = initialSearch == null && !discoverOpen && (!onboardingComplete || replayingTour)
     val discoverVisibility = remember { MutableTransitionState(discoverOpen) }
     discoverVisibility.targetState = discoverOpen
     LaunchedEffect(discoverVisibility.isIdle, discoverVisibility.currentState) {
@@ -156,112 +170,40 @@ internal fun MainShell(
             searchHeroEnabled = false
         }
     }
-    // 5 个主 Tab 按首次访问懒加载后常驻保活，切 Tab 零销毁零重建（旋转后自动补入当前 activeTab）
-    val visitedTabs = remember {
-        mutableStateListOf<String>().apply {
-            if (!discoverOpen) add(activeTab)
-        }
-    }
-    LaunchedEffect(activeTab, discoverOpen) {
-        if (!discoverOpen && activeTab !in visitedTabs) {
-            visitedTabs.add(activeTab)
-        }
-    }
-    var searchSequence by rememberSaveable { mutableIntStateOf(0) }
-    var activeSearch by rememberSaveable(initialSearch, initialSearchTagType) {
-        mutableStateOf(initialSearch?.takeIf(String::isNotBlank))
-    }
-    var activeTagType by rememberSaveable(initialSearch, initialSearchTagType) {
-        mutableStateOf(initialSearchTagType ?: TagType.ILLUST)
-    }
     LaunchedEffect(tourReplayKey) {
         if (tourReplayKey != lastTourReplayKey) {
             lastTourReplayKey = tourReplayKey
             searchHeroEnabled = false
-            activeTab = "home_tab"
-            discoverOpen = false
-            activeSearch = null
-            if ("home_tab" !in visitedTabs) visitedTabs.add("home_tab")
+            navigation.switchTo(MainTab.HOME)
             replayingTour = true
         }
     }
 
-    // 重复点击当前 Tab 递增计数触发滚回顶部；页面侧仅响应变化，防首次进入误滚
-    val tabReselectKeys = remember { mutableStateMapOf<String, Int>() }
-
-    fun navigateToTab(route: String) {
-        if (route == "discover_tab") {
-            searchHeroEnabled = !discoverOpen && activeTab == "home_tab"
-            discoverOpen = true
-            return
-        }
-        if (!discoverOpen && activeTab == route) {
-            tabReselectKeys[route] = (tabReselectKeys[route] ?: 0) + 1
-            return
-        }
-        if (discoverOpen && (route != "home_tab" || activeTab != "home_tab")) {
-            searchHeroEnabled = false
-        }
-        if (route !in visitedTabs) {
-            visitedTabs.add(route)
-        }
-        activeTab = route
-        discoverOpen = false
-        activeSearch = null
-    }
-
-    fun launchTagSearch(tag: String, tagType: TagType = TagType.ILLUST) {
+    fun launchTagSearch(tag: String, type: TagType = TagType.ILLUST) {
         searchHeroEnabled = false
-        searchSequence++
-        activeSearch = tag
-        activeTagType = tagType
-        discoverOpen = true
+        navigation.search(tag, type)
     }
 
-    // 搜索层打开时优先收起搜索（深链会话直接离开本 main 实例）；非首页主 Tab 返回先回首页
-    BackHandler(enabled = discoverOpen || activeTab != "home_tab") {
-        when (backStep(
+    val novelSearch: (String) -> Unit = { launchTagSearch(it, TagType.NOVEL) }
+    BackHandler(enabled = discoverOpen || navigation.tab != MainTab.HOME) {
+        val step = navigation.back(
             canPop = discoverOpen && navigator.nav.previousBackStackEntry != null,
-            search = discoverOpen, searchFromPage = hasInitialSearch, home = activeTab != "home_tab",
-        )) {
-            BackStep.POP -> navigator.back()
-            BackStep.CLOSE_SEARCH -> {
-                discoverOpen = false
-                activeSearch = null
-                if (activeTab !in visitedTabs) visitedTabs.add(activeTab)
-            }
-            BackStep.HOME -> navigateToTab("home_tab")
-            else -> Unit
-        }
+            fromPage = initialSearch != null,
+        )
+        if (step == BackStep.POP) navigator.back()
     }
 
-    val tabOrder = remember(tabs) {
-        tabs.mapIndexed { index, item -> item.route to index }.toMap()
-    }
+    val tabOrder = remember { MainTab.entries.associate { it.route to it.ordinal } }
     val tabStoreVm: MainShellTabStoreViewModel = viewModel()
-
-    AppTourHost(
-        active = showAppTour,
-        onRequireTab = { tabRoute ->
-            if (discoverOpen || activeTab != tabRoute) {
-                navigateToTab(tabRoute)
-            }
-        },
-        onFinish = {
+    ReaderShell(
+        navigation = navigation,
+        showTour = showAppTour,
+        onFinishTour = {
             if (!onboardingComplete || replayingTour) onCompleteOnboarding()
             replayingTour = false
-            if (!discoverOpen && activeTab != "home_tab") {
-                navigateToTab("home_tab")
-            }
+            if (!navigation.searching) navigation.switchTo(MainTab.HOME)
         },
-    ) {
-    AdaptiveNavScaffold(
-        items = tabs,
-        selectedRoute = if (discoverOpen) "discover_tab" else activeTab,
-        onSelect = { route -> navigateToTab(route) },
-        // 手机端发现页隐藏底栏；平板端侧栏常驻，避免搜索栏 hero 过渡期侧栏收缩导致内容区横移漂移
-        showBottomBar = useRail || !discoverOpen,
-        keepBottomBarVisible = showAppTour,
+        onLeaveSearch = { if (it != MainTab.HOME) searchHeroEnabled = false },
     ) { padding ->
         Box(
             modifier = Modifier
@@ -270,7 +212,7 @@ internal fun MainShell(
                 .onSizeChanged { onContentWidthChanged(it.width) },
         ) {
             KeepAliveTabContainer(
-                visitedTabs = visitedTabs,
+                visitedTabs = navigation.visitedTabs,
                 activeTab = activeTab,
                 tabOrder = tabOrder,
                 tabHost = { route, current, content ->
@@ -278,95 +220,60 @@ internal fun MainShell(
                 },
                 modifier = Modifier.fillMaxSize(),
             ) { route ->
-                when (route) {
-                    "home_tab" -> HomeRoute(
-                        reselectKey = tabReselectKeys["home_tab"] ?: 0,
+                val tab = MainTab.from(route)
+                val reselect = navigation.reselectKey(tab)
+                when (tab) {
+                    MainTab.HOME -> HomeRoute(
+                        pages = navigator,
+                        reselectKey = reselect,
                         tourActive = showAppTour,
                         searchBarVisible = !(discoverOpen && searchHeroEnabled),
-                        searchBarHeroEnabled = searchHeroEnabled && activeTab == "home_tab",
-                        onOpenSearch = { navigateToTab("discover_tab") },
+                        searchBarHeroEnabled = searchHeroEnabled && navigation.tab == MainTab.HOME,
+                        onOpenSearch = {
+                            searchHeroEnabled = !navigation.searching && navigation.tab == MainTab.HOME
+                            navigation.search()
+                        },
                         onSearchTag = { launchTagSearch(it) },
-                        onOpenIllust = navigator::openIllust,
-                        onOpenUser = navigator::openUser,
-                        onOpenNotifications = { navigator.open(ROUTE_NOTIFICATION) },
                         onOpenViewer = navigator::openViewer,
                     )
 
-                    "manga_tab" -> MangaRoute(
-                        reselectKey = tabReselectKeys["manga_tab"] ?: 0,
+                    MainTab.MANGA -> MangaRoute(
+                        pages = navigator,
+                        reselectKey = reselect,
                         onSearchTag = { launchTagSearch(it) },
-                        onOpenIllust = navigator::openIllust,
-                        onOpenMangaRanking = { navigator.open(ROUTE_MANGA_RANKING) },
-                        onOpenIllustRanking = { navigator.open(ROUTE_ILLUST_RANKING) },
-                        onOpenWatchlist = { navigator.openWatchlist(WatchlistSegment.MANGA) },
-                        onOpenUser = navigator::openUser,
                         onOpenViewer = navigator::openViewer,
                     )
 
-                    "novel_tab" -> NovelRoute(
-                        reselectKey = tabReselectKeys["novel_tab"] ?: 0,
-                        onOpenNovel = navigator::openNovel,
-                        onOpenUser = navigator::openUser,
-                        onOpenNovelRanking = { navigator.open(ROUTE_NOVEL_RANKING) },
-                        onOpenSeries = navigator::openSeries,
-                        onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
-                        onOpenReader = navigator::openReader,
+                    MainTab.NOVEL -> NovelRoute(
+                        pages = navigator,
+                        reselectKey = reselect,
+                        onSearchTag = novelSearch,
                         onResumeLocal = { id, key -> navigator.nav.navigate(LocalReaderDestination.resume(id, key)) },
                         onOpenDocument = { uri -> navigator.nav.navigate(LocalDocumentDestination(uri)) },
                         onOpenCover = navigator::openCover,
                     )
 
-                    "follow_tab" -> FollowRoute(
-                        reselectKey = tabReselectKeys["follow_tab"] ?: 0,
-                        onOpenIllust = navigator::openIllust,
-                        onOpenNovel = navigator::openNovel,
-                        onOpenUser = navigator::openUser,
-                        onOpenSeries = navigator::openSeries,
+                    MainTab.FOLLOW -> FollowRoute(
+                        pages = navigator,
+                        reselectKey = reselect,
                         onOpenViewer = navigator::openViewer,
-                        onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
+                        onSearchTag = novelSearch,
                         // feature 间禁止互依，小说与系列 pane 由 app 层槽位注入
-                        novelDetailPane = { selectedId, novelVm, commentVm, onOpenSeries ->
-                            NovelDetailPaneSlot(
-                                selectedId = selectedId,
-                                novelVm = novelVm,
-                                commentVm = commentVm,
-                                onOpenSeries = onOpenSeries,
-                                onOpenReader = navigator::openReader,
-                                onOpenUser = navigator::openUser,
-                                onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
-                            )
+                        novelDetailPane = { id, novel, comments, series ->
+                            navigator.NovelDetailPaneSlot(id, novel, comments, series, novelSearch)
                         },
-                        seriesDetailPane = { selectedId, onOpenNovel, onOpenSeries ->
-                            NovelSeriesPaneSlot(
-                                selectedId = selectedId,
-                                onOpenNovel = onOpenNovel,
-                                onOpenSeries = onOpenSeries,
-                                onOpenUser = navigator::openUser,
-                                onOpenCover = navigator::openCover,
-                                onSearchTag = { launchTagSearch(it, TagType.NOVEL) },
-                            )
+                        seriesDetailPane = { id, novel, series ->
+                            navigator.NovelSeriesPaneSlot(id, novel, series, novelSearch)
                         },
                     )
 
-                    "me_tab" -> MeRoute(
-                        onAddAccount = { navigator.open(ROUTE_ADD_ACCOUNT) },
-                        reselectKey = tabReselectKeys["me_tab"] ?: 0,
+                    MainTab.ME -> MeRoute(
+                        pages = navigator,
+                        reselectKey = reselect,
                         onLogout = onLogout,
-                        onOpenHistory = { navigator.open(ROUTE_HISTORY) },
-                        onOpenBookmarks = { navigator.open(ROUTE_BOOKMARKS) },
-                        onOpenWatchlist = { navigator.openWatchlist(WatchlistSegment.NOVEL) },
-                        onOpenReadLater = { navigator.open(ROUTE_READ_LATER) },
-                        onOpenPixivision = { navigator.open(ROUTE_PIXIVISION) },
-                        onOpenBlocked = { navigator.open(ROUTE_BLOCKED) },
-                        onOpenDownloads = { navigator.open(ROUTE_DOWNLOADS) },
-                        onOpenUser = navigator::openUser,
-                        onOpenFanbox = { navigator.open(ROUTE_FANBOX_HOME) },
                         onOpenFanboxWeb = navigator::openFanboxWeb,
-                        onOpenComic = { navigator.open(ROUTE_COMIC_HOME) },
-                        onOpenSettings = navigator::openSettings,
                         onReplayTour = onReplayTour,
                         onApplyWallpaperNow = onApplyWallpaperNow,
-                        onOpenDisclaimer = { navigator.open(ROUTE_DISCLAIMER) },
                         onOpenAppearanceSetup = { navigator.open(ROUTE_APPEARANCE_SETUP) },
                     )
                 }
@@ -374,26 +281,16 @@ internal fun MainShell(
 
             DiscoverOverlay(discoverVisibility, searchHeroEnabled) {
                 TabScopedHost(
-                    route = "discover_tab",
+                    route = MainTab.DISCOVER,
                     isActive = discoverOpen,
                     tabStoreVm = tabStoreVm,
                 ) {
                     DiscoverRoute(
+                        pages = navigator,
                         detailPane = { target, searchTag -> WorkDetailPaneSlot(target, navigator, searchTag) },
-                        onOpenIllust = navigator::openIllust,
-                        onOpenNovel = navigator::openNovel,
-                        onOpenUser = navigator::openUser,
-                        onOpenSeries = navigator::openSeries,
-                        onOpenMangaSeries = navigator::openMangaSeries,
-                        onOpenPixivision = { navigator.open(ROUTE_PIXIVISION) },
-                        onOpenUserRanking = { navigator.open(ROUTE_USER_RANKING) },
-                        onOpenAiRanking = { navigator.open(ROUTE_AI_RANKING) },
-                        onOpenEraRanking = { navigator.open(ROUTE_ERA_RANKING) },
-                        onOpenWallpaperRanking = { navigator.open(ROUTE_WALLPAPER_RANKING) },
-                        onOpenReverseSearch = { navigator.openReverseSearch() },
                         initialQuery = activeSearch,
                         initialTagType = activeTagType.takeIf { activeSearch != null },
-                        initialSearchSequence = searchSequence,
+                        initialSearchSequence = navigation.searchSequence,
                         modifier = Modifier.searchBarHeroBounds(
                             key = SEARCH_BAR_HERO_KEY,
                             animatedVisibilityScope = this@DiscoverOverlay,
@@ -403,7 +300,6 @@ internal fun MainShell(
                 }
             }
         }
-    }
     }
 }
 

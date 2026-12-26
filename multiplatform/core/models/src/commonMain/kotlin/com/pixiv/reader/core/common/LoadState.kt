@@ -4,6 +4,30 @@ import kotlinx.coroutines.CancellationException
 
 enum class MessageType { INFO, SUCCESS, ERROR }
 
+interface ResourceNotice<out R : Any> {
+    val text: R
+    val type: MessageType
+    val args: List<Any>
+    val actionRes: R?
+    val onAction: (() -> Unit)?
+}
+
+// 消息可能排队至下一帧。提交前和失败回调前均核对页面或账号是否仍有效。
+suspend fun runNotified(
+    current: () -> Boolean = { true },
+    onFailure: suspend (Throwable) -> Unit,
+    action: suspend () -> Unit,
+) {
+    if (!current()) return
+    try {
+        action()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (current()) onFailure(e)
+    }
+}
+
 enum class FailureKind(val retryable: Boolean = false) {
     OFFLINE(true), CONNECTION(true), TIMEOUT(true), RATE_LIMIT(true), SERVER(true),
     AUTH, FORBIDDEN, NOT_FOUND, OTHER,

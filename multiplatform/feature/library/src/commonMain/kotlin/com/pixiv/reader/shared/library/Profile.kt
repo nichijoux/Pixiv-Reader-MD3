@@ -21,15 +21,7 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
     val storage = rememberStorageSession()
     MeContent(
         reselectKey = reselectKey,
-        onOpenHistory = { app.navigate(Destination.Listing(Query(Feed.HISTORY))) },
-        onOpenBookmarks = { app.navigate(Destination.Listing(Query(Feed.BOOKMARKS))) },
-        onOpenWatchlist = { app.navigate(Destination.Listing(Query(Feed.WATCH_NOVELS))) },
-        onOpenReadLater = { app.navigate(Destination.Listing(Query(Feed.LATER))) },
-        onOpenPixivision = { app.navigate(Destination.Listing(Query(Feed.ARTICLES))) },
-        onOpenBlocked = { app.navigate(Destination.Settings("blocked")) },
-        onOpenDownloads = { app.navigate(Destination.Downloads) },
-        onOpenFanbox = { app.navigate(Destination.Listing(Query(Feed.FANBOX))) },
-        onOpenComic = { app.navigate(Destination.Listing(Query(Feed.COMIC))) },
+        pages = app,
         onOpenTalk = {
             if (user == null) app.message(Res.string.not_logged_in)
             else app.runTask(Res.string.notification_open_browser_failed) { app.actions.openLink(PIXIV_MESSAGES_URL) }
@@ -37,14 +29,14 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
         onLogout = { app.runTask { app.accounts.logout() } },
         account = { requestLogout ->
             if (user == null) {
-                Button(onClick = { app.navigate(Destination.AddAccount) }) {
+                Button(onClick = app::addAccount) {
                     Text(stringResource(Res.string.auth_login_button))
                 }
             } else {
                 MeAccountSection(
                     accounts = session.accounts.filterNot { it.uid == user.uid }.map { it.uid to it.name },
                     onSwitch = { uid -> app.runTask { app.accounts.activate(uid) } },
-                    onAdd = { app.navigate(Destination.AddAccount) },
+                    onAdd = app::addAccount,
                     profile = ProfileHeaderData(name = user.name, avatarUrl = user.avatar),
                     onClickProfile = {
                         app.navigate(Destination.Detail(Work(user.uid, Kind.USER, user.name,
@@ -56,7 +48,6 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
-        onOpenSettings = { app.navigate(Destination.Settings(it.routeValue)) },
         settingsSummary = { category ->
             settingsSummary(
                 category, remember(prefs) { prefs.settings }, app.actions.version,

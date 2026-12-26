@@ -66,12 +66,12 @@ internal fun FeedList(
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val revision by app.library.changed.collectAsState()
-    val local = query.feed == Feed.LATER || query.feed == Feed.HISTORY
+    val local = query.page() == BrowsePage.STORED
     val controller = rememberFeedController(query, prefs, results)
     val state by key(controller) { controller.pages.state.collectAsState() }
     val scope = rememberCoroutineScope()
     val searchType = query.feed.searchTypeOrNull()
-    val reload = { controller.request(scope, refresh = true); Unit }
+    val reload: () -> Unit = { controller.request(scope, refresh = true) }
     if (search == null) LaunchedEffect(controller, currentPage, results.refresh, if (local) revision else 0) {
         if (currentPage) {
             controller.request(scope, results.refresh != results.applied || local && results.localRevision != revision)
@@ -106,7 +106,7 @@ internal fun FeedList(
     val novels = query.feed in listOf(Feed.NOVELS, Feed.NOVEL_FOLLOWING, Feed.SEARCH_NOVELS,
         Feed.BOOKMARK_NOVELS, Feed.USER_NOVELS) || local && query.contentType == "novel"
     val grid = results.grid
-    val more = { scope.launch { controller.load(true) }; Unit }
+    val more: () -> Unit = { scope.launch { controller.load(true) } }
     val refresh: () -> Unit = { if (!state.busy) results.refresh++ }
     val error = page.error
     val refreshing by key(controller) { controller.refreshing.collectAsState() }

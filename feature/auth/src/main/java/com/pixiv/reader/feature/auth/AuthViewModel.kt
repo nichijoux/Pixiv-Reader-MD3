@@ -8,19 +8,8 @@ import com.pixiv.reader.core.network.session.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-
-sealed interface AuthUiState {
-    data object Idle : AuthUiState
-
-    data object Loading : AuthUiState
-
-    data class Error(val message: UiMessage) : AuthUiState
-}
 
 sealed interface AuthEvent {
     data class OpenLoginPage(val url: String) : AuthEvent
@@ -33,22 +22,26 @@ class AuthViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val initialUid = sessionRepository.activeUid.value
+    private val generation = sessionRepository.generation.value
+    private fun current() = sessionRepository.activeUid.value == initialUid &&
+        sessionRepository.generation.value == generation
+
     val savedAccounts = if (initialUid == 0L) sessionRepository.otherAccounts() else emptyList()
 
+    private val login = LoginSession(viewModelScope, ::current) {
+        UiMessage(R.string.auth_error_network)
+    }
+    val uiState = login.state
+
     fun switchAccount(uid: Long) {
-        if (_uiState.value !is AuthUiState.Loading) sessionRepository.switchAccount(uid)
+        if (!uiState.value.busy && current()) sessionRepository.switchAccount(uid)
     }
 
     fun loginWithToken(token: String) {
-        if (token.isBlank() || _uiState.value is AuthUiState.Loading) return
-        _uiState.value = AuthUiState.Loading
-        viewModelScope.launch {
+        if (token.isNotBlank()) login.submit {
             handleResult(sessionRepository.loginWithRefreshToken(token), tokenLogin = true)
         }
     }
-
-    private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
-    val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<AuthEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -56,8 +49,7 @@ class AuthViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             sessionRepository.loginCallbacks.collect {
-                _uiState.value = AuthUiState.Loading
-                handleResult(sessionRepository.processLogin(), tokenLogin = false)
+                login.callback { handleResult(sessionRepository.processLogin(), tokenLogin = false) }
             }
         }
     }
@@ -67,46 +59,30 @@ class AuthViewModel @Inject constructor(
     fun startProvisionalAccount() = openLoginPage(sessionRepository::buildProvisionalAccountUrl)
 
     private fun openLoginPage(buildUrl: () -> String) {
-        if (_uiState.value is AuthUiState.Loading) return
-        viewModelScope.launch {
-            _uiState.value = AuthUiState.Loading
-            val url = buildUrl()
-            _uiState.value = AuthUiState.Idle
-            _events.send(AuthEvent.OpenLoginPage(url))
+        login.submit {
+            _events.send(AuthEvent.OpenLoginPage(buildUrl()))
+            null
         }
     }
 
-    fun dismissError() {
-        if (_uiState.value is AuthUiState.Error) {
-            _uiState.value = AuthUiState.Idle
-        }
-    }
+    fun dismissError() = login.dismissError()
 
     fun browserUnavailable() {
         sessionRepository.cancelLogin()
-        _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_browser))
+        login.reject(UiMessage(R.string.auth_error_browser))
     }
 
-    private suspend fun handleResult(result: PixivAuthResult?, tokenLogin: Boolean) {
-        when (result) {
-            null -> _uiState.value = AuthUiState.Idle
-            PixivAuthResult.Failure.Denied ->
-                _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_denied))
-            is PixivAuthResult.Success -> {
-                _uiState.value = AuthUiState.Idle
-                if (initialUid == sessionRepository.activeUid.value) _events.send(AuthEvent.LoginSuccess)
-            }
-            is PixivAuthResult.Failure.MissingCode ->
-                _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_missing_code))
-            is PixivAuthResult.Failure.MissingVerifier ->
-                _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_missing_verifier))
-            is PixivAuthResult.Failure.ServerRejected ->
-                _uiState.value = AuthUiState.Error(
-                    if (tokenLogin) UiMessage(R.string.auth_token_rejected)
-                    else UiMessage(R.string.auth_error_server_rejected, listOf(result.httpCode, result.message)),
-                )
-            is PixivAuthResult.Failure.NetworkError ->
-                _uiState.value = AuthUiState.Error(UiMessage(R.string.auth_error_network))
+    private suspend fun handleResult(result: PixivAuthResult?, tokenLogin: Boolean): UiMessage? = when (result) {
+        null -> null
+        is PixivAuthResult.Success -> {
+            if (initialUid == sessionRepository.activeUid.value) _events.send(AuthEvent.LoginSuccess)
+            null
         }
+        PixivAuthResult.Failure.Denied -> UiMessage(R.string.auth_error_denied)
+        is PixivAuthResult.Failure.MissingCode -> UiMessage(R.string.auth_error_missing_code)
+        is PixivAuthResult.Failure.MissingVerifier -> UiMessage(R.string.auth_error_missing_verifier)
+        is PixivAuthResult.Failure.ServerRejected -> if (tokenLogin) UiMessage(R.string.auth_token_rejected)
+            else UiMessage(R.string.auth_error_server_rejected, listOf(result.httpCode, result.message))
+        is PixivAuthResult.Failure.NetworkError -> UiMessage(R.string.auth_error_network)
     }
 }

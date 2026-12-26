@@ -64,8 +64,7 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory, Star
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         appCardActions.start(appScope)
         appScope.launch(Dispatchers.IO) {
-            awaitBackgroundWork()
-            startServices(appScope)
+            startWhenAccepted { startServices(appScope) }
         }
     }
 

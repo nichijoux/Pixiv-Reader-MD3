@@ -40,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,10 +57,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -76,6 +73,7 @@ import com.pixiv.api.network.PixivLang
 import com.pixiv.reader.app.navigation.PixivNavGraph
 import com.pixiv.reader.app.security.AppLockOverlay
 import com.pixiv.reader.feature.onboarding.ui.StartupFlow
+import com.pixiv.reader.feature.onboarding.ui.ReaderEnvironment
 import com.pixiv.reader.core.common.config.StartupStage
 import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
@@ -114,20 +112,11 @@ import com.pixiv.reader.core.ui.component.input.LocalVolumeKeyPagingEnabled
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseDialog
 import com.pixiv.reader.core.ui.component.input.VolumeKeyDispatcher
 import com.pixiv.reader.core.ui.component.input.launchApkInstall
-import com.pixiv.reader.feature.onboarding.R as OnboardingR
-import com.pixiv.reader.feature.onboarding.ui.AppearanceSetupMode
 import com.pixiv.reader.feature.onboarding.ui.AndroidAppearance
-import com.pixiv.reader.feature.onboarding.ui.AppearanceWizard
 import com.pixiv.reader.feature.onboarding.ui.appearanceDraft
 import com.pixiv.reader.feature.onboarding.ui.changes
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
-import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
-import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
 import com.pixiv.reader.feature.user.R as UserR
-import com.pixiv.reader.core.ui.component.feedback.toNotificationType
-import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
-import com.pixiv.reader.core.ui.theme.LocalColorStyleEnabled
-import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.core.ui.theme.SystemBarsHost
 import com.pixiv.reader.app.actions.AppCardActions
 import com.pixiv.reader.core.ui.component.actions.CardActionsHost
@@ -260,8 +249,6 @@ class MainActivity : ComponentActivity() {
                     runCatching { userPreferences.setAppearanceSetupComplete(initialAppearanceSetupComplete) }
                 }
             }
-            var savingDisclaimer by remember { mutableStateOf(false) }
-            var disclaimerSaveError by remember { mutableStateOf<String?>(null) }
             var pendingLanguageRecreate by remember { mutableStateOf(false) }
             val resolvedStartupStage = resolveStartupStage(
                 disclaimerAcceptedVersion = disclaimerAcceptedVersion,
@@ -297,7 +284,6 @@ class MainActivity : ComponentActivity() {
             }
             val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle(initialValue = true)
             val isUnmetered by networkMonitor.isUnmetered.collectAsStateWithLifecycle(initialValue = false)
-            val isDark = settings.theme.isDark(isSystemInDarkTheme())
             val notificationHostState = androidx.compose.runtime.key(generation) { rememberNotificationHostState() }
             val updateRelease = remember { mutableStateOf<AppRelease?>(null) }
             val context = LocalContext.current
@@ -330,10 +316,9 @@ class MainActivity : ComponentActivity() {
                 if (!startupReady) return@LaunchedEffect
                 lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     downloadCompletionNotifier.events.collect { msg ->
-                        notificationHostState.show(
-                            resources.getString(msg.res, *msg.args.toTypedArray()),
-                            type = msg.type.toNotificationType(),
-                        )
+                        notificationHostState.show(msg) { id, args ->
+                            if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args.toTypedArray())
+                        }
                     }
                 }
             }
@@ -402,13 +387,6 @@ class MainActivity : ComponentActivity() {
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
             val allowPrompt by rememberUpdatedState(startupReady && isLoggedIn && settings.clipboardPrompt)
             val windowInfo = LocalWindowInfo.current
-            fun openDownloadsRoute() {
-                if (navController.currentDestination?.route != com.pixiv.reader.app.navigation.ROUTE_DOWNLOADS) {
-                    navController.navigate(com.pixiv.reader.app.navigation.ROUTE_DOWNLOADS) {
-                        launchSingleTop = true
-                    }
-                }
-            }
             fun launchPref(block: suspend () -> Unit) {
                 lifecycleScope.launch { runCatching { block() } }
             }
@@ -425,23 +403,24 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(lifecycleOwner, clipboard, allowPrompt, windowInfo.isWindowFocused) {
                 if (!allowPrompt || !windowInfo.isWindowFocused) return@LaunchedEffect
                 lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                    checkClipboardLink(context, navController, notificationHostState, clipboard) {
+                    checkClipboardLink(context, navigator, notificationHostState, clipboard) {
                         allowPrompt && windowInfo.isWindowFocused && sessionRepository.generation.value == generation &&
                             lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                     }
                 }
             }
-            AppTheme(settings.fontOverride, isDark, settings.dynamicColor) {
+            ReaderEnvironment(
+                settings, AndroidAppearance, isSystemInDarkTheme(),
+                window = { dark, content -> SystemBarsHost(defaultDarkIcons = !dark, content = content) },
+            ) {
                 CompositionLocalProvider(
-                    LocalColorStyleEnabled provides settings.colorful,
-                    LocalBottomNavBarStyle provides settings.navigation,
                     LocalContentFilter provides ContentFilterConfig(hideR18 = settings.hideAdult, hideAi = settings.hideAi),
                     LocalIllustDisplayConfig provides display.copy(
                         compactCard = effectiveCompactCard, isUnmeteredNetwork = isUnmetered,
                     ),
                     LocalOnCompactCardChange provides onCompactCardChange,
                     LocalIsOnline provides isOnline,
-                    LocalOpenDownloads provides (if (isLoggedIn) ::openDownloadsRoute else null),
+                    LocalOpenDownloads provides (if (isLoggedIn) navigator::openDownloads else null),
                     LocalVolumeKeyDispatcher provides volumeKeyDispatcher,
                     LocalVolumeKeyPagingEnabled provides settings.volumePaging,
                 ) {
@@ -474,54 +453,30 @@ class MainActivity : ComponentActivity() {
                                     false
                                 }
                             },
-                        disclaimer = {
-                            DisclaimerScreen(
-                                mode = DisclaimerMode.REQUIRED,
-                                saving = savingDisclaimer,
-                                errorMessage = disclaimerSaveError,
-                                onAccept = {
-                                    if (savingDisclaimer) return@DisclaimerScreen
-                                    savingDisclaimer = true
-                                    disclaimerSaveError = null
-                                    lifecycleScope.launch {
-                                        runCatching {
-                                            userPreferences.setDisclaimerAcceptedVersion(CURRENT_DISCLAIMER_VERSION)
-                                        }.onFailure {
-                                            disclaimerSaveError = resources.getString(OnboardingR.string.disclaimer_save_failed)
-                                        }
-                                        savingDisclaimer = false
-                                    }
-                                },
-                                onDecline = {
-                                    pendingDeepLink = null
-                                    pendingInvalidShare = false
-                                    finish()
-                                },
-                            )
+                        scope = lifecycleScope,
+                        onAccept = { userPreferences.setDisclaimerAcceptedVersion(CURRENT_DISCLAIMER_VERSION) },
+                        onDecline = {
+                            pendingDeepLink = null
+                            pendingInvalidShare = false
+                            finish()
                         },
-                        appearance = {
-                            AppearanceWizard(
-                                host = AndroidAppearance,
-                                mode = AppearanceSetupMode.STARTUP,
-                                initialDraft = currentAppearanceDraft,
-                                scope = lifecycleScope,
-                            ) { draft ->
-                                val languageChanged = draft != null && draft.appLanguage != currentAppearanceDraft.appLanguage
-                                pendingLanguageRecreate = languageChanged
-                                try {
-                                    userPreferences.finishAppearance(draft?.appLanguage, draft?.themeMode)
-                                    if (languageChanged) recreate()
-                                } catch (error: Exception) {
-                                    pendingLanguageRecreate = false
-                                    throw error
-                                }
+                        appearance = currentAppearanceDraft,
+                        onSaveAppearance = { draft ->
+                            val changed = draft != null && draft.appLanguage != currentAppearanceDraft.appLanguage
+                            pendingLanguageRecreate = changed
+                            try {
+                                userPreferences.finishAppearance(draft?.appLanguage, draft?.themeMode)
+                                if (changed) recreate()
+                            } catch (error: Exception) {
+                                pendingLanguageRecreate = false
+                                throw error
                             }
                         },
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             OfflineStatusBanner(
                                 isOnline = isOnline,
-                                onOpenDownloads = if (isLoggedIn) ::openDownloadsRoute else null,
+                                onOpenDownloads = if (isLoggedIn) navigator::openDownloads else null,
                             )
                             // SharedTransitionLayout 提升至根部，使内层 Tab 与外层详情跨 NavHost 共用同一坐标系
                             SharedTransitionLayout(modifier = Modifier.weight(1f).fillMaxSize()) {
@@ -567,9 +522,10 @@ class MainActivity : ComponentActivity() {
                         }
                         if (startupReady && commandPaletteOpen && isLoggedIn) {
                             AppCommandPalette(
-                                navigator = navigator,
+                                pages = navigator,
                                 signedIn = isLoggedIn,
-                                onDownloads = ::openDownloadsRoute,
+                                parseLink = PixivUrlParser::parse,
+                                open = navigator::command,
                                 onDismiss = { commandPaletteOpen = false },
                             )
                         }
@@ -696,22 +652,6 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         // OAuth 回调已由会话层消费，仅持久化待导航的内容深链
         pendingDeepLink?.dataString?.let { outState.putString(STATE_PENDING_DEEP_LINK, it) }
-    }
-
-    @Composable
-    private fun AppTheme(
-        fontScale: Float?,
-        darkTheme: Boolean,
-        dynamicColor: Boolean,
-        content: @Composable () -> Unit,
-    ) {
-        val density = LocalDensity.current
-        val scaled = if (fontScale == null) density else Density(density.density, fontScale)
-        CompositionLocalProvider(LocalDensity provides scaled) {
-            PixivReaderTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
-                SystemBarsHost(defaultDarkIcons = !darkTheme, content = content)
-            }
-        }
     }
 
     private fun handleIntent(intent: Intent?) {

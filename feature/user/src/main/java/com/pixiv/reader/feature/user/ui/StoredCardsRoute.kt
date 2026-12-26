@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,13 +28,11 @@ import com.pixiv.reader.feature.user.state.StoredCardsViewModel
 fun StoredCardsRoute(
     later: Boolean,
     onBack: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: ((Long) -> Unit)? = null,
+    pages: PageActions,
     detailPane: @Composable (WorkDetailTarget) -> Unit,
     viewModel: StoredCardsViewModel = hiltViewModel(),
 ) {
+    val openSeries = if (later) null else pages::openSeries
     val items = if (later) viewModel.later else viewModel.history
     val detail = rememberWorkDetailState(later)
     val notifications = rememberNotificationHostState()
@@ -52,13 +51,13 @@ fun StoredCardsRoute(
             return@StoredWorkLayout
         }
         when (filter) {
-            HistoryFilter.ILLUST -> ArtworkList(rows, later, viewModel, onOpenUser) {
-                detail.open(it, WorkPaneKind.ILLUST, pane, onOpenIllust)
+            HistoryFilter.ILLUST -> ArtworkList(rows, later, viewModel, pages::openUser) {
+                detail.open(it, WorkPaneKind.ILLUST, pane, pages::openIllust)
             }
-            HistoryFilter.NOVEL -> NovelList(rows, later, viewModel, onOpenUser, onOpenSeries) {
-                detail.open(it, WorkPaneKind.NOVEL, pane, onOpenNovel)
+            HistoryFilter.NOVEL -> NovelList(rows, later, viewModel, pages::openUser, openSeries) {
+                detail.open(it, WorkPaneKind.NOVEL, pane, pages::openNovel)
             }
-            HistoryFilter.USER -> UserHistoryList(rows, viewModel, onOpenUser)
+            HistoryFilter.USER -> UserHistoryList(rows, viewModel, pages::openUser)
         }
     }
 }

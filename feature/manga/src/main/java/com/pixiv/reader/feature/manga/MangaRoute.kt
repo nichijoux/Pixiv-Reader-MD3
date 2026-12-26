@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.manga
 
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.grid.GridIllustCard
@@ -22,13 +23,9 @@ import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
  */
 @Composable
 fun MangaRoute(
+    pages: PageActions,
     reselectKey: Int = 0,
     onSearchTag: (String) -> Unit = {},
-    onOpenIllust: (Long) -> Unit,
-    onOpenMangaRanking: () -> Unit,
-    onOpenIllustRanking: () -> Unit,
-    onOpenWatchlist: () -> Unit = {},
-    onOpenUser: (Long) -> Unit,
     onOpenViewer: (Long, Int) -> Unit,
     viewModel: MangaViewModel = hiltViewModel(),
 ) {
@@ -39,7 +36,7 @@ fun MangaRoute(
     val filter = LocalContentFilter.current
     MangaChannels<Illust>(
         selected = pane.selected, onClose = pane::close, tab = tab, onSelect = viewModel::selectTab,
-        watchlist = onOpenWatchlist, mangaRanking = onOpenMangaRanking, illustRanking = onOpenIllustRanking,
+        pages = pages,
         feed = {
             FeedPage(viewModel.pagedFor(tab).collectAsPagedUiState(),
                 { viewModel.load(tab) }, { viewModel.loadMore(tab) }, tab in refreshing)
@@ -47,8 +44,8 @@ fun MangaRoute(
         refresh = { viewModel.load(tab, refresh = true) }, id = Illust::id, reselect = reselectKey,
         filterKey = filter, visible = if (filter.isActive) filter::accepts else null,
         card = { item, items, dual ->
-            GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, onOpenIllust) },
-                viewModel::toggleIllustFavorite, onOpenUser, onSearchTag,
+            GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, pages::openIllust) },
+                viewModel::toggleIllustFavorite, pages::openUser, onSearchTag,
                 ugoiraLoader = if (tab == MangaContentType.UGOIRA) viewModel.ugoiraLoader else null)
         },
         detail = {
@@ -56,7 +53,7 @@ fun MangaRoute(
                 IllustDetailWithCommentsPane(
                     selectedId = target.id,
                     placeholder = stringResource(R.string.manga_ranking_preview_placeholder),
-                    onOpenUser = onOpenUser,
+                    onOpenUser = pages::openUser,
                     onOpenViewer = onOpenViewer,
                     onSearchTag = onSearchTag,
                 )

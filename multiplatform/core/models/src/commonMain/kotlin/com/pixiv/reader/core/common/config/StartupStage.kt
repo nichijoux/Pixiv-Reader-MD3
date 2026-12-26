@@ -8,8 +8,25 @@ interface StartupHost {
 
     suspend fun acceptsBackgroundWork() = accepted.first()
 
-    suspend fun awaitBackgroundWork() {
-        accepted.first { it }
+    // 已确认时先恢复后台任务。首次运行必须先让宿主显示确认页，不能等待尚未显示的按钮。
+    suspend fun startWhenAccepted(
+        current: () -> Boolean = { true },
+        ready: () -> Unit = {},
+        start: suspend () -> Unit,
+    ): Boolean {
+        var visible = false
+        val granted = accepted.first { allowed ->
+            if (!allowed && !visible && current()) {
+                ready()
+                visible = true
+            }
+            allowed || !current()
+        }
+        if (!granted || !current()) return false
+        start()
+        if (!current()) return false
+        if (!visible) ready()
+        return true
     }
 }
 

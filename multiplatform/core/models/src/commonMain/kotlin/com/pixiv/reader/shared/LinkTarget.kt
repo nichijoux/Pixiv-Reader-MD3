@@ -1,5 +1,7 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.parse.BookStep
+import com.pixiv.reader.core.common.parse.bookStep
 import com.pixiv.reader.core.common.parse.OpenTarget
 import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivLinkType
@@ -10,11 +12,10 @@ fun OpenTarget.destination(): Destination = when (this) {
     is PixivLink -> destination()
 }
 fun PixivLink.destination(): Destination {
-    val author = Creator(0, "")
     return when (type) {
-        PixivLinkType.ILLUST -> Destination.Detail(Work(id, Kind.ILLUST, "", author))
-        PixivLinkType.NOVEL -> Destination.Detail(Work(id, Kind.NOVEL, "", author))
-        PixivLinkType.USER -> Destination.Detail(Work(id, Kind.USER, "", author.copy(id = id)))
+        PixivLinkType.ILLUST -> detailPage(id, Kind.ILLUST)
+        PixivLinkType.NOVEL -> detailPage(id, Kind.NOVEL)
+        PixivLinkType.USER -> detailPage(id, Kind.USER)
         PixivLinkType.TAG -> Destination.Listing(Query(Feed.SEARCH, text = tag.orEmpty()))
         PixivLinkType.SERIES -> Destination.Listing(Query(Feed.SERIES, id = id))
         PixivLinkType.MANGA_SERIES -> Destination.Listing(Query(Feed.MANGA_SERIES, id = id))
@@ -29,4 +30,26 @@ fun Destination?.sameTarget(other: Destination): Boolean = when {
     this is Destination.Listing && other is Destination.Listing -> query.feed == other.query.feed &&
         query.id == other.query.id && query.text == other.query.text
     else -> this == other
+}
+
+fun Destination?.onlineBook(): OpenTarget? = when {
+    this is Destination.Reader && source.isEmpty() -> OpenTarget.Reader(id)
+    this is Destination.Detail && work.isNovel -> PixivLink(PixivLinkType.NOVEL, work.id)
+    else -> null
+}
+
+// 本地阅读器可进入在线详情，但不能被在线换章替换或当作在线阅读的返回目标。
+inline fun <T> Destination.followBook(
+    current: OpenTarget?,
+    previous: OpenTarget?,
+    back: () -> T?,
+    open: (replace: Boolean) -> T?,
+): T? {
+    val next = onlineBook() ?: return open(false)
+    return when (bookStep(current, previous, next)) {
+        BookStep.RETURN -> back()
+        BookStep.REPLACE -> open(true)
+        BookStep.STAY -> null
+        BookStep.OPEN -> open(false)
+    }
 }

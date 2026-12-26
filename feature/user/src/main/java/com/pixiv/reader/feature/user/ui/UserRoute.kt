@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.ui.component.card.CreatorProfileCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
@@ -21,6 +22,7 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
+import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.UserViewModel
@@ -28,19 +30,9 @@ import com.pixiv.reader.feature.user.state.UserViewModel
 @Composable
 fun UserRoute(
     onBack: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
+    pages: PageActions,
     onOpenViewer: (Long, Int) -> Unit,
     onOpenCover: (String) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onSearchTag: (String) -> Unit,
-    // 空则复用 [onSearchTag]
-    onNovelSearchTag: ((String) -> Unit)? = null,
-    onOpenSeries: (Long) -> Unit,
-    onOpenMangaSeries: (Long) -> Unit,
-    onOpenUserBookmarks: () -> Unit,
-    onOpenUserFollowing: () -> Unit,
-    onOpenDownloads: () -> Unit = {},
     novelDetailPane: NovelPaneSlot,
     seriesDetailPane: SeriesPaneSlot,
     viewModel: UserViewModel = hiltViewModel(),
@@ -62,43 +54,38 @@ fun UserRoute(
         toggleBlock = viewModel::toggleBlock,
         toggleLocalBlock = viewModel::toggleLocalBlock,
         onOpenCover = onOpenCover,
-        onOpenUserBookmarks = onOpenUserBookmarks,
-        onOpenUserFollowing = onOpenUserFollowing,
+        navigation = pages,
         formatCount = { formatCount(it) },
         formatCharacters = { formatCountForNovel(it) },
-        selected = pane.selected, closeDetail = pane::close, backDetail = pane::back,
-        openSeries = { row, dual ->
-            if (row.novelSeries) pane.open(row.id, WorkPaneKind.SERIES, dual, onOpenSeries)
-            else onOpenMangaSeries(row.id)
-        },
-        openAuthor = onOpenUser,
-        card = { entry, visible, dual, modifier ->
+        pane = pane,
+        preview = ::WorkDetailTarget,
+        card = { entry, visible, dual, modifier, open ->
             val work = entry.work
             when {
                 work.isImage -> UserArtwork(
-                    entry, visible, { pane.open(it, WorkPaneKind.ILLUST, dual, onOpenIllust) },
-                    onOpenUser, viewModel::toggleIllustFavorite,
+                    entry, visible, { open(work) },
+                    pages::openUser, viewModel::toggleIllustFavorite,
                 )
                 work.isNovel -> NovelCard(
                     novel = work.novelCard(),
-                    onClick = { pane.open(work.id, WorkPaneKind.NOVEL, dual, onOpenNovel) },
-                    onOpenAuthor = { if (work.creator.id > 0) onOpenUser(work.creator.id) },
+                    onClick = { open(work) },
+                    onOpenAuthor = { pages.openUser(work.creator.id) },
                     onToggleFavorite = { viewModel.toggleNovelFavorite(work.id, it) },
-                    onTagClick = onNovelSearchTag ?: onSearchTag,
-                    onSeriesClick = { pane.open(it, WorkPaneKind.SERIES, dual, onOpenSeries) },
+                    onTagClick = pages::searchNovelTag,
+                    onSeriesClick = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) },
                     modifier = modifier,
                 )
                 else -> CreatorProfileCard(
                     profile = work.toCreatorProfile(),
                     onToggleFollow = { viewModel.toggleFollowRelatedUser(work.id, it) },
-                    onClick = { onOpenUser(work.id) },
+                    onClick = { open(work) },
                 )
             }
         },
         detailPane = {
             MixedWorkDetailPane(
-                pane, stringResource(R.string.user_pane_placeholder), onOpenUser, onOpenViewer,
-                onSearchTag, novelDetailPane, seriesDetailPane,
+                pane, stringResource(R.string.user_pane_placeholder), pages::openUser, onOpenViewer,
+                pages::searchIllustTag, novelDetailPane, seriesDetailPane,
             )
         },
         batch = { user, dismiss ->
@@ -106,7 +93,7 @@ fun UserRoute(
             UserBatchDownloadSheet(
                 user, activeBatch = active,
                 onStart = viewModel::startBatchDownload,
-                onOpenDownloads = onOpenDownloads,
+                onOpenDownloads = pages::openDownloads,
                 onDismiss = dismiss,
             )
         },

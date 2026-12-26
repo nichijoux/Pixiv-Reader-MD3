@@ -16,27 +16,17 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.MeViewModel
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Feed
 
 @Composable
 fun MeRoute(
-    onAddAccount: () -> Unit,
+    pages: PageActions,
     onLogout: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenBookmarks: () -> Unit,
-    onOpenWatchlist: () -> Unit,
-    onOpenReadLater: () -> Unit,
-    onOpenPixivision: () -> Unit,
-    onOpenBlocked: () -> Unit,
-    onOpenDownloads: () -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenFanbox: () -> Unit,
     onOpenFanboxWeb: (String, String) -> Unit,
-    onOpenComic: () -> Unit,
     onReplayTour: () -> Unit,
     onApplyWallpaperNow: () -> Unit,
-    onOpenDisclaimer: () -> Unit,
     onOpenAppearanceSetup: () -> Unit,
-    onOpenSettings: (MeSettingsCategory) -> Unit = {},
     reselectKey: Int = 0,
     viewModel: MeViewModel = hiltViewModel(),
 ) {
@@ -46,31 +36,23 @@ fun MeRoute(
 
     MeContent(
         reselectKey = reselectKey,
-        onOpenHistory = onOpenHistory,
-        onOpenBookmarks = onOpenBookmarks,
-        onOpenWatchlist = onOpenWatchlist,
-        onOpenReadLater = onOpenReadLater,
-        onOpenPixivision = onOpenPixivision,
-        onOpenBlocked = onOpenBlocked,
-        onOpenDownloads = onOpenDownloads,
+        pages = pages,
         onOpenFanbox = {
-            if (viewModel.hasFanboxSession()) onOpenFanbox()
+            if (viewModel.hasFanboxSession()) pages.openList(Feed.FANBOX)
             else onOpenFanboxWeb(FanboxHeaderInterceptor.FANBOX_LOGIN_URL, "FANBOX")
         },
-        onOpenComic = onOpenComic,
         onOpenTalk = viewModel::openTalk,
         onLogout = onLogout,
         account = { requestLogout ->
             MeAccountSection(
                 accounts = viewModel.otherAccounts.map { it.id to (it.name ?: it.account.orEmpty()) },
                 onSwitch = viewModel::switchAccount,
-                onAdd = onAddAccount,
+                onAdd = pages::addAccount,
                 profile = ProfileHeaderData(user),
-                onClickProfile = user?.id?.let { uid -> { onOpenUser(uid) } },
+                onClickProfile = user?.id?.let { uid -> { pages.openUser(uid) } },
                 onLogout = requestLogout,
             )
         },
-        onOpenSettings = onOpenSettings,
         settingsPane = { category, close ->
             MeSettingsRoute(
                 category = category,
@@ -82,8 +64,8 @@ fun MeRoute(
                     onReplayTour()
                 },
                 onApplyWallpaperNow = onApplyWallpaperNow,
-                onOpenBlocked = onOpenBlocked,
-                onOpenDisclaimer = onOpenDisclaimer,
+                onOpenBlocked = pages::openBlocked,
+                onOpenDisclaimer = pages::openDisclaimer,
                 onOpenAppearanceSetup = onOpenAppearanceSetup,
             )
         },

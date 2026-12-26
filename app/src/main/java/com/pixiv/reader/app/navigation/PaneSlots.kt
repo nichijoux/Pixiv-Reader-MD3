@@ -20,13 +20,11 @@ internal fun WorkDetailPaneSlot(
     onSearchTag: ((String) -> Unit)? = null,
 ) {
     if (target.isNovel) {
-        NovelDetailPaneSlot(
+        navigator.NovelDetailPaneSlot(
             selectedId = target.id,
             novelVm = hiltViewModel(),
             commentVm = hiltViewModel(),
             onOpenSeries = navigator::openSeries,
-            onOpenReader = navigator::openReader,
-            onOpenUser = navigator::openUser,
             onSearchTag = onSearchTag ?: navigator::searchNovelTag,
         )
     } else {
@@ -42,22 +40,20 @@ internal fun WorkDetailPaneSlot(
 }
 
 @Composable
-internal fun NovelDetailPaneSlot(
+internal fun AppNavigator.NovelDetailPaneSlot(
     selectedId: Long?,
     novelVm: NovelViewModel,
     commentVm: CommentListViewModel,
     onOpenSeries: (Long) -> Unit,
-    onOpenReader: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onSearchTag: (String) -> Unit,
+    onSearchTag: (String) -> Unit = ::searchNovelTag,
 ) {
     NovelDetailPane(
         selectedId = selectedId,
         placeholder = stringResource(
             com.pixiv.reader.feature.novel.R.string.novel_ranking_preview_placeholder
         ),
-        onOpenReader = onOpenReader,
-        onOpenUser = onOpenUser,
+        onOpenReader = ::openReader,
+        onOpenUser = ::openUser,
         onOpenSeries = onOpenSeries,
         onSearchTag = onSearchTag,
         commentVm = commentVm,
@@ -66,13 +62,11 @@ internal fun NovelDetailPaneSlot(
 }
 
 @Composable
-internal fun NovelSeriesPaneSlot(
+internal fun AppNavigator.NovelSeriesPaneSlot(
     selectedId: Long?,
     onOpenNovel: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenCover: (String) -> Unit,
-    onSearchTag: (String) -> Unit,
+    onSearchTag: (String) -> Unit = ::searchNovelTag,
 ) {
     val seriesVm: NovelSeriesViewModel = hiltViewModel()
     NovelSeriesPane(
@@ -82,8 +76,8 @@ internal fun NovelSeriesPaneSlot(
         ),
         onOpenNovel = onOpenNovel,
         onOpenSeries = onOpenSeries,
-        onOpenUser = onOpenUser,
-        onOpenCover = onOpenCover,
+        onOpenUser = ::openUser,
+        onOpenCover = ::openCover,
         onSearchTag = onSearchTag,
         viewModel = seriesVm,
     )

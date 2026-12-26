@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.grid
 
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.feature.home.HomeTopBar
 import com.pixiv.reader.feature.home.HomeSearchBar
 import com.pixiv.reader.feature.home.HomeFeedPages
@@ -31,7 +33,7 @@ fun <T, Tag> HomeChannels(
     tagLabel: (Tag) -> String,
     search: () -> Unit,
     searchTag: (String) -> Unit,
-    notifications: () -> Unit,
+    pages: PageActions,
     feed: @Composable (Int, Boolean) -> FeedPage<T>,
     refresh: (Int) -> Unit,
     id: (T) -> Long,
@@ -49,7 +51,7 @@ fun <T, Tag> HomeChannels(
     ListDetailScaffold(
         selected, onClose, snackbarHost = messages,
         topBar = {
-            HomeTopBar(active, notifications, Modifier.heroReturnChrome(), searchVisible) { visibility ->
+            HomeTopBar(active, { pages.openList(Feed.NOTIFICATIONS) }, Modifier.heroReturnChrome(), searchVisible) { visibility ->
                 HomeSearchBar(search, searchModifier.fillMaxWidth().searchBarHeroBounds(
                     SEARCH_BAR_HERO_KEY, visibility, searchHero,
                 ))
@@ -74,9 +76,7 @@ fun <T> MangaChannels(
     onClose: () -> Unit,
     tab: MangaContentType,
     onSelect: (MangaContentType) -> Unit,
-    watchlist: () -> Unit,
-    mangaRanking: () -> Unit,
-    illustRanking: () -> Unit,
+    pages: PageActions,
     feed: @Composable () -> FeedPage<T>,
     refresh: () -> Unit,
     id: (T) -> Long,
@@ -88,6 +88,9 @@ fun <T> MangaChannels(
     detail: @Composable () -> Unit,
 ) {
     val positions = rememberSaveableStateHolder()
+    val watchlist = { pages.openList(Feed.WATCH_MANGA) }
+    val mangaRanking = { pages.openList(Feed.MANGA_RANK) }
+    val illustRanking = { pages.openList(Feed.ILLUST_RANK) }
     ListDetailScaffold(
         selected, onClose,
         topBar = { MangaTopBar(tab, onSelect, watchlist, mangaRanking, illustRanking, Modifier.heroReturnChrome()) },

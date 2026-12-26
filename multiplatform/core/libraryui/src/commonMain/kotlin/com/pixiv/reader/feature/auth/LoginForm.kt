@@ -35,29 +35,13 @@ fun LoginForm(
 ) {
     var showToken by remember { mutableStateOf(false) }
     if (showToken) {
-        var token by remember { mutableStateOf("") }
-        ConfirmDialog(
+        LoginInputDialog(
             title = stringResource(Res.string.auth_token_title),
-            variant = ConfirmDialogVariant.WARNING,
-            confirmText = stringResource(Res.string.auth_login_button),
-            dismissText = stringResource(Res.string.auth_cancel),
-            confirmEnabled = token.isNotBlank() && !isLoading,
-            onConfirm = {
-                onToken(token.trim())
-                showToken = false
-            },
+            label = "Refresh Token",
+            hint = stringResource(Res.string.auth_token_hint),
+            isLoading = isLoading,
+            onSubmit = onToken,
             onDismiss = { showToken = false },
-            bodyContent = {
-                PixivTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = "Refresh Token",
-                    supportingText = stringResource(Res.string.auth_token_hint),
-                    isPassword = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
         )
     }
 
@@ -86,5 +70,42 @@ fun LoginForm(
         onRegister = onRegister,
         onDismissError = onDismissError,
         warning = warning,
+    )
+}
+
+@Composable
+fun LoginInputDialog(
+    title: String,
+    label: String,
+    hint: String,
+    isLoading: Boolean,
+    onSubmit: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var token by remember { mutableStateOf("") }
+    ConfirmDialog(
+        title = title,
+        variant = ConfirmDialogVariant.WARNING,
+        confirmText = stringResource(Res.string.auth_login_button),
+        dismissText = stringResource(Res.string.auth_cancel),
+        confirmEnabled = token.isNotBlank() && !isLoading,
+        onConfirm = {
+            val value = token.trim()
+            token = ""
+            onDismiss()
+            onSubmit(value)
+        },
+        onDismiss = onDismiss,
+        bodyContent = {
+            PixivTextField(
+                value = token,
+                onValueChange = { token = it },
+                label = label,
+                supportingText = hint,
+                isPassword = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
     )
 }
