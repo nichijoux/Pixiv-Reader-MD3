@@ -74,6 +74,12 @@ class BookmarkSession(
         visible.value = false
     }
 
+    fun dispose() {
+        close()
+        lookup?.cancel()
+        cancelDirectory()
+    }
+
     override fun setRestrict(privateOnly: Boolean) {
         if (!edits.current || !state.value.ready || privateOnly == state.value.draft.privateOnly) return
         edits.change { it.copy(privateOnly = privateOnly) }

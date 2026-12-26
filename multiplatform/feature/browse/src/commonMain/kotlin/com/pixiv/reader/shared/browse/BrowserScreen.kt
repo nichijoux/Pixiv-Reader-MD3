@@ -1,5 +1,7 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.common.model.ChannelFeeds
+import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.core.ui.component.grid.HomeChannels
 import com.pixiv.reader.core.ui.component.grid.MangaChannels
 import com.pixiv.reader.feature.novel.ui.NovelChannels
@@ -17,7 +19,6 @@ import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.theme.*
-import com.pixiv.reader.feature.manga.MangaContentType
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.design.TabletText as Text
@@ -85,27 +86,39 @@ fun BrowserScreen(
     val manga = rootTab == MainTab.MANGA
     val follow = rootTab == MainTab.FOLLOW
     val discover = page == BrowsePage.SEARCH
-    val ranking = q.feed in rankingFeeds
+    if (q.feed in rankingFeeds) return RankingPane(state)
     val back = detailPaneBackAction(state.selection, app.back)
     val results = state.results(q)
-    val tagRefresh = if (home) state.results(Query(Feed.HOME)).refresh else 0
     val scope = rememberCoroutineScope()
-    LaunchedEffect(state, home, discover, tagRefresh, app.catalog) {
-        if (home || discover) {
-            state.trends.load(scope, refresh = tagRefresh != state.tagsRefresh, fetch = app.catalog::trending)
-            state.tagsRefresh = tagRefresh
-        }
+    LaunchedEffect(state, home, discover, app.catalog) {
+        if (home || discover) state.trends.load(scope, fetch = app.catalog::trending)
     }
     val detail: @Composable () -> Unit = {
         state.pane.Content { work -> WorkDetail(work, close = state.pane::close, onRelated = state.pane::replace) }
     }
+    if (follow) return FollowingFeed(state, detail)
     if (home || manga || novel) {
         val prefs by app.library.preferences.collectAsState()
-        val menu = remember(state) { WorkMenu() }
-        WorkMenuHost(menu)
+        val queries = when {
+            home -> homeFeeds
+            manga -> mangaFeeds
+            else -> novelFeeds
+        }
+        val filter = remember(prefs, queries) { prefs.feedFilter(queries.first()) }
+        val channels = remember(state, app, queries, filter) {
+            ChannelFeeds<Query, Work>(
+                scope, queries, initial = null,
+                rules = { query, rules -> if (query.feed == Feed.NOVELS) rules else rules.withoutNovelLanguage() },
+            ) { query, rules -> state.results(query).controllerFor(app, query, rules) }.also { it.bind(filter) }
+        }
+        val error = stringResource(Res.string.load_more_failed_retry)
+        val initial = if (!state.novelTabApplied) NovelChannel.initial(prefs.novelDefaultTab)
+            else NovelChannel.entries[novelFeeds.indexOf(q).coerceAtLeast(0)]
+        val active = if (novel && !state.novelTabApplied) novelFeeds[initial.ordinal] else q
+        LaunchedEffect(channels, active) { channels.select(active) }
         @Composable
         fun ChannelCard(work: Work, dual: Boolean) {
-            FeedCard(work, menu, prefs, state.selection?.key == work.key, null,
+            FeedCard(work, prefs, state.selection?.key == work.key, null,
                 open = { item -> state.pane.openWork(item, dual, app) { entry, _ -> entry } })
         }
         when {
@@ -115,43 +128,40 @@ fun BrowserScreen(
                 search = { app.search() },
                 searchTag = app::searchIllustTag,
                 pages = app,
-                feed = { index, current -> homeFeeds[index].let { catalogPage(it, state.results(it), current) } },
-                refresh = { state.results(homeFeeds[it]).refresh++ }, id = Work::id,
+                feed = { index, current -> channels.channelPage(homeFeeds[index], current, error) },
+                refresh = { index ->
+                    channels.load(homeFeeds[index], refresh = true)
+                    if (index == 0) state.trends.load(scope, refresh = true, fetch = app.catalog::trending)
+                },
+                id = Work::id,
                 grid = { state.results(homeFeeds[it]).grid },
                 card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
             )
             manga -> MangaChannels<Work>(
                 state.selection, state.pane::close, q.artworkType,
-                onSelect = { tab ->
-                    state.choose(when (tab) {
-                        MangaContentType.MANGA -> Query(Feed.MANGA)
-                        MangaContentType.ILLUST -> Query(Feed.HOME)
-                        MangaContentType.UGOIRA -> Query(Feed.HOME, contentType = "ugoira")
-                    })
-                },
-                pages = app, feed = { catalogPage(q, results) },
-                refresh = { results.refresh++ }, id = Work::id, grid = { results.grid },
+                onSelect = { tab -> state.choose(mangaFeeds.first { it.artworkType == tab }) },
+                pages = app, feed = { channels.channelPage(q, errorLabel = error) },
+                refresh = { channels.load(q, refresh = true) }, id = Work::id, grid = { results.grid },
                 card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
             )
             else -> NovelChannels<Work, Work>(
                 selected = state.selection, onClose = state.pane::close,
                 onOpenDocument = { app.runTask { app.actions.chooseDocument()?.let(app.navigate) } },
                 pages = app,
-                initial = if (!state.novelTabApplied) NovelChannel.initial(prefs.novelDefaultTab)
-                    else NovelChannel.entries[novelFeeds.indexOf(q).coerceAtLeast(0)],
+                initial = initial,
                 onSelect = {
                     state.novelTabApplied = true
                     state.choose(novelFeeds[it.ordinal])
                 },
                 onRefresh = {
                     if (it == NovelChannel.WATCHLIST) app.resetWatchUndo(true)
-                    state.results(novelFeeds[it.ordinal]).refresh++
+                    channels.load(novelFeeds[it.ordinal], refresh = true)
                 },
-                novels = { tab, current -> novelFeeds[tab.ordinal].let { catalogPage(it, state.results(it), current) } },
+                novels = { tab, current -> channels.channelPage(novelFeeds[tab.ordinal], current, error) },
                 id = Work::id, list = { state.results(novelFeeds[it.ordinal]).list },
                 watched = { current ->
                     val query = novelFeeds[NovelChannel.WATCHLIST.ordinal]
-                    val page = catalogPage(query, state.results(query), current)
+                    val page = channels.channelPage(query, current, error)
                     val enriched = enrichedSeries(page.state.items, true)
                     FeedPage(page.state.copy(items = enriched), { app.resetWatchUndo(true); page.retry() }, page.more, page.refreshing)
                 },
@@ -167,12 +177,9 @@ fun BrowserScreen(
     ListDetailScaffold(
         selected = state.selection,
         onClose = state.pane::close,
-        minListWidth = if (follow) 240.dp else 400.dp,
-        leading = { if (follow) FollowUsers(state) },
+        minListWidth = 400.dp,
         topBar = {
-            if (ranking) {
-                RankingTitle(state, back)
-            } else if (!follow && !discover) TopAppBar(
+            if (!discover) TopAppBar(
                 navigationIcon = { if (rootTab == null) BackButton(back) },
                 title = {
                     Text(
@@ -194,19 +201,9 @@ fun BrowserScreen(
                 } else state.pane.openWork(selection, pane, app) { item, _ -> item }
             }
             Column(Modifier.fillMaxSize()) {
-                when {
-                    follow -> {
-                        FollowingFeed(state, onOpen)
-                        return@Column
-                    }
-                    discover -> {
-                        DiscoverPane(state, onOpen)
-                        return@Column
-                    }
-                    ranking -> {
-                        RankingPane(state, onOpen)
-                        return@Column
-                    }
+                if (discover) {
+                    DiscoverPane(state, onOpen)
+                    return@Column
                 }
                 key(q) {
                     val empty = if (q.feed == Feed.USER_RANK) Res.string.ranking_user_empty else Res.string.home_empty
@@ -219,6 +216,7 @@ fun BrowserScreen(
 }
 
 private val homeFeeds = listOf(Query(Feed.HOME), Query(Feed.FOLLOWING))
+private val mangaFeeds = listOf(Query(Feed.MANGA), Query(Feed.HOME), Query(Feed.HOME, contentType = "ugoira"))
 private val novelFeeds = NovelChannel.entries.map {
     when (it) {
         NovelChannel.RECOMMEND -> Query(Feed.NOVELS)

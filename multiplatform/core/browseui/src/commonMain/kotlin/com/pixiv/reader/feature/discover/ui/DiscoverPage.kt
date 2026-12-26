@@ -1,5 +1,12 @@
 package com.pixiv.reader.feature.discover.ui
 
+import androidx.compose.runtime.key
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import com.pixiv.reader.core.common.model.PageSnapshot
+import com.pixiv.reader.core.ui.component.list.ResultCard
+import com.pixiv.reader.core.ui.component.list.asPage
+import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.Kind
@@ -26,8 +33,8 @@ import com.pixiv.reader.shared.design.BackHandler
 import com.pixiv.reader.shared.design.localizedString
 
 @Composable
-fun DiscoverPage(
-    session: SearchSession,
+fun <T> DiscoverPage(
+    session: SearchSession<T>,
     options: SearchOptions,
     parseLink: (String) -> PixivLink?,
     onSearch: (String) -> Unit,
@@ -36,9 +43,22 @@ fun DiscoverPage(
     fieldModifier: Modifier = Modifier,
     onEdit: () -> Unit = {},
     onApply: (SearchFilters) -> Unit = { session.applyFilters(it, submitDraft = true) },
-    idle: @Composable () -> Unit,
-    results: @Composable ColumnScope.() -> Unit,
+    records: SearchRecords,
+    hotTags: List<Pair<String?, String>>,
+    onIdleSearch: (String) -> Unit = { session.submit(it) },
+    onOpenSaved: (SavedSearch) -> Unit = { session.submit(it.keyword, it.type, it.filters) },
+    work: (T) -> Work,
+    closeDetail: () -> Unit,
+    selectedId: Long? = null,
+    contentFilter: ContentFilterConfig? = null,
+    canSelect: Boolean = true,
+    errorLabel: String? = null,
+    grid: (SearchPlan) -> LazyStaggeredGridState? = { null },
+    list: (SearchPlan) -> LazyListState? = { null },
+    selectionBar: @Composable (SearchType, PageSelection<Long>, Set<Long>, List<T>) -> Unit,
+    card: ResultCard<T>,
 ) {
+    val saved by records.saved.collectAsState()
     val input by session.input.collectAsState()
     val type by session.type.collectAsState()
     val filters by session.filters.collectAsState()
@@ -58,8 +78,14 @@ fun DiscoverPage(
             fieldModifier = fieldModifier,
         )
         when {
-            input.submitted != null -> results()
-            word.isEmpty() -> idle()
+            input.submitted != null -> SearchResultsPager(
+                session, options, saved, records::setSaved, work, closeDetail, selectedId,
+                contentFilter, canSelect, errorLabel, grid, list, selectionBar, card,
+            )
+            word.isEmpty() -> DiscoverIdleLayout(
+                hotTags, records, records.recent.collectAsState().value, saved,
+                options, onIdleSearch, onOpenSaved, pages,
+            )
             else -> {
                 val link = remember(word) { parseLink(word) }
                 SuggestionList(
@@ -86,16 +112,28 @@ fun SavedSearch.labels(options: SearchOptions) = listOf(localizedString(type.lab
     activeSearchFilters(type, filters, options.genres, options.languages).map { it.first }
 
 @Composable
-fun ColumnScope.SearchResultsPager(
-    session: SearchSession,
+private fun <T> SearchSession<T>.snapshot(type: SearchType): PageSnapshot<T> = key(this, type) {
+    val source by results(type).collectAsState()
+    val controller = source?.controller
+    if (controller == null) PageSnapshot() else key(controller) { controller.state.collectAsState().value }
+}
+
+@Composable
+private fun <T> ColumnScope.SearchResultsPager(
+    session: SearchSession<T>,
     options: SearchOptions,
-    isSaved: Boolean,
+    saved: List<SavedSearch>,
     onSave: (SavedSearch, Boolean) -> Unit,
-    hasVisible: Boolean,
+    work: (T) -> Work,
     closeDetail: () -> Unit,
-    canSelect: Boolean = true,
-    selectionBar: @Composable (SearchType, PageSelection<Long>) -> Unit,
-    content: @Composable (SearchType, Boolean, PageSelection<Long>?) -> Unit,
+    selectedId: Long?,
+    contentFilter: ContentFilterConfig?,
+    canSelect: Boolean,
+    errorLabel: String?,
+    grid: (SearchPlan) -> LazyStaggeredGridState?,
+    list: (SearchPlan) -> LazyListState?,
+    selectionBar: @Composable (SearchType, PageSelection<Long>, Set<Long>, List<T>) -> Unit,
+    card: ResultCard<T>,
 ) {
     val type by session.type.collectAsState()
     val submitted by session.submittedSearch.collectAsState()
@@ -103,6 +141,21 @@ fun ColumnScope.SearchResultsPager(
     val pager = rememberPagerState(initialPage = type.ordinal) { SearchType.entries.size }
     val current = SearchType.entries[pager.currentPage]
     val status by session.status(current).collectAsState()
+    val isSaved = submitted in saved
+    val active = session.snapshot(type)
+    val accepts: ((T) -> Boolean)? = remember(contentFilter, work) {
+        if (contentFilter?.isActive != true) null else ({ row: T ->
+            val item = work(row)
+            contentFilter.acceptsWork(item.adult, item.ai)
+        })
+    }
+    val visibleIds = remember(active.items, type, accepts, work) {
+        if (type == SearchType.USER) emptySet() else active.items.asSequence()
+            .filter { accepts?.invoke(it) != false }.map { work(it).id }.toSet()
+    }
+    LaunchedEffect(selectedId, visibleIds) {
+        if (selectedId != null && selectedId !in visibleIds) closeDetail()
+    }
     val choosing = selection != null && canSelect && current == type && type != SearchType.USER
     BackHandler(choosing, session::exitSelection)
     LaunchedEffect(session, type) {
@@ -120,13 +173,13 @@ fun ColumnScope.SearchResultsPager(
             SearchResultHeader(
                 currentTab = current, onTab = { session.prefetch(it); select(it) },
                 supportsSelection = canSelect && current != SearchType.USER,
-                selectionMode = choosing, hasVisible = hasVisible && current == type,
+                selectionMode = choosing, hasVisible = visibleIds.isNotEmpty() && current == type,
                 onSelect = { closeDetail(); session.startSelection() },
                 isSavedSearch = isSaved, canSave = submitted != null,
                 onSave = { submitted?.let { onSave(it, !isSaved) } },
             )
         },
-        selectionBar = { selection?.let { selectionBar(type, it) } },
+        selectionBar = { selection?.let { selectionBar(type, it, visibleIds, active.items) } },
         filters = {
             submitted?.let { query ->
                 ActiveFilterChips(
@@ -137,6 +190,14 @@ fun ColumnScope.SearchResultsPager(
             }
         },
     ) { page, visible ->
-        content(page, visible, selection.takeIf { choosing && visible && page == type })
+        val plan = session.plan(page)
+        val data = if (page == type) active else session.snapshot(page)
+        val gridState = plan?.let(grid)
+        SearchResultList(
+            session, page, data.asPage(visible, errorLabel), { work(it).id },
+            selection.takeIf { choosing && visible && page == type },
+            itemFilter = accepts.takeUnless { page == SearchType.USER },
+            grid = gridState, list = plan?.let(list), pinch = gridState != null, itemContent = card,
+        )
     }
 }

@@ -32,7 +32,7 @@ fun WatchlistRoute(
         },
         characters = { formatCountForNovel(it) },
         onOpenSeries = onOpenSeries, onOpenIllust = onOpenIllust,
-        onRemove = viewModel::removeWatchlist,
+        controls = viewModel.controls,
         messages = { NotificationHost(host, modifier = Modifier.navigationBarsPadding()) },
     )
 }

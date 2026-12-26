@@ -1,5 +1,9 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.common.model.userRequest
+import com.pixiv.reader.core.network.search.searchEntries
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.core.network.favorite.PixivRelations
 import com.pixiv.reader.core.network.model.seriesWork
 import com.pixiv.reader.core.data.profileWork
 import com.pixiv.reader.core.network.feed.userEntries
@@ -11,13 +15,7 @@ import com.pixiv.reader.core.network.model.creatorWork
 import com.pixiv.reader.core.network.feed.workComments
 import com.pixiv.reader.core.network.feed.publishComment
 import com.pixiv.api.Pageable
-import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.network.favorite.bookmarkTagNames
-import com.pixiv.reader.core.network.favorite.changeBookmark
-import com.pixiv.reader.core.network.favorite.changeFollow
-import com.pixiv.reader.core.network.favorite.changeWatch
-import com.pixiv.reader.core.network.favorite.draft
-import com.pixiv.reader.core.network.favorite.readBookmark
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
@@ -27,8 +25,6 @@ import com.pixiv.reader.core.network.ugoira.archiveUrl
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.network.feed.mangaSeriesPage
 import com.pixiv.reader.core.network.feed.novelSeriesPage
-import com.pixiv.reader.core.common.model.UserList
-import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.data.toDetailInfo
 import com.pixiv.reader.core.data.muteList
 import com.pixiv.reader.core.data.submitUserBlock
@@ -52,10 +48,7 @@ import com.pixiv.reader.core.network.feed.notificationPage
 import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.FanboxSource
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
-import com.pixiv.reader.core.network.search.fetchIllustPage
 import com.pixiv.reader.core.network.search.searchChoices
-import com.pixiv.reader.core.network.search.fetchNovelPage
-import com.pixiv.reader.core.network.search.fetchUserPage
 import com.pixiv.reader.core.network.search.suggestTagNames
 import com.pixiv.reader.core.network.session.webSessionToken
 import com.pixiv.reader.shared.*
@@ -67,6 +60,8 @@ internal fun trustedCursor(value: String, host: String = "app-api.pixiv.net"): S
     return value
 }
 
+private fun PageBatch<Work>.toPage() = Page(rows.orEmpty().filterNotNull(), cursor)
+
 private fun <T : Any> Pageable<T>.page(mapper: (T) -> Work?): Page<Work> {
     val rows: List<T?> = items.orEmpty()
     return Page(rows.mapNotNull { it?.let(mapper)?.takeIf { work -> work.id > 0 } }, nextPageUrl?.takeIf(String::isNotBlank))
@@ -76,7 +71,8 @@ private fun Pageable<Illust>.images() = page { it.work() }
 private fun Pageable<Novel>.books() = page { it.work() }
 private fun Pageable<UserPreview>.people() = page { it.creatorWork() }
 
-internal class DesktopCatalog(private val connection: () -> DesktopConnection) : Catalog {
+internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
+    PixivRelations({ connection().app }), Catalog {
     private val DesktopConnection.api get() = clients.appApi
 
     private suspend fun <T> request(block: suspend DesktopConnection.() -> T): T {
@@ -110,21 +106,14 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     }
 
     private suspend fun DesktopConnection.remote(q: Query, next: String?): Page<Work> {
-        suspend fun userList(list: UserList): Page<Work> {
-            val own = list == UserList.BOOKMARKS || list == UserList.BOOKMARK_NOVELS || list == UserList.FOLLOWING
-            val target = if (q.id == 0L && own) uid else q.id
-            val request = UserListRequest(list, target, uid, q.privateOnly, q.text)
-            val page = api.userEntries(request, next) { work, _ -> work }
-            return Page(page.rows.orEmpty().filterNotNull(), page.cursor)
+        q.userRequest(uid)?.let { request ->
+            return api.userEntries(request, next) { work, _ -> work }.toPage()
         }
         return when (q.feed) {
             Feed.HOME, Feed.MANGA -> api.artworkPage(q.artworkType, next).images()
             Feed.NOVELS -> api.novelPage(NovelChannel.RECOMMEND, next).books()
             Feed.FOLLOWING -> api.homePage(HomeFeed.FOLLOW, next).images()
             Feed.NOVEL_FOLLOWING -> api.novelPage(NovelChannel.FOLLOW, next, includePrivate = q.target.isEmpty()).books()
-            Feed.FOLLOWING_USERS -> userList(UserList.FOLLOWING)
-            Feed.BOOKMARK_USERS -> userList(UserList.BOOKMARK_USERS)
-            Feed.RELATED_USERS -> userList(UserList.RELATED)
             Feed.USER_RANK -> api.creatorRanking(q.rankingQuery(), next).people()
             Feed.AI_RANK, Feed.ERA_RANK, Feed.WALLPAPER_RANK,
             Feed.ILLUST_RANK, Feed.MANGA_RANK -> api.artworkRanking(q.rankingQuery(), next).let {
@@ -133,16 +122,8 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
             Feed.NOVEL_RANK -> api.novelRanking(q.rankingQuery(), next).let {
                 rankedWorks(it.items, it.nextPageUrl, Novel::work)
             }
-            Feed.SEARCH -> api.fetchIllustPage(requireNotNull(q.request), next).images()
-            Feed.SEARCH_NOVELS -> api.fetchNovelPage(requireNotNull(q.request), next).books()
-            Feed.SEARCH_USERS -> api.fetchUserPage(q.text, next).people()
-            Feed.BOOKMARKS -> userList(UserList.BOOKMARKS)
-            Feed.BOOKMARK_NOVELS -> userList(UserList.BOOKMARK_NOVELS)
-            Feed.USER_WORKS -> {
-                val list = if (q.contentType == "manga") UserList.MANGA else UserList.ILLUSTRATIONS
-                userList(list)
-            }
-            Feed.USER_NOVELS -> userList(UserList.NOVELS)
+            Feed.SEARCH, Feed.SEARCH_NOVELS, Feed.SEARCH_USERS ->
+                api.searchEntries(q, next) { work, _, _ -> work }.toPage()
             Feed.RELATED -> api.relatedArtwork(q.id, next).images()
             Feed.SERIES -> api.novelSeriesPage(q.id, next).let {
                 if (next == null) seriesCaches.novelCache.put(q.id, it.toDetailInfo())
@@ -154,8 +135,6 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
                 if (next == null) seriesCaches.mangaCache.put(q.id, it.toDetailInfo())
                 it.images().copy(watched = info?.watchlist_added, series = info?.seriesWork(q.id, novel = false))
             }
-            Feed.USER_NOVEL_SERIES -> userList(UserList.NOVEL_SERIES)
-            Feed.USER_MANGA_SERIES -> userList(UserList.MANGA_SERIES)
             Feed.WATCH_NOVELS, Feed.WATCH_MANGA -> {
                 val novels = q.feed == Feed.WATCH_NOVELS
                 val result = api.watchPage(novels, next)
@@ -198,22 +177,8 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun searchOptions() = request { api.searchChoices() }
 
-    override suspend fun bookmarkDetails(work: Work): BookmarkDetails {
-        val detail = requireNotNull(connection().app.readBookmark(work.id, work.isNovel))
-        val draft = detail.draft()
-        return BookmarkDetails(draft.privateOnly, draft.tags, detail.is_bookmarked)
-    }
-
     override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) =
         connection().let { it.app.bookmarkTagNames(it.uid, novel, privateOnly) }
-
-    override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
-        require(work.isImage || work.isNovel)
-        connection().app.changeBookmark(work.id, work.isNovel, value, BookmarkDraft(privateOnly, tags))
-    }
-
-    override suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean) =
-        connection().app.changeFollow(id, value, privateOnly)
 
     override suspend fun mutedHistory(): MutedHistory = request { api.getMutedHistory().muteList() }
 
@@ -235,9 +200,6 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         require(novelId > 0 && (page == null || page > 0))
         if (page == null) api.removeNovelMarker(novelId) else api.addNovelMarker(novelId, page)
     }
-
-    override suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean) =
-        connection().app.changeWatch(seriesId, novel, add)
 
     override suspend fun comments(work: Work, cursor: String?, parentId: Long?): Page<Comment> = request {
         val data = api.workComments(work.isNovel, work.id, cursor?.let { trustedCursor(it) }, parentId)

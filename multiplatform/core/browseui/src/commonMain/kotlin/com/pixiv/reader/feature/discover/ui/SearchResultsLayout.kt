@@ -51,8 +51,8 @@ private fun <T> SearchPagedSection(
 }
 
 @Composable
-fun <T> SearchResultList(
-    session: SearchSession,
+internal fun <T> SearchResultList(
+    session: SearchSession<T>,
     type: SearchType,
     paged: PagedUiState<T>,
     idOf: (T) -> Long,

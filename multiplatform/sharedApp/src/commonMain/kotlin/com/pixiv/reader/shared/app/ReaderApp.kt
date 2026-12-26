@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.app
 
+import com.pixiv.reader.shared.browse.DesktopCardHost
 import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -141,44 +142,46 @@ fun ReaderApp(
                             ClipboardPrompt(top?.target, enabled = prefs.clipboardLinkPrompt && owner.signedIn)
                             val login = owner.loginRequired(nav.offline)
                             val search = top?.listing?.takeIf { it.isDiscover }
-                            if (top == null && login) {
-                                LoginScreen(onNetwork = app::openNetwork)
-                            } else if (top == null || search != null) {
-                                ReaderShell(
-                                    navigation = nav.main,
-                                    showTour = Tour.MAIN.visible(prefs.seenTours, owner.signedIn),
-                                    onFinishTour = { app.completeTour(Tour.MAIN) },
-                                    onLeaveSearch = { while (nav.stack.isNotEmpty()) back() },
-                                    onReselect = { tab -> scope.launch { nav.listing(tab)?.reselect() } },
-                                ) {
-                                    holder.SaveableStateProvider(top?.position ?: nav.tab) {
-                                        val listing = search ?: nav.listing()
-                                        if (listing == null) Profile(nav.main.reselectKey(MainTab.ME), profileDrafts)
-                                        else BrowserScreen(listing, nav.main.tab.takeIf { search == null })
+                            DesktopCardHost(top?.position ?: nav.tab) {
+                                if (top == null && login) {
+                                    LoginScreen(onNetwork = app::openNetwork)
+                                } else if (top == null || search != null) {
+                                    ReaderShell(
+                                        navigation = nav.main,
+                                        showTour = Tour.MAIN.visible(prefs.seenTours, owner.signedIn),
+                                        onFinishTour = { app.completeTour(Tour.MAIN) },
+                                        onLeaveSearch = { while (nav.stack.isNotEmpty()) back() },
+                                        onReselect = { tab -> scope.launch { nav.listing(tab)?.reselect() } },
+                                    ) {
+                                        holder.SaveableStateProvider(top?.position ?: nav.tab) {
+                                            val listing = search ?: nav.listing()
+                                            if (listing == null) Profile(nav.main.reselectKey(MainTab.ME), profileDrafts)
+                                            else BrowserScreen(listing, nav.main.tab.takeIf { search == null })
+                                        }
                                     }
-                                }
-                            } else holder.SaveableStateProvider(top.position) {
-                                when (val target = top.target) {
-                                    is Destination.Listing -> BrowserScreen(requireNotNull(top.listing))
-                                    is Destination.Detail -> WorkDetail(target.work, back)
-                                    is Destination.Reader -> ReaderScreen(target, services.books, services.fonts, scope)
-                                    is Destination.Viewer -> Viewer(target, if (nav.stack.size == 1) nav.listing()
-                                        else nav.stack.getOrNull(nav.stack.lastIndex - 1)?.listing)
-                                    is Destination.Settings -> SettingsScreen(
-                                        initial = target.section,
-                                        allowSwitch = !login,
-                                        fromLogin = nav.stack.getOrNull(nav.stack.lastIndex - 1)?.target == Destination.AddAccount || login,
-                                        onOffline = if (!login) null else ({
-                                            back()
-                                            nav.offline = true
-                                        }),
-                                    )
-                                    Destination.Downloads -> DownloadScreen { entry, badge, format, open ->
-                                        DownloadWorkCard(entry, badge, format, open)
+                                } else holder.SaveableStateProvider(top.position) {
+                                    when (val target = top.target) {
+                                        is Destination.Listing -> BrowserScreen(requireNotNull(top.listing))
+                                        is Destination.Detail -> WorkDetail(target.work, back)
+                                        is Destination.Reader -> ReaderScreen(target, services.books, services.fonts, scope)
+                                        is Destination.Viewer -> Viewer(target, if (nav.stack.size == 1) nav.listing()
+                                            else nav.stack.getOrNull(nav.stack.lastIndex - 1)?.listing)
+                                        is Destination.Settings -> SettingsScreen(
+                                            initial = target.section,
+                                            allowSwitch = !login,
+                                            fromLogin = nav.stack.getOrNull(nav.stack.lastIndex - 1)?.target == Destination.AddAccount || login,
+                                            onOffline = if (!login) null else ({
+                                                back()
+                                                nav.offline = true
+                                            }),
+                                        )
+                                        Destination.Downloads -> DownloadScreen { entry, badge, format, open ->
+                                            DownloadWorkCard(entry, badge, format, open)
+                                        }
+                                        Destination.Disclaimer -> DisclaimerScreen(DisclaimerMode.READ_ONLY, onBack = back)
+                                        Destination.ReverseSearch -> ReverseSearch()
+                                        Destination.AddAccount -> LoginScreen(app::openNetwork, back)
                                     }
-                                    Destination.Disclaimer -> DisclaimerScreen(DisclaimerMode.READ_ONLY, onBack = back)
-                                    Destination.ReverseSearch -> ReverseSearch()
-                                    Destination.AddAccount -> LoginScreen(app::openNetwork, back)
                                 }
                             }
                             if (nav.palette) Commands(owner.signedIn) { nav.palette = false }

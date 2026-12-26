@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:browseui"))
     implementation(project(":core:network"))
+    implementation(project(":core:interaction"))
     implementation(project(":core:detail"))
     implementation(project(":core:data"))
     implementation(project(":core:comment"))

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.viewer
 
+import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -23,13 +24,11 @@ fun ViewerSurface(
     orientation: ViewerOrientation,
     display: IllustDisplayConfig,
     tapPaging: Boolean,
-    editorOpen: Boolean,
+    bookmarks: QuickBookmarks,
+    bookmarkFailed: (Throwable) -> Unit,
     showHints: Boolean,
     onDismissHint: () -> Unit,
     onBack: () -> Unit,
-    shown: (Work) -> Work,
-    onBookmark: (Work) -> Unit,
-    onEdit: (Work) -> Unit,
     onDownload: (Work, Int) -> Unit,
     onExport: (Work, UgoiraExportFormat) -> Unit,
     onWallpaper: ((String) -> Unit)?,
@@ -39,6 +38,8 @@ fun ViewerSurface(
     strip: @Composable (ViewerPage, Boolean, Boolean, Float, Int, (Int, Int) -> Unit, ViewerSession) -> Unit,
     preview: @Composable (ViewerPage) -> Unit,
     menuExtras: @Composable (ViewerSession, ViewerPage) -> Unit,
+    shown: (Work) -> Work = { it },
+    bookmarkSaved: () -> Unit = {},
     local: LocalImagePages? = null,
     volumePaging: Boolean = false,
     onVolumePaging: ((Boolean) -> Unit)? = null,
@@ -56,6 +57,8 @@ fun ViewerSurface(
     val index = position.currentPage
     val visible = pages.getOrNull(index) ?: return
     val work = shown(visible.work)
+    val editorOpen = bookmarks.isOpen
+    if (editorOpen) bookmarks.Sheet(bookmarkFailed, bookmarkSaved)
     val animated = visible.animated
     val first = index - visible.page
     val selected = remember(work.id, visible.size, animated, local != null, first) {
@@ -131,7 +134,7 @@ fun ViewerSurface(
             showBars = showBars,
             menuExpanded = window.menu,
             scrubberExpanded = window.scrubber,
-            isBookmarked = work.bookmarked,
+            isBookmarked = if (local == null) bookmarks.bookmarked(work) else work.bookmarked,
             isOriginal = original,
             isGif = animated,
             orientation = orientation,
@@ -141,8 +144,8 @@ fun ViewerSurface(
             onOpenMenu = window::showMenu,
             onDismissMenu = window::dismissMenu,
             onToggleScrubber = { window.scrubber = !window.scrubber },
-            onBookmark = { onBookmark(work) },
-            onEditBookmark = { onEdit(work) },
+            onBookmark = { bookmarks.toggle(work, bookmarkFailed) },
+            onEditBookmark = { bookmarks.open(work, work.bookmarked) },
             onDownloadCurrent = {
                 window.dismissMenu()
                 if (animated) window.exporting = true else onDownload(work, visible.page)

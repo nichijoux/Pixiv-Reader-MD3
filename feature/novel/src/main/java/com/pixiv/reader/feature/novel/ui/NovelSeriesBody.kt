@@ -30,14 +30,11 @@ internal fun NovelSeriesBody(
 ) {
     val host = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, host)
-    val follow by viewModel.authorFollowState.collectAsStateWithLifecycle()
-    val watch by viewModel.watchlistState.collectAsStateWithLifecycle()
     val exports by viewModel.exportState.collectAsStateWithLifecycle()
     val target by viewModel.session.target.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         NovelSeriesPage(
-            viewModel.session, onBack, watch, viewModel::toggleWatchlist,
-            follow.isOn, follow.inFlight, viewModel::toggleFollowAuthor,
+            viewModel.session, onBack, viewModel.controls,
             onOpenUser, { _, cover -> onOpenCover(cover) }, { formatCountForNovel(it) }, exports,
             download = { _, _, dismiss ->
                 DownloadSheet(

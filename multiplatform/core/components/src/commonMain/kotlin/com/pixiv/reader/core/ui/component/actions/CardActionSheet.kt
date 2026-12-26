@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import com.pixiv.reader.shared.Work
+import androidx.compose.runtime.key
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -99,21 +101,69 @@ import kotlinx.coroutines.launch
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
-/** 操作面板只依赖展示字段，账号、下载和剪贴板操作由各宿主提供。 */
-interface CardSheetTarget {
-    val targetType: String
-    val targetId: Long
-    val title: String?
-    val coverUrl: String?
-    val authorId: Long?
-    val authorName: String?
-    val tags: List<String>
+class CardSheetTarget<T>(
+    val work: Work,
+    val payload: T,
+    val isBookmarked: Boolean?,
+    val localOnly: Boolean,
+) {
+    val targetType get() = work.targetType
+    val targetId get() = work.id
+    val title get() = work.title
+    val coverUrl get() = work.cardCover ?: work.cover
+    val authorId get() = work.creator.id.takeIf { it > 0 }
+    val authorName get() = work.creator.name
+    val tags get() = work.cardTags ?: work.tags
+}
+
+/** 菜单保留打开时的快照。关闭动画结束时只消费本次目标，异步操作由页面或应用的作用域持有。 */
+class CardMenu<T> {
+    var selected by mutableStateOf<CardSheetTarget<T>?>(null)
+        private set
+
+    fun show(work: Work, payload: T, checked: Boolean?, localOnly: Boolean = false) {
+        if ((work.isImage || work.isNovel) && work.id > 0) {
+            selected = CardSheetTarget(work, payload, checked, localOnly)
+        }
+    }
+
+    @Composable
+    fun Sheet(
+        rules: CardBlockRules,
+        notification: NotificationHostState?,
+        perform: (suspend () -> Unit) -> Unit,
+        changeLater: suspend (CardSheetTarget<T>, Boolean) -> LocalResult?,
+        changeFilter: suspend (FilterTarget, Boolean) -> LocalResult?,
+        copy: suspend (label: String, text: String) -> Unit,
+        share: suspend (String) -> Unit,
+        download: (CardSheetTarget<T>) -> Unit,
+        edit: (Work, Boolean) -> Unit,
+        signedIn: Boolean = true,
+        readLaterIds: Set<String>? = null,
+        lookupLater: (suspend (Work) -> Boolean)? = null,
+        copiedType: NotificationType = NotificationType.Info,
+    ) {
+        val target = selected ?: return
+        val actions = WorkActions.forWork(target.targetType, target.targetId, target.localOnly, signedIn) ?: return
+        key(target) {
+            CardActionSheet(
+                target, actions, rules, bookmarkKnown = target.isBookmarked != null,
+                readLater = readLaterIds?.contains(actions.key), notification = notification, perform = perform,
+                changeLater = { changeLater(target, it) }, changeFilter = changeFilter,
+                copy = copy, share = share, copiedType = copiedType,
+                lookupLater = lookupLater?.let { lookup -> { lookup(target.work) } },
+                onDownloadIllust = { download(target) },
+                onEditBookmark = { target.isBookmarked?.let { edit(target.work, it) } },
+                onDismiss = { if (selected === target) selected = null },
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun <T : CardSheetTarget> CardActionSheet(
-    target: T,
+private fun CardActionSheet(
+    target: CardSheetTarget<*>,
     work: WorkActions,
     rules: CardBlockRules,
     bookmarkKnown: Boolean,
@@ -124,9 +174,9 @@ fun <T : CardSheetTarget> CardActionSheet(
     changeFilter: suspend (FilterTarget, Boolean) -> LocalResult?,
     copy: suspend (label: String, text: String) -> Unit,
     share: suspend (String) -> Unit,
-    onDownloadIllust: (() -> Unit)?,
+    onDownloadIllust: () -> Unit,
     onEditBookmark: () -> Unit,
-    onDismiss: (T) -> Unit,
+    onDismiss: () -> Unit,
     lookupLater: (suspend () -> Boolean)? = null,
     copiedType: NotificationType = NotificationType.Info,
 ) {
@@ -172,14 +222,14 @@ fun <T : CardSheetTarget> CardActionSheet(
                 sheetState.hide()
                 completed = true
             } finally {
-                onDismiss(target)
+                onDismiss()
                 if (completed) afterHide?.invoke()
             }
         }
     }
 
     ModalBottomSheet(
-        onDismissRequest = { onDismiss(target) },
+        onDismissRequest = { onDismiss() },
         sheetState = sheetState,
         shape = SheetTopShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -254,7 +304,7 @@ fun <T : CardSheetTarget> CardActionSheet(
                     ),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (onDownloadIllust != null && work.canDownload) {
+                        if (work.canDownload) {
                             CardActionRow(
                                 icon = Icons.Filled.Download,
                                 title = stringResource(Res.string.card_action_download),
@@ -435,7 +485,7 @@ private fun QuickUtilityButton(
 
 @Composable
 private fun CardActionPreviewHeader(
-    target: CardSheetTarget,
+    target: CardSheetTarget<*>,
     inReadLater: Boolean,
     isBlocked: Boolean,
 ) {
@@ -443,7 +493,7 @@ private fun CardActionPreviewHeader(
     val typeAccent = resolveAccent(if (isNovel) SettingAccentTeal else SettingAccentBlue)
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val pillAlpha = if (dark) 0.18f else 0.12f
-    val displayTitle = target.title?.takeIf { it.isNotBlank() } ?: "#${target.targetId}"
+    val displayTitle = target.title.takeIf { it.isNotBlank() } ?: "#${target.targetId}"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -534,7 +584,7 @@ private fun CardActionPreviewHeader(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val author = target.authorName?.takeIf { it.isNotBlank() }
+                val author = target.authorName.takeIf { it.isNotBlank() }
                 if (author != null) {
                     Text(
                         text = author,

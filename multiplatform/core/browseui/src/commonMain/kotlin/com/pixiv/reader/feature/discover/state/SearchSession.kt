@@ -8,17 +8,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 类型不同的结果页各自保留原始模型。首载与续页始终落到同一个控制器。 */
-class SearchPage(
-    val controller: PageController<*>,
+class SearchPage<T>(
+    val controller: PageController<T>,
     val load: suspend () -> Unit,
 )
 
-class SearchSession(
+class SearchSession<T>(
     private val launch: (suspend () -> Unit) -> Job,
     val premium: Boolean,
     private val dateRange: (String?) -> Pair<String?, String?>?,
-    private val source: (SearchPlan) -> SearchPage,
+    private val source: (SearchPlan) -> SearchPage<T>,
     private val isLink: (String) -> Boolean,
     private val suggest: suspend (String) -> List<String>,
     private val record: (String) -> Unit = {},
@@ -27,10 +26,11 @@ class SearchSession(
     initialFilters: SearchFilters? = null,
     initialInput: SearchInput = SearchInput(),
 ) {
-    private class Tab {
+    private class Tab<T> {
         val status = MutableStateFlow(TabSearchStatus())
         val updates = status.asStateFlow()
-        var page: SearchPage? = null
+        val page = MutableStateFlow<SearchPage<T>?>(null)
+        val results = page.asStateFlow()
         var first: Job? = null
         var more: Job? = null
 
@@ -39,13 +39,13 @@ class SearchSession(
             more?.cancel()
             first = null
             more = null
-            page?.controller?.reset()
-            page = null
+            page.value?.controller?.reset()
+            page.value = null
             status.value = TabSearchStatus()
         }
     }
 
-    private val tabs = SearchType.entries.associateWith { Tab() }
+    private val tabs = SearchType.entries.associateWith { Tab<T>() }
     private val draft = MutableStateFlow(initialInput)
     private val active = MutableStateFlow(initialType)
     private val criteria = MutableStateFlow(initialFilters ?: SearchFilters())
@@ -62,6 +62,8 @@ class SearchSession(
     private val submitted = MutableStateFlow(plan(initialType)?.savedSnapshot)
     val submittedSearch = submitted.asStateFlow()
 
+    fun results(type: SearchType) = tabs.getValue(type).results
+    fun items(type: SearchType) = tabs.getValue(type).page.value?.controller?.items?.value.orEmpty()
     fun status(type: SearchType) = tabs.getValue(type).updates
 
     fun plan(type: SearchType): SearchPlan? = draft.value.submitted?.let {
@@ -74,7 +76,7 @@ class SearchSession(
         criteria.value = filters
         sync()
         for ((type, tab) in tabs) {
-            if (tab.status.value.phase == TabLoadPhase.LOADING && tab.page == null) prefetch(type)
+            if (tab.status.value.phase == TabLoadPhase.LOADING && tab.page.value == null) prefetch(type)
         }
     }
 
@@ -160,12 +162,12 @@ class SearchSession(
         if (type == active.value) exitSelection()
         tab.reset()
         val target = source(plan)
-        tab.page = target
+        tab.page.value = target
         tab.status.value = TabSearchStatus(plan, TabLoadPhase.LOADING)
         tab.first = launch {
             target.load()
             currentCoroutineContext().ensureActive()
-            if (tab.page === target) {
+            if (tab.page.value === target) {
                 val page = target.controller.state.value
                 val failed = page.failure != null && page.items.isEmpty()
                 tab.status.value = TabSearchStatus(plan, if (failed) TabLoadPhase.ERROR else TabLoadPhase.READY)
@@ -178,7 +180,7 @@ class SearchSession(
         val status = tab.status.value
         if (active.value != type || status.phase != TabLoadPhase.READY || status.isPopularPreview) return
         if (tab.first?.isActive == true || tab.more?.isActive == true) return
-        val page = tab.page ?: return
+        val page = tab.page.value ?: return
         tab.more = launch { page.controller.more() }
     }
 

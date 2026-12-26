@@ -121,7 +121,6 @@ import com.pixiv.reader.core.ui.theme.SystemBarsHost
 import com.pixiv.reader.app.actions.AppCardActions
 import com.pixiv.reader.core.ui.component.actions.CardActionsHost
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
-import com.pixiv.reader.core.ui.component.actions.LocalFavoriteActions
 import com.pixiv.reader.core.ui.component.detail.LocalSharedTransitionScope
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.grid.LocalOnCompactCardChange
@@ -482,7 +481,6 @@ class MainActivity : ComponentActivity() {
                             SharedTransitionLayout(modifier = Modifier.weight(1f).fillMaxSize()) {
                                 CompositionLocalProvider(
                                     LocalSharedTransitionScope provides this,
-                                    LocalFavoriteActions provides favoriteActions,
                                     LocalCaptionLinks provides remember(navigator) {
                                         CaptionLinks(navigator::openIllust, navigator::openNovel, navigator::openUser)
                                     },

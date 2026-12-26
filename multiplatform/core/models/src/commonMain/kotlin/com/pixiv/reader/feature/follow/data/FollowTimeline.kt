@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.follow.data
 
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.core.common.model.PageController
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.Query
 import com.pixiv.reader.core.common.model.PageWindow
 import com.pixiv.reader.core.common.config.FeedFilter
 import kotlinx.coroutines.Job
@@ -143,6 +147,69 @@ fun <T> List<T>.followRows(
 ): List<T> = if (type == FollowType.ALL && author == null) this else filter { row ->
     (type == FollowType.ALL || (type == FollowType.NOVEL) == isNovel(row)) && (author == null || owner(row) == author)
 }
+
+class FollowAuthors<T>(
+    private val launch: (suspend () -> Unit) -> Job,
+    id: (T) -> Long?,
+    private val fetch: suspend (privateOnly: Boolean, cursor: String?) -> PageBatch<T>,
+    visible: ((FeedFilter, T) -> Boolean)? = null,
+) {
+    private val privateOnly = MutableStateFlow(false)
+    val restricted = privateOnly.asStateFlow()
+    private var rules = FeedFilter()
+    private val page = PageController<T>(keyOf = id, accepts = visible?.let { test -> { test(rules, it) } })
+    val state = page.state
+    private var task: Job? = null
+
+    fun select(filter: FeedFilter = rules) {
+        if (filter != rules) {
+            rules = filter
+            reset()
+        }
+        if (page.needsInitialLoad()) more()
+    }
+
+    fun toggle() {
+        privateOnly.value = !privateOnly.value
+        reset()
+        more()
+    }
+
+    private fun reset() {
+        task?.cancel()
+        task = null
+        page.reset()
+    }
+
+    fun more() {
+        if (task?.isActive == true) return
+        val hidden = privateOnly.value
+        task = launch {
+            if (!state.value.hasPage) page.first({ fetch(hidden, null) }, { fetch(hidden, it) })
+            else page.more()
+        }
+    }
+}
+
+fun FollowType.query(author: Long?): Query {
+    val feed = when (this) {
+        FollowType.ALL -> Feed.ALL_FOLLOWING
+        FollowType.NOVEL -> if (author == null) Feed.NOVEL_FOLLOWING else Feed.USER_NOVELS
+        FollowType.ILLUST -> if (author == null) Feed.FOLLOWING else Feed.USER_WORKS
+    }
+    return Query(feed, id = author ?: 0L)
+}
+
+/** 长期未更新的作者可能完全不在关注流里，指定作者后切到他的插画、漫画和小说目录。 */
+fun <A, N, T> followingTimeline(
+    author: Long?,
+    images: (Query) -> FollowStream<A>,
+    novels: (Query) -> FollowStream<N>,
+    merge: (List<A>, List<N>) -> List<T>,
+) = FollowTimeline(
+    images(FollowType.ILLUST.query(author)), novels(FollowType.NOVEL.query(author)),
+    author?.let { images(FollowType.ILLUST.query(it).copy(contentType = "manga")) }, merge,
+)
 
 /** 一个登录窗口内的作者频道。总动态单独保留，筛选变化时旧作者和游标一起作废。 */
 class FollowSession<A, N, T>(

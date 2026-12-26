@@ -5,6 +5,7 @@ extensions.configure<KotlinMultiplatformExtension> {
         dependencies {
             api(project(":core:domain"))
             implementation(project(":core:interaction"))
+            implementation(project(":core:browseui"))
             api(project(":core:components"))
         }
     }

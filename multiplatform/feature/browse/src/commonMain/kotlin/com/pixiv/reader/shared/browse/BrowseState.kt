@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.feature.follow.data.FollowAuthors
 import com.pixiv.reader.feature.bookmark.BookmarkCollection
 import com.pixiv.reader.feature.notification.InboxController
 import com.pixiv.reader.feature.discover.state.SearchType
@@ -14,25 +15,22 @@ import com.pixiv.reader.feature.discover.state.SearchSession
 import com.pixiv.reader.feature.discover.state.SearchDelivery
 import com.pixiv.reader.feature.follow.data.FollowSession
 import com.pixiv.reader.shared.*
-import com.pixiv.reader.shared.design.AppUi
 
 class BrowseState(val initial: Query) {
     var query by mutableStateOf(initial)
     internal val pane = PaneSelection<Work> { left, right -> left.key == right.key }
     val selection get() = pane.selected
     internal var following: Pair<Catalog, FollowSession<Work, Work, Work>>? = null
-    var author by mutableStateOf<Creator?>(null)
+    internal var authors: Pair<Catalog, FollowAuthors<Work>>? = null
     internal var rankings: RankingSession<Work, Results>? = null
     internal var rankingSource: Pair<Catalog, FeedFilter>? = null
-    var privateUsers by mutableStateOf(false)
     val isDiscover get() = initial.page() == BrowsePage.SEARCH
     internal var novelTabApplied = false
     internal val trends = TrendingTags<Trend>()
     internal val trending @Composable get() = trends.tags.collectAsState().value
-    internal var tagsRefresh = 0
     internal var bookmarks: BookmarkCollection<Work>? = null
     internal var bookmarkSource: Triple<Catalog, Pair<Long, Long>, FeedFilter>? = null
-    internal var search: SearchSession? = null
+    internal var search: SearchSession<Work>? = null
     internal var searchSource: Pair<Catalog, FeedFilter>? = null
     internal val historyDelivery = SearchDelivery()
     internal var searchResults: Results? = null
@@ -71,12 +69,7 @@ internal class Results {
     var key: Triple<Query, Catalog, FeedFilter>? = null
     var controller: FeedController? = null
     var inbox: Pair<Triple<Catalog, Long, Long>, InboxController>? = null
-    var hasVisible by mutableStateOf(false)
     var applied = 0
     var localRevision = -1L
     var refresh by mutableIntStateOf(0)
 }
-
-internal fun newController(app: AppUi, query: Query, prefs: Preferences) = FeedController(
-    query, app.catalog, app.library, prefs.feedFilter(query),
-)

@@ -2,13 +2,8 @@ package com.pixiv.reader.feature.watchlist
 
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.network.model.watchWork
-import com.pixiv.reader.shared.Work
-import com.pixiv.reader.core.common.MessageType
-import kotlinx.coroutines.CoroutineStart
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.pixiv.reader.core.common.UiMessage
-import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.data.FeedRepository
@@ -18,7 +13,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 
 @HiltViewModel
 class WatchlistViewModel @Inject constructor(
@@ -52,33 +46,5 @@ class WatchlistViewModel @Inject constructor(
         else seriesRepository.loadMangaCovers(ids, covers)
     }
 
-    fun removeWatchlist(series: Work) {
-        val novel = series.novelSeries
-        val toggle = if (novel) favoriteActions::toggleNovelWatchlist else favoriteActions::toggleMangaWatchlist
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            toggle(series.id, false)
-                .onSuccess {
-                    val current = favoriteActions.watchUndo(series.id, novel)
-                    sendMessage(
-                        UiMessage(
-                            CoreR.string.core_msg_watching_removed,
-                            type = MessageType.INFO,
-                            actionRes = CoreR.string.core_action_undo,
-                            onAction = {
-                                viewModelScope.launch {
-                                    if (current()) {
-                                        toggle(series.id, true).onFailure { reportFailure(it) }
-                                    }
-                                }
-                            },
-                        ),
-                    )
-                }.onFailure { reportFailure(it) }
-        }
-    }
-
-    private suspend fun reportFailure(error: Throwable) {
-        sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
-    }
-
+    val controls = relationControls(favoriteActions)
 }

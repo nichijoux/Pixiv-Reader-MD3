@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.core.interaction.BatchResult
+import com.pixiv.reader.core.interaction.WorkRelations
+import com.pixiv.reader.core.download.selectedWorks
+import com.pixiv.reader.feature.discover.state.SearchSession
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import androidx.compose.foundation.layout.*
@@ -19,6 +24,50 @@ import com.pixiv.reader.core.ui.component.input.PageSelection
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
+
+@Composable
+fun <T> SearchBatchBar(
+    session: SearchSession<T>,
+    selection: PageSelection<Long>,
+    visible: Set<Long>,
+    items: List<T>,
+    work: (T) -> Work,
+    relations: WorkRelations,
+    batch: WorkBatch,
+    defaultPrivate: () -> Boolean,
+    report: suspend (BatchResult<Long>) -> Unit,
+    known: (T) -> Boolean? = { work(it).bookmarked },
+    shown: (Work) -> Work = { it },
+    loadTags: (suspend (Boolean) -> List<String>)? = null,
+    enqueue: ((Set<Long>) -> Unit)? = null,
+    download: (suspend (Work) -> Unit)? = null,
+    downloadHint: String? = null,
+) {
+    fun submit(action: BatchOperation, ids: Set<Long>, draft: BookmarkDraft) {
+        val targets = selectedWorks(items, ids) { work(it).id }
+        relations.submitBatch(
+            batch, action, ids, if (loadTags == null) BookmarkDraft(defaultPrivate()) else draft,
+            target = { shown(work(targets.getValue(it))) },
+            initial = { known(targets.getValue(it)) }, download = download,
+            onRemaining = { remaining ->
+                if (session.selection.value === selection) {
+                    if (remaining.isEmpty()) session.exitSelection() else selection.keys = remaining
+                }
+            },
+            onResult = report,
+        )
+    }
+    BookmarkBatchBar(
+        selection, visible, saved = null, defaultPrivate = defaultPrivate(), loadTags = loadTags,
+        leave = session::exitSelection, batch = batch, downloadHint = downloadHint,
+        onDownload = when {
+            enqueue != null -> ({ ids -> enqueue(ids); session.exitSelection() })
+            download != null -> ({ ids -> submit(BatchOperation.DOWNLOAD, ids, BookmarkDraft(false)) })
+            else -> null
+        },
+        onConfirm = ::submit,
+    )
+}
 
 @Composable
 fun BookmarkBatchBar(

@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 
 enum class WorkPaneKind { ILLUST, NOVEL, SERIES }
 
-class WorkDetailTarget internal constructor(val id: Long, val kind: WorkPaneKind) {
+class WorkDetailTarget(val id: Long, val kind: WorkPaneKind) {
     constructor(work: Work, kind: WorkPaneKind) : this(work.id, kind)
     val isNovel get() = kind == WorkPaneKind.NOVEL
 }

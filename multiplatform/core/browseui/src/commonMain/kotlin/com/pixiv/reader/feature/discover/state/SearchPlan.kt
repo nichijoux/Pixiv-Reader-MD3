@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.feed
+
 enum class TabLoadPhase {
     IDLE,
     LOADING,
@@ -136,6 +139,8 @@ fun buildSearchPlan(
         savedSnapshot = savedSnapshot,
     )
 }
+
+fun SearchPlan.resultsQuery() = Query(type.feed, rawWord, filters = savedSnapshot.filters, request = toRequest())
 
 fun SearchPlan.toRequest() = SearchRequest(
     requestWord = requestWord,

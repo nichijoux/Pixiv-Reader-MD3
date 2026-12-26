@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.follow.state
 
+import com.pixiv.reader.core.common.model.userRequest
+import com.pixiv.reader.feature.follow.data.FollowAuthors
+import com.pixiv.reader.feature.follow.data.followingTimeline
+import com.pixiv.reader.core.ui.state.pageBatch
+import com.pixiv.reader.shared.Query
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Illust
@@ -12,7 +17,6 @@ import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.core.common.model.UserListRequest
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.ui.state.PagedState
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.data.accepts
@@ -22,15 +26,10 @@ import com.pixiv.reader.feature.follow.data.FollowFeedMerger
 import com.pixiv.reader.feature.follow.data.FollowStream
 import com.pixiv.reader.feature.follow.data.FollowSession
 import com.pixiv.reader.feature.follow.data.FollowTimeline
-import com.pixiv.reader.feature.follow.data.FollowType
-import com.pixiv.reader.feature.follow.data.FollowUserSorter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
@@ -50,8 +49,13 @@ class FollowViewModel @Inject constructor(
 
     private val loggedInUid: Long = authors.accountId
 
-    // 跨页重复 ID 会让列表撞 key 崩溃；用户预览无 user 时返回 null（不参与去重）
-    val usersPaged = PagedState<UserPreview>(keySelector = { it.user?.id })
+    val people = FollowAuthors<UserPreview>(
+        launch = { task -> viewModelScope.launch { task() } }, id = { it.user?.id },
+        fetch = { hidden, cursor ->
+            val request = UserListRequest(UserList.FOLLOWING, loggedInUid, loggedInUid, hidden)
+            authors.people(request, cursor).pageBatch()
+        },
+    )
 
     /** 与「我的」页浏览设置共用同一偏好。 */
     val followSortMode: StateFlow<FollowSortMode> =
@@ -59,85 +63,42 @@ class FollowViewModel @Inject constructor(
             viewModelScope, SharingStarted.WhileSubscribed(5000), FollowSortMode.FOLLOW_TIME,
         )
 
-    val users: StateFlow<List<UserPreview>> =
-        combine(usersPaged.items, followSortMode) { list, mode ->
-            FollowUserSorter.sort(list, mode)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    private val session = FollowSession(
+    val session = FollowSession(
         launch = { task -> viewModelScope.launch { task() } },
         create = ::newTimeline,
         authorLimit = 0,
     )
-    val timeline = session.timeline
-    val selectedUserId = session.selectedUserId
-
-    /** 左列关注画师可见性：`"public"` 公开关注 / `"private"` 悄悄关注。 */
-    private val _followRestrict = MutableStateFlow("public")
-    val followRestrict: StateFlow<String> = _followRestrict.asStateFlow()
-
     init {
         if (loggedInUid > 0L) {
-            loadUsers()
+            people.select()
             viewModelScope.launch {
                 userPreferences.feedFilter.map { it.withoutNovelLanguage() }.distinctUntilChanged().collect {
-                    session.select(selectedUserId.value, it)
+                    session.select(session.selectedUserId.value, it)
                 }
             }
         }
     }
 
-    private fun loadUsers() {
-        val restrict = _followRestrict.value
-        viewModelScope.launch {
-            if (restrict == _followRestrict.value) {
-                val request = UserListRequest(UserList.FOLLOWING, loggedInUid, loggedInUid, restrict == "private")
-                usersPaged.loadInitial({ authors.people(request, null) }, { authors.people(request, it) })
-            }
-        }
-    }
-
     private fun newTimeline(uid: Long?, rules: FeedFilter): FollowTimeline<Illust, Novel, FollowFeedItem> {
-        fun images(manga: Boolean) = FollowStream<Illust>(
+        fun images(query: Query) = FollowStream<Illust>(
             Illust::id, { it.id > 0 && (uid == null || it.user?.id == uid) && rules.accepts(it) },
         ) { cursor ->
             val page = when {
-                uid != null -> authors.artwork(
-                    UserListRequest(if (manga) UserList.MANGA else UserList.ILLUSTRATIONS, uid, loggedInUid), cursor,
-                )
+                uid != null -> authors.artwork(requireNotNull(query.userRequest(loggedInUid)), cursor)
                 else -> feeds.home(HomeFeed.FOLLOW, cursor)
             }
             page.items.orEmpty().filterNotNull() to page.nextPageUrl
         }
-        val books = FollowStream<Novel>(
+        fun books(query: Query) = FollowStream<Novel>(
             Novel::id, { it.id > 0 && (uid == null || it.user?.id == uid) && rules.accepts(it) },
         ) { cursor ->
             val page = when {
-                uid != null -> authors.books(UserListRequest(UserList.NOVELS, uid, loggedInUid), cursor)
+                uid != null -> authors.books(requireNotNull(query.userRequest(loggedInUid)), cursor)
                 else -> feeds.novels(NovelChannel.FOLLOW, cursor, includePrivate = true)
             }
             page.items.orEmpty().filterNotNull() to page.nextPageUrl
         }
-        return FollowTimeline(images(false), books, uid?.let { images(true) }, FollowFeedMerger::merge)
-    }
-
-    fun request(type: FollowType, refresh: Boolean = false) = session.request(type, refresh)
-
-    fun toggleFollowRestrict() {
-        val next = if (_followRestrict.value == "public") "private" else "public"
-        _followRestrict.value = next
-        if (selectedUserId.value != null) {
-            selectUser(null)
-        }
-        usersPaged.reset()
-        loadUsers()
-    }
-
-    fun selectUser(userId: Long?) = session.select(userId)
-
-    fun loadMoreUsers() {
-        if (!usersPaged.hasPage.value && usersPaged.error.value != null) loadUsers()
-        else viewModelScope.launch { usersPaged.loadMore() }
+        return followingTimeline(uid, ::images, ::books, FollowFeedMerger::merge)
     }
 
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =

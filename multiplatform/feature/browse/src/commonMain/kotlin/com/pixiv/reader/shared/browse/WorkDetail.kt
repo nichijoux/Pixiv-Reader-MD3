@@ -1,12 +1,12 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.feature.illust.WorkControls
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.detail.state.DetailController
 import com.pixiv.reader.core.detail.state.DetailSeries
 import com.pixiv.reader.core.detail.state.DetailSnapshot
 import com.pixiv.reader.core.detail.state.RelatedWorks
 import com.pixiv.reader.core.detail.state.detailType
-import com.pixiv.reader.core.ui.component.detail.DetailControls
 import com.pixiv.reader.core.ui.component.detail.DetailWithComments
 import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.clickable
@@ -97,7 +97,6 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
         controller.related?.filter(filter)
     }
     var menu by remember(seed.key, session.generation) { mutableStateOf(false) }
-    var favorite by remember(seed.key, session.generation) { mutableStateOf(false) }
     var download by remember(seed.key, session.generation) { mutableStateOf(false) }
     val work = app.shown(loaded ?: seed)
     val blocked = !work.allowedBy(prefs)
@@ -110,28 +109,24 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
         return
     }
     val listState = rememberLazyListState()
-    val watching = app.watchState(work.seriesId, book, state.series?.watching == true)
-    val author = work.creator
-    val controls = DetailControls(
-        work.bookmarked, app.busy(work), app.privateBookmark(work), author.followed,
-        author.id <= 0 || author.id == session.active?.uid || app.busy("follow:${author.id}"), watching,
-        bookmark = { app.bookmark(work, !work.bookmarked, prefs.privateFavorites) },
-        edit = { favorite = true }, follow = { app.follow(author) },
-        toggleWatch = { work.seriesId?.let { app.watch(it, book, !watching.isOn) } },
-    )
+    val actions = key(controller, seed.key, blocked) {
+        val scope = rememberCoroutineScope()
+        remember { WorkControls(app.controls, { app.library.preferences.value.privateFavorites }, app.catalog::bookmarkTags, scope = scope) }
+    }
+    LaunchedEffect(actions, loaded, seed) {
+        actions.bind((loaded ?: seed).takeIf { content && !blocked })
+    }
     DetailWithComments(
         work.key, openComments = {},
         comments = { onClose -> CommentPane(work, inline = onRelated != null, onClose = onClose) },
     ) { showComments ->
-        if (favorite) BookmarkDialog(work) { favorite = false }
+        actions.Editor()
         if (download) {
             if (work.isNovel) NovelExportSheet(work, exports, seriesPage = false) { download = false }
             else DownloadDialog(work) { download = false }
         }
-        LaunchedEffect(work.key, work.bookmarked) {
-            if (!blocked && content && work.bookmarked) app.loadBookmarkPrivacy(work)
-        }
         if (content && !blocked) {
+            val controls = actions.controls(state.series?.watching == true)
             if (book) NovelDetail(
                 work, state, seed, controls, listState, exports, onRelated, onSeries, close,
                 onDownload = { download = true }, onComments = showComments, onRetry = controller::reload,
@@ -153,8 +148,6 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
                         Box {
                             Action(Icons.Filled.MoreVert, Res.string.illust_cd_more) { menu = true }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                if (content && !blocked) DropdownMenuItem(text = { Text(stringResource(Res.string.desktop_bookmark_options)) },
-                                    onClick = { menu = false; favorite = true })
                                 work.link?.let { url ->
                                     DropdownMenuItem(text = { Text(stringResource(Res.string.card_action_copy_link)) }, onClick = {
                                         menu = false

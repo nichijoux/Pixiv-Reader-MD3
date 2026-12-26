@@ -1,7 +1,13 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.interaction.FilterTarget
+import com.pixiv.reader.core.interaction.RelationControls
+import com.pixiv.reader.core.interaction.LocalActions
+import com.pixiv.reader.core.interaction.RemoteBlocks
+import com.pixiv.reader.core.data.UserBlocks
+import com.pixiv.reader.core.data.CsrfUnavailableException
+import com.pixiv.reader.core.common.model.optional
 import com.pixiv.reader.shared.PageActions
-import com.pixiv.reader.shared.Feed
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -45,16 +51,13 @@ fun <T : Any, P : Any> UserProfilePage(
     profile: DetailSnapshot<Work>,
     pages: UserPages<T>,
     isSelf: Boolean,
-    isFollowed: Boolean,
-    isFollowing: Boolean,
     isLocalBlocked: Boolean,
-    isBlocked: Boolean,
-    isBlocking: Boolean,
+    controls: RelationControls,
+    local: LocalActions,
+    blocks: RemoteBlocks,
+    source: UserBlocks,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    toggleFollow: (privateOnly: Boolean) -> Unit,
-    toggleBlock: () -> Unit,
-    toggleLocalBlock: () -> Unit,
     onOpenCover: (String) -> Unit,
     navigation: PageActions,
     formatCount: (Long) -> String,
@@ -65,11 +68,49 @@ fun <T : Any, P : Any> UserProfilePage(
     detailPane: @Composable () -> Unit,
     batch: @Composable (AuthorInfo, () -> Unit) -> Unit,
     messages: @Composable () -> Unit = {},
+    webVersion: Any = Unit,
 ) {
     val user = profile.work?.takeUnless { it.muted }?.authorInfo?.takeIf { it.id == pages.target }
     val selected = pane.selected.takeIf { user != null }
-    val onOpenUserBookmarks = { navigation.openList(Feed.BOOKMARKS, pages.target) }
-    val onOpenUserFollowing = { navigation.openList(Feed.FOLLOWING_USERS, pages.target) }
+    val author = profile.work?.creator
+    val id = pages.target
+    val blockStates by blocks.states.collectAsState()
+    var available by remember(id, webVersion) { mutableStateOf(false) }
+    val isBlocked = available && blockStates[id]?.isOn == true
+    val isBlocking = !available || blockStates[id]?.inFlight == true
+    LaunchedEffect(id, source, isSelf, webVersion, user != null) {
+        available = false
+        if (user != null && !isSelf) available = optional {
+            blocks.load(id) { source.isUserBlocked(id) }
+        } != null
+    }
+
+    fun toggleBlock() {
+        if (isBlocking || isSelf || user == null) return
+        val enabled = !isBlocked
+        controls.submit(failed = { error ->
+            if (error is CsrfUnavailableException) {
+                available = false
+                controls.error(Res.string.user_csrf_unavailable)
+            } else controls.error(Res.string.user_block_failed)
+        }) {
+            blocks.change(id, enabled) { source.changeUserBlock(id, enabled) }.getOrThrow()
+            controls.success(if (enabled) Res.string.user_blocked else Res.string.user_unblocked_user)
+        }
+    }
+
+    fun toggleLocalBlock() {
+        if (id <= 0L || isSelf) return
+        val enabled = !isLocalBlocked
+        controls.submit {
+            if (local.filter(FilterTarget.Author(id, author?.name), enabled) != null) {
+                controls.success(if (enabled) Res.string.user_local_blocked else Res.string.user_local_unblocked)
+            }
+        }
+    }
+
+    val onOpenUserBookmarks = { navigation.openList(UserList.BOOKMARKS.feed, pages.target) }
+    val onOpenUserFollowing = { navigation.openList(UserList.FOLLOWING.feed, pages.target) }
     var showBatchSheet by rememberSaveable(pages.target) { mutableStateOf(false) }
     var showBlockConfirm by remember(user?.id, isBlocked) { mutableStateOf(false) }
     LaunchedEffect(user?.id) { if (user == null) pane.close() }
@@ -100,7 +141,7 @@ fun <T : Any, P : Any> UserProfilePage(
                 isSelf = isSelf,
                 isLocalBlocked = isLocalBlocked,
                 confirmedZeroWorks = confirmedZeroWorks,
-                onToggleLocalBlock = toggleLocalBlock,
+                onToggleLocalBlock = ::toggleLocalBlock,
                 onDownload = openBatch.takeIf { actions.isEmpty() },
             )
         },
@@ -121,15 +162,17 @@ fun <T : Any, P : Any> UserProfilePage(
                         actions = actions,
                         onSelect = { tab, manga -> pages.select(tab.list(manga)) },
                         profile = {
+                            val creator = checkNotNull(author)
+                            val follow = controls.followState(creator)
                             UserProfileRow(
                                 user = detail,
                                 isSelf = isSelf,
-                                isFollowed = isFollowed,
-                                isFollowing = isFollowing,
+                                isFollowed = follow.isOn,
+                                isFollowing = !controls.canFollow(creator),
                                 isBlocked = isBlocked,
                                 isBlocking = isBlocking,
-                                onToggleFollow = { toggleFollow(false) },
-                                onFollowPrivately = { toggleFollow(true) },
+                                onToggleFollow = { controls.follow(creator, profile = true) },
+                                onFollowPrivately = { controls.follow(creator, privateOnly = true, profile = true) },
                                 onToggleBlock = {
                                     if (isBlocked) toggleBlock() else showBlockConfirm = true
                                 },

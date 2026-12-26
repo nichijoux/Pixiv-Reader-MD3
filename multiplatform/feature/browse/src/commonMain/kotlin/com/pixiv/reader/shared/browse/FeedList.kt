@@ -1,7 +1,5 @@
 package com.pixiv.reader.shared.browse
 
-import com.pixiv.reader.core.ui.component.input.PageSelection
-import com.pixiv.reader.feature.discover.ui.SearchResultList
 import com.pixiv.reader.feature.user.ui.StoredEmpty
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.*
@@ -20,7 +18,6 @@ import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.list.*
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.feature.discover.state.SearchSession
 import com.pixiv.reader.feature.novel.ui.NovelFeedSkeleton
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -46,10 +43,6 @@ internal fun Results.controllerFor(app: AppUi, query: Query, filters: FeedFilter
     return checkNotNull(controller)
 }
 
-// collectAsState 在换流时会暂留上一个值，切换过滤规则的首帧必须直接取新控制器。
-@Composable
-internal fun FeedController.collectFeedState() = key(this) { state.collectAsState() }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FeedList(
@@ -59,9 +52,6 @@ internal fun FeedList(
     open: (Work) -> Unit,
     modifier: Modifier = Modifier,
     empty: StringResource = Res.string.home_empty,
-    selection: PageSelection<Long>? = null,
-    currentPage: Boolean = true,
-    search: SearchSession? = null,
 ) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
@@ -70,33 +60,14 @@ internal fun FeedList(
     val controller = rememberFeedController(query, prefs, results)
     val state by key(controller) { controller.pages.state.collectAsState() }
     val scope = rememberCoroutineScope()
-    val searchType = query.feed.searchTypeOrNull()
     val reload: () -> Unit = { controller.request(scope, refresh = true) }
-    if (search == null) LaunchedEffect(controller, currentPage, results.refresh, if (local) revision else 0) {
-        if (currentPage) {
-            controller.request(scope, results.refresh != results.applied || local && results.localRevision != revision)
-            results.localRevision = revision
-            results.applied = results.refresh
-        }
+    LaunchedEffect(controller, results.refresh, if (local) revision else 0) {
+        controller.request(scope, results.refresh != results.applied || local && results.localRevision != revision)
+        results.localRevision = revision
+        results.applied = results.refresh
     }
 
-    val items = state.items
-    LaunchedEffect(results, items.isNotEmpty()) { results.hasVisible = items.isNotEmpty() }
-    val selecting = selection != null
-    val menu = remember(query) { WorkMenu(stored = local) }
-    WorkMenuHost(menu)
-    val page = state.asPage(currentPage, stringResource(Res.string.load_more_failed_retry), items)
-    @Composable
-    fun Card(work: Work, checked: Boolean, toggle: (() -> Unit)?, cardModifier: Modifier = Modifier) {
-        val highlighted = if (toggle != null) checked else selected?.key == work.key
-        FeedCard(work, menu, prefs, highlighted, toggle, open, cardModifier)
-    }
-    if (search != null && searchType != null) {
-        SearchResultList(search, searchType, page, Work::id, selection,
-            grid = results.grid, list = results.list, pinch = true,
-        ) { work, _, itemModifier, checked, toggle -> Card(work, checked, toggle, itemModifier) }
-        return
-    }
+    val page = state.asPage(errorLabel = stringResource(Res.string.load_more_failed_retry))
     val images = when (query.feed) {
         Feed.HISTORY, Feed.LATER -> query.contentType == "illust"
         Feed.HOME, Feed.FOLLOWING, Feed.MANGA,
@@ -146,11 +117,10 @@ internal fun FeedList(
             contentPadding = padding,
             verticalSpacing = if (images) Spacing.sm else Spacing.smPlus,
             pinchEnabled = images,
-            selecting = selecting,
             prefetchDistance = if (images) 8 else 5,
             onLoadMore = more,
         ) { work, _ ->
-            Card(work, false, null)
+            FeedCard(work, prefs, selected?.key == work.key, null, open, stored = local)
         }
     }
 }

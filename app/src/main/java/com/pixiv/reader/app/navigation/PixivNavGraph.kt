@@ -1,5 +1,8 @@
 package com.pixiv.reader.app.navigation
 
+import com.pixiv.reader.core.common.model.UserList
+import com.pixiv.reader.feature.user.ui.UserChildRoute
+import com.pixiv.reader.feature.discover.ui.ArtworkRankingRoute
 import androidx.activity.compose.LocalActivity
 import android.content.Intent
 import android.content.res.Configuration
@@ -54,16 +57,10 @@ import com.pixiv.reader.core.ui.theme.pixivNavPopExit
 import com.pixiv.reader.feature.auth.AuthRoute
 import com.pixiv.reader.feature.bookmark.BookmarkRoute
 import com.pixiv.reader.core.comment.ui.CommentListRoute
-import com.pixiv.reader.feature.discover.ui.AiRankingRoute
-import com.pixiv.reader.feature.discover.ui.EraRankingRoute
 import com.pixiv.reader.feature.discover.ui.PixivisionRoute
 import com.pixiv.reader.feature.discover.ui.ReverseSearchRoute
 import com.pixiv.reader.feature.discover.ui.UserRankingRoute
-import com.pixiv.reader.feature.discover.ui.WallpaperRankingRoute
-import com.pixiv.reader.feature.illust.IllustBookmarkUsersRoute
 import com.pixiv.reader.feature.illust.IllustDetailRoute
-import com.pixiv.reader.feature.manga.IllustRankingRoute
-import com.pixiv.reader.feature.manga.MangaRankingRoute
 import com.pixiv.reader.feature.manga.MangaSeriesRoute
 import com.pixiv.reader.feature.notification.NotificationRoute
 import com.pixiv.reader.feature.novel.ui.NovelDetailRoute
@@ -84,8 +81,6 @@ import com.pixiv.reader.feature.user.ui.StoredCardsRoute
 import com.pixiv.reader.feature.user.ui.LocalIllustRoute
 import com.pixiv.reader.feature.user.ui.MeSettingsCategory
 import com.pixiv.reader.feature.user.ui.MeSettingsRoute
-import com.pixiv.reader.feature.user.ui.UserBookmarksRoute
-import com.pixiv.reader.feature.user.ui.UserFollowingRoute
 import com.pixiv.reader.feature.user.ui.UserRoute
 import com.pixiv.reader.feature.viewer.ViewerRoute
 import com.pixiv.reader.feature.watchlist.WatchlistRoute
@@ -285,7 +280,7 @@ fun PixivNavGraph(
             }
         }
         composable<BookmarkUsersDestination> {
-            IllustBookmarkUsersRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
+            UserChildRoute(UserList.BOOKMARK_USERS, navigator::back, navigator)
         }
         composable<ViewerDestination> {
             ViewerRoute(onBack = navigator::back)
@@ -373,14 +368,10 @@ fun PixivNavGraph(
             )
         }
         heroComposable<UserBookmarksDestination> {
-            UserBookmarksRoute(
-                onBack = navigator::back,
-                onOpenIllust = navigator::openIllust,
-                onOpenUser = navigator::openUser,
-            )
+            UserChildRoute(UserList.BOOKMARKS, navigator::back, navigator)
         }
         composable<UserFollowingDestination> {
-            UserFollowingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
+            UserChildRoute(UserList.FOLLOWING, navigator::back, navigator)
         }
         heroComposable<NovelSeriesDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://series/{seriesId}" }),
@@ -512,7 +503,9 @@ fun PixivNavGraph(
                         onOpenReader = navigator::openReader,
                     )
                 }
-                else -> heroComposable(route) { IllustrationBoard(board, navigator) }
+                else -> heroComposable(route) {
+                    ArtworkRankingRoute(board, navigator, navigator::back, navigator::openViewer)
+                }
             }
         }
         fanboxGraph(navigator)
@@ -633,22 +626,5 @@ private fun NavGraphBuilder.heroComposable(
         CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
             content(entry)
         }
-    }
-}
-
-@Composable
-private fun IllustrationBoard(board: RankingBoard, navigator: AppNavigator) {
-    val back = navigator::back
-    val illust = navigator::openIllust
-    val user = navigator::openUser
-    val viewer = navigator::openViewer
-    val search = navigator::searchIllustTag
-    when (board) {
-        RankingBoard.AI -> AiRankingRoute(back, illust, user, viewer, search)
-        RankingBoard.ERA -> EraRankingRoute(back, illust, user, viewer, search)
-        RankingBoard.WALLPAPER -> WallpaperRankingRoute(back, illust, user, viewer, search)
-        RankingBoard.MANGA -> MangaRankingRoute(back, illust, user, viewer, search)
-        RankingBoard.ILLUST -> IllustRankingRoute(back, illust, user, viewer, search)
-        RankingBoard.USERS, RankingBoard.NOVEL -> error("非插画榜单 $board")
     }
 }

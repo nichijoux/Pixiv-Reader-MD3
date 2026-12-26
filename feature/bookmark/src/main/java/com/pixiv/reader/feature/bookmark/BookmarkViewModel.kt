@@ -47,9 +47,7 @@ class BookmarkViewModel @Inject constructor(
             pixivRepository.request { userEntries(request, cursor, ::UserEntry) }
         },
         save = { row, enabled, draft ->
-            favoriteActions.setBookmark(
-                row.work.isNovel, row.work.id, enabled, draft, previous = row.work.bookmarked,
-            ).getOrThrow()
+            favoriteActions.save(row.work, enabled, draft).getOrThrow()
         },
     )
 

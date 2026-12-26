@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import com.pixiv.reader.core.ui.component.image.UgoiraPlayback
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import androidx.compose.foundation.layout.statusBarsPadding
-import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
@@ -45,14 +44,11 @@ fun ViewerRoute(
 ) {
     val content by viewModel.content.collectAsStateWithLifecycle()
     val display by viewModel.display.collectAsStateWithLifecycle()
-    val bookmarkState by viewModel.bookmarkState.collectAsStateWithLifecycle()
     val orientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
     val volumeKeyPaging by viewModel.volumeKeyPaging.collectAsStateWithLifecycle()
     val tapPaging by viewModel.tapPaging.collectAsStateWithLifecycle()
     val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
     val haptic = rememberHapticCue()
-    val bookmarkEditorOpen by viewModel.bookmarkEditor.isOpen.collectAsStateWithLifecycle()
-    val editorSaving by viewModel.isEditorSaving.collectAsStateWithLifecycle()
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
     val pages = (content as? LoadState.Content)?.data
@@ -74,13 +70,12 @@ fun ViewerRoute(
         display = display,
         tapPaging = tapPaging,
         volumePaging = volumeKeyPaging,
-        editorOpen = bookmarkEditorOpen,
+        bookmarks = viewModel.bookmarks,
+        bookmarkFailed = viewModel::bookmarkFailed,
+        bookmarkSaved = viewModel::bookmarkSaved,
         showHints = !gestureHintComplete,
         onDismissHint = viewModel::dismissGestureHint,
         onBack = onBack,
-        shown = { it.copy(bookmarked = bookmarkState.isOn) },
-        onBookmark = { viewModel.toggleBookmark() },
-        onEdit = { viewModel.bookmarkEditor.open() },
         onDownload = { _, index -> viewModel.download(index) },
         onExport = { _, format -> viewModel.downloadGif(format) },
         onWallpaper = viewModel::wallpaper,
@@ -149,10 +144,4 @@ fun ViewerRoute(
             ),
         )
     }
-
-    BookmarkEditSheet(
-        editor = viewModel.bookmarkEditor,
-        saving = editorSaving,
-        onConfirm = viewModel::saveBookmarkEditor,
-    )
 }

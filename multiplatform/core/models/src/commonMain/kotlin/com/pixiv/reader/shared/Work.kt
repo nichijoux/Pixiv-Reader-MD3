@@ -4,6 +4,17 @@ import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.network.model.InboxItem
 
+fun bookmarkWork(id: Long, novel: Boolean) = Work(id, if (novel) Kind.NOVEL else Kind.ILLUST, "", Creator(0, ""))
+
+data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>, val bookmarked: Boolean = true)
+
+interface RelationSource {
+    suspend fun bookmarkDetails(work: Work): BookmarkDetails
+    suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean = false, tags: List<String> = emptyList())
+    suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean = false)
+    suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean)
+}
+
 data class MutedHistory(val users: List<AuthorInfo?> = emptyList(), val tags: List<String> = emptyList())
 
 enum class Kind { ILLUST, MANGA, UGOIRA, NOVEL, USER, SERIES, ARTICLE, COMIC, FANBOX }
@@ -54,10 +65,30 @@ data class Work(
 ) {
     val key: String get() = notificationId?.let { "notification:$it" }
         ?: if (kind == Kind.SERIES && novelSeries) "novel-series:$id" else "$kind:$id"
-    val blockKey: String get() = (if (isNovel) "novel:" else "illust:") + id
+    val targetType: String get() = if (isNovel) "novel" else "illust"
+    val blockKey: String get() = "$targetType:$id"
     val isNovel get() = kind == Kind.NOVEL
     val isImage get() = kind == Kind.ILLUST || kind == Kind.MANGA || kind == Kind.UGOIRA
 }
+
+fun NovelCardData.cardWork(
+    creator: Creator = Creator(authorId, authorName.orEmpty(), authorAvatarUrl),
+    image: String? = coverUrl,
+    description: String = "",
+    detailTags: List<String> = tags.orEmpty(),
+    pages: Int = 1,
+    views: Int = 0,
+    hidden: Boolean = false,
+    language: String? = null,
+) = Work(
+    id, Kind.NOVEL, title.orEmpty(), creator, image,
+    caption = description, tags = detailTags, date = publishDate.orEmpty(), pageCount = pages,
+    wordCount = wordCount, favorites = favoriteCount, views = views,
+    bookmarked = isFavorite, seriesId = seriesId, seriesTitle = seriesTitle,
+    adult = isR18, ai = isAi, muted = serverMuted || hidden,
+    link = "https://www.pixiv.net/novel/show.php?id=$id",
+    cardTags = tags.orEmpty(), cardCover = coverUrl, language = language,
+)
 
 fun Work.novelCard() = NovelCardData(
     id = id, title = title, coverUrl = cardCover ?: cover,

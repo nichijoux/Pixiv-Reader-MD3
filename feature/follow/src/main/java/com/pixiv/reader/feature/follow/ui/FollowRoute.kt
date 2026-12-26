@@ -1,34 +1,29 @@
 package com.pixiv.reader.feature.follow.ui
 
+import com.pixiv.reader.feature.follow.data.FollowUserSorter
+import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.ui.MixedWorkDetailPane
 import com.pixiv.reader.core.comment.ui.NovelPaneSlot
 import com.pixiv.reader.core.comment.ui.SeriesPaneSlot
-import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
-import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.feature.follow.R
 import com.pixiv.reader.feature.follow.data.FollowFeedMerger
 import com.pixiv.reader.feature.follow.data.FollowFeedItem
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.feature.follow.data.FollowState
-import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.feature.follow.state.FollowViewModel
 
 /**
@@ -46,67 +41,37 @@ fun FollowRoute(
     seriesDetailPane: SeriesPaneSlot,
     viewModel: FollowViewModel = hiltViewModel(),
 ) {
-    val windowClass = currentWindowSizeClass()
-
     val pane = rememberWorkDetailState()
-
-    val users by viewModel.users.collectAsStateWithLifecycle()
-    val selectedUserId by viewModel.selectedUserId.collectAsStateWithLifecycle()
-    val followRestrict by viewModel.followRestrict.collectAsStateWithLifecycle()
-    val usersLoading by viewModel.usersPaged.isLoading.collectAsStateWithLifecycle()
-    val usersError by viewModel.usersPaged.error.collectAsStateWithLifecycle()
-    val usersMore by viewModel.usersPaged.hasMore.collectAsStateWithLifecycle()
-    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
-    val snapshot = key(timeline) { timeline?.state?.collectAsStateWithLifecycle()?.value } ?: FollowState()
     val filter = LocalContentFilter.current
-
-    ListDetailScaffold(
-        selected = pane.selected,
-        onClose = pane::close,
-        onBack = pane::back,
-        // 预留瀑布流单列宽度，保证窄平板竖屏也可打开右栏。
-        minListWidth = 240.dp,
-        leading = {
-            FollowUserColumn(
-                users = remember(users) { users.mapNotNull { it.user }.distinctBy { it.id } },
-                id = { it.id },
-                name = { it.name.orEmpty() },
-                avatar = { it.profile_image_urls?.best() },
-                selectedUserId = selectedUserId,
-                followRestrict = followRestrict,
-                isLoadingUsers = usersLoading,
-                windowClass = windowClass,
-                onSelectUser = { pane.close(); viewModel.selectUser(it) },
-                onToggleFollowRestrict = { pane.close(); viewModel.toggleFollowRestrict() },
-                hasMore = usersMore,
-                retryLabel = if (usersError == null) null else stringResource(com.pixiv.reader.core.ui.R.string.retry),
-                onLoadMoreUsers = viewModel::loadMoreUsers,
-            )
-        },
-        listContent = { detailPaneEnabled ->
-            val pager = rememberPagerState { FollowType.entries.size }
-            FollowTimelinePages(
-                pager, snapshot, selectedUserId, filter, FollowFeedMerger::filter, { it.key }, viewModel::request,
-                scrollToTopKey = reselectKey,
-                visible = if (!filter.isActive) null else ({ item ->
-                    when (item) {
-                        is FollowFeedItem.IllustItem -> filter.accepts(item.illust)
-                        is FollowFeedItem.NovelItem -> filter.accepts(item.novel)
-                    }
-                }),
-            ) { item, visible ->
-                FollowFeedItemCard(
-                    item, visible, Modifier.fillMaxWidth(), onSearchTag,
-                    onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, detailPaneEnabled, pages::openIllust) },
-                    onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, pages::openNovel) },
-                    onOpenUser = pages::openUser,
-                    onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, pages::openSeries) },
-                    onToggleIllustFavorite = viewModel::toggleIllustFavorite,
-                    onToggleNovelFavorite = viewModel::toggleNovelFavorite,
-                )
+    val sort by viewModel.followSortMode.collectAsStateWithLifecycle()
+    FollowScreen(
+        pane, viewModel.session, viewModel.people,
+        creators = { users ->
+            remember(users, sort) {
+                FollowUserSorter.sort(users, sort).mapNotNull { row ->
+                    row.user?.let { Creator(it.id, it.name.orEmpty(), it.profile_image_urls?.best()) }
+                }
             }
         },
-        detailPane = {
+        filterKey = filter, rows = FollowFeedMerger::filter, itemKey = { it.key }, reselect = reselectKey,
+        visible = if (!filter.isActive) null else ({ item ->
+            when (item) {
+                is FollowFeedItem.IllustItem -> filter.accepts(item.illust)
+                is FollowFeedItem.NovelItem -> filter.accepts(item.novel)
+            }
+        }),
+        item = { item, visible, dual ->
+            FollowFeedItemCard(
+                item, visible, Modifier.fillMaxWidth(), onSearchTag,
+                onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, dual, pages::openIllust) },
+                onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, dual, pages::openNovel) },
+                onOpenUser = pages::openUser,
+                onOpenSeries = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) },
+                onToggleIllustFavorite = viewModel::toggleIllustFavorite,
+                onToggleNovelFavorite = viewModel::toggleNovelFavorite,
+            )
+        },
+        detail = {
             Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                 MixedWorkDetailPane(
                     pane, stringResource(R.string.follow_detail_placeholder), pages::openUser, onOpenViewer,

@@ -1,12 +1,11 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.data.UserBlocks
 import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.FanboxSource
-
-data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>, val bookmarked: Boolean = true)
 
 data class Trend(val term: String, val label: String)
 
@@ -41,7 +40,7 @@ class SearchImage(val name: String, val jpeg: ByteArray)
 typealias SourceResults = com.pixiv.reader.core.network.search.SourceResults
 typealias SourceSearchException = com.pixiv.reader.core.network.search.SourceSearchException
 
-interface Catalog {
+interface Catalog : RelationSource, UserBlocks {
     suspend fun fetch(query: Query, cursor: String? = null): Page<Work>
     suspend fun detail(work: Work): Work
     val premium: Boolean
@@ -51,19 +50,13 @@ interface Catalog {
     suspend fun trending(): List<Trend>
     suspend fun suggestions(word: String): List<String>
     suspend fun searchOptions(): SearchOptions
-    suspend fun bookmarkDetails(work: Work): BookmarkDetails
     suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean): List<String>
-    suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean = false, tags: List<String> = emptyList())
-    suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean = false)
     suspend fun mutedHistory(): MutedHistory
-    suspend fun isUserBlocked(id: Long): Boolean?
-    suspend fun changeUserBlock(id: Long, blocked: Boolean)
     suspend fun fillSeries(
         target: MutableStateFlow<Map<Long, SeriesDetailInfo>>,
         ids: List<Long>,
         novels: Boolean,
     )
-    suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean)
     suspend fun marker(novelId: Long): Int?
     suspend fun mark(novelId: Long, page: Int?)
     suspend fun comments(work: Work, cursor: String? = null, parentId: Long? = null): Page<Comment>

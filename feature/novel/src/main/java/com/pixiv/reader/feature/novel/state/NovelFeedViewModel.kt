@@ -1,9 +1,11 @@
 package com.pixiv.reader.feature.novel.state
 
+import com.pixiv.reader.core.common.model.ChannelFeeds
+import com.pixiv.reader.core.common.model.FeedChannel
+import com.pixiv.reader.core.common.model.PageController
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.WatchlistSeries
-import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.MessageType
@@ -42,15 +44,23 @@ class NovelFeedViewModel @Inject constructor(
     actions: LocalActions,
 ) : MessageViewModel() {
 
-    private var rules: FeedFilter? = null
-    private var followRules: FeedFilter? = null
-    private var selected: NovelChannel? = null
+    val channels = ChannelFeeds<NovelChannel, Novel>(
+        viewModelScope, listOf(NovelChannel.RECOMMEND, NovelChannel.FOLLOW), initial = null,
+        rules = { channel, rules -> channel.filter(rules) }, failed = { _, _ -> refreshFailed() },
+    ) { channel, rules ->
+        val cached = channel == NovelChannel.RECOMMEND
+        FeedChannel(
+            PageController(accepts = { rules.accepts(it) }, keyOf = Novel::id),
+            restore = if (!cached) null else ({
+                feeds.restoreNovels(rules)?.let { (items, next) -> PageBatch(items, next) }
+            }),
+            save = if (!cached) null else ({ items, next -> feeds.saveNovels(rules, items, next) }),
+            fetch = { feeds.novels(channel, it).pageBatch() },
+        )
+    }
     private val requests = FeedRequests<NovelChannel>()
     val refreshing = requests.refreshing
-    val feed = PagedState<Novel>(accepts = { rules?.accepts(it) == true }, keySelector = Novel::id)
     val reading = ReadingShelf(viewModelScope, novels, actions, libraryEdits, userPreferences.blockedTargets)
-
-    val follow = PagedState<Novel>(accepts = { followRules?.accepts(it) == true }, keySelector = Novel::id)
 
     val watchStates = favoriteActions.novelWatchlist
     val watchlist = PagedState<WatchlistSeries>(keySelector = { it.id })
@@ -64,27 +74,13 @@ class NovelFeedViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelLanguageFilter.ALL)
 
     init {
-        viewModelScope.launch {
-            userPreferences.feedFilter.collect { filter ->
-                for (channel in listOf(NovelChannel.RECOMMEND, NovelChannel.FOLLOW)) {
-                    val next = channel.filter(filter)
-                    val previous = if (channel == NovelChannel.RECOMMEND) rules else followRules
-                    if (previous == next) continue
-                    requests.cancel(channel)
-                    if (channel == NovelChannel.RECOMMEND) rules = next else followRules = next
-                    pagedFor(channel).reset()
-                    if (selected == channel) load(channel)
-                }
-            }
-        }
+        viewModelScope.launch { userPreferences.feedFilter.collect(channels::bind) }
     }
 
     fun select(channel: NovelChannel) {
-        selected = channel
-        load(channel)
+        channels.select(channel.takeUnless { it == NovelChannel.WATCHLIST })
+        if (channel == NovelChannel.WATCHLIST) load(channel)
     }
-
-    internal fun pagedFor(channel: NovelChannel) = if (channel == NovelChannel.RECOMMEND) feed else follow
 
     private suspend fun refreshFailed() {
         sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
@@ -102,25 +98,13 @@ class NovelFeedViewModel @Inject constructor(
             )
             return
         }
-        val recommend = channel == NovelChannel.RECOMMEND
-        val filter = (if (recommend) rules else followRules) ?: return
-        requests.submit(
-            viewModelScope, channel, pagedFor(channel).controller, refresh,
-            fetch = { feeds.novels(channel, it).pageBatch() },
-            restore = if (!recommend) null else ({
-                feeds.restoreNovels(filter)?.let { (items, next) -> PageBatch(items, next) }
-            }),
-            save = if (!recommend) null else ({ items, next -> feeds.saveNovels(filter, items, next) }),
-            onFailure = { refreshFailed() },
-        )
+        channels.load(channel, refresh)
     }
 
-    fun loadMore(channel: NovelChannel) {
+    fun loadMoreWatches() {
         viewModelScope.launch {
-            if (channel == NovelChannel.WATCHLIST) {
-                watchlist.loadMore()
-                loadWatchlistInfos()
-            } else pagedFor(channel).loadMore()
+            watchlist.loadMore()
+            loadWatchlistInfos()
         }
     }
 

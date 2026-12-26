@@ -1,11 +1,11 @@
 package com.pixiv.reader.feature.home
 
+import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.ui.component.grid.HomeChannels
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.grid.GridIllustCard
-import com.pixiv.reader.core.ui.component.list.FeedPage
 import com.pixiv.api.model.Illust
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +21,6 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
-import com.pixiv.reader.core.ui.component.list.collectAsPagedUiState
 
 /**
  * 首页：推荐瀑布流 + 热门标签 + 关注流。
@@ -52,7 +51,6 @@ fun HomeRoute(
         if (tourActive) pane.close()
     }
     val filter = LocalContentFilter.current
-    val refreshing by viewModel.refreshingTabs.collectAsStateWithLifecycle()
     HomeChannels<Illust, TrendingTag>(
         selected = pane.selected, onClose = pane::close,
         active = tab.ordinal, onSelect = { viewModel.selectTab(HomeTab.entries[it]) },
@@ -60,9 +58,7 @@ fun HomeRoute(
         tagLabel = { it.translated_name ?: it.tag.orEmpty() }, search = onOpenSearch,
         searchTag = onSearchTag, pages = pages,
         feed = { index, current ->
-            val page = HomeTab.entries[index]
-            FeedPage(viewModel.pagedFor(page).collectAsPagedUiState(current),
-                { viewModel.retry(page) }, { viewModel.loadMore(page) }, page in refreshing)
+            viewModel.channels.channelPage(HomeTab.entries[index], current) { it.collectAsStateWithLifecycle().value }
         },
         refresh = { viewModel.pullRefresh(HomeTab.entries[it]) }, id = Illust::id,
         filterKey = filter, visible = if (filter.isActive) filter::accepts else null,

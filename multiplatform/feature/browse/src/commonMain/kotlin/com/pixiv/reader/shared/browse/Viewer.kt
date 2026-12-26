@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -80,8 +81,13 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     }
     val orientation = ViewerOrientation.from(prefs.viewerOrientation)
     val artwork = LocalArtwork.current
-    var editing by remember(route) { mutableStateOf<Work?>(null) }
-    editing?.let { BookmarkDialog(it) { editing = null } }
+    val scope = rememberCoroutineScope()
+    val bookmarks = remember(app, route) {
+        QuickBookmarks(scope, app.relations, { app.library.preferences.value.privateFavorites }, app.catalog::bookmarkTags) {
+            app.failure(it)
+        }
+    }
+    val editing = bookmarks.isOpen
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     if (offline != null) DisposableEffect(key) {
@@ -102,13 +108,11 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         display = LocalIllustDisplayConfig.current,
         tapPaging = prefs.viewerTapPaging,
         local = local,
-        editorOpen = editing != null,
+        bookmarks = bookmarks, bookmarkFailed = { app.failure(it) },
         showHints = Tour.VIEWER.visible(prefs.seenTours),
         onDismissHint = { app.completeTour(Tour.VIEWER) },
         onBack = app.back,
         shown = app::shown,
-        onBookmark = { app.bookmark(it, !it.bookmarked, prefs.privateFavorites) },
-        onEdit = { editing = it },
         onDownload = { work, page -> enqueue(work, "original", page.toString()) },
         onExport = { work, format -> enqueue(work, format.format.lowercase()) },
         onExportOriginal = { enqueue(it, "original") },
@@ -138,7 +142,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             val position = window.position
             LaunchedEffect(window, position.currentPage) { zoom.scale(window, 1f) }
             Modifier.focusRequester(focus).onPreviewKeyEvent {
-                if (it.type != KeyEventType.KeyDown || !window.unobstructed || editing != null) return@onPreviewKeyEvent false
+                if (it.type != KeyEventType.KeyDown || !window.unobstructed || editing) return@onPreviewKeyEvent false
                 when (it.key) {
                     Key.DirectionUp -> position.step(-1)
                     Key.DirectionDown -> position.step(1)

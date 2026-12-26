@@ -2,7 +2,6 @@ package com.pixiv.reader.feature.novel.state
 
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
-import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -44,12 +43,7 @@ class NovelRankingViewModel @Inject constructor(
     }
 
     fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
-        toggleFavoriteNotified(
-            nowFavorite,
-            CoreR.string.core_msg_bookmarked,
-            CoreR.string.core_msg_unbookmarked,
-            CoreR.string.core_msg_action_failed,
-        ) { favoriteActions.toggleNovelFavorite(novelId, it) }
+        toggleFavoriteNotified(nowFavorite) { favoriteActions.toggleNovelFavorite(novelId, it) }
 }
 
 internal fun Novel.matchesLanguageFilter(filter: NovelLanguageFilter): Boolean =

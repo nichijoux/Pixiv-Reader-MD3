@@ -1,5 +1,8 @@
 package com.pixiv.reader.shared.browse
 
+import org.jetbrains.compose.resources.stringResource
+import com.pixiv.reader.feature.bookmark.SearchBatchBar
+import com.pixiv.reader.core.interaction.WorkBatch
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -13,8 +16,6 @@ import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
 
 private val Feed.searchType get() = searchTypeOrNull() ?: SearchType.ILLUST
-
-private fun SearchPlan.resultsQuery() = Query(type.feed, rawWord, filters = savedSnapshot.filters, request = toRequest())
 
 @Composable
 internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) {
@@ -53,7 +54,6 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
     val edits = app.rememberLibraryEdits()
     val scope = rememberCoroutineScope()
     val records = remember(app, edits) { SearchRecords(scope, app.library, app.localActions, edits) }
-    val saved by records.saved.collectAsState()
 
     LaunchedEffect(app.catalog) {
         com.pixiv.reader.core.common.model.optional { app.catalog.searchOptions() }?.let { options = it }
@@ -63,7 +63,7 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         state.historyDelivery.take(input.submitted)?.let(records::record)
     }
     LaunchedEffect(session, submitted, filters) {
-        if (submitted == null) state.searchResults = null
+        state.searchResults = session.plan(type)?.let { state.results(it.resultsQuery()) }
         state.choose(Query(type.feed, input.submitted.orEmpty(), filters = filters))
     }
     fun submit(input: String, target: Feed = type.feed, criteria: SearchFilters? = null) {
@@ -87,37 +87,27 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
                 true
             } else false
         },
-        idle = {
-            DiscoverIdleLayout(
-                hotTags = state.trending.map { it.term to it.label },
-                records = records,
-                history = records.recent.collectAsState().value,
-                savedSearches = saved,
-                options = options,
-                onSearch = { submit(it) },
-                onOpenSaved = { submit(it.keyword, it.type.feed, it.filters) },
-                pages = app,
+        records = records, hotTags = state.trending.map { it.term to it.label },
+        onIdleSearch = { submit(it) }, onOpenSaved = { submit(it.keyword, it.type.feed, it.filters) },
+        work = { it }, canSelect = account.active != null, closeDetail = state.pane::close,
+        errorLabel = stringResource(Res.string.load_more_failed_retry),
+        grid = { state.results(it.resultsQuery()).grid }, list = { state.results(it.resultsQuery()).list },
+        selectionBar = { page, selection, visible, items ->
+            val novel = page == SearchType.NOVEL
+            val batch = remember(selection) { WorkBatch(scope, app::interactionVersion) }
+            DisposableEffect(batch) { onDispose { batch.cancel() } }
+            SearchBatchBar(
+                session, selection, visible, items, { it }, app.relations, batch,
+                defaultPrivate = { preferences.privateFavorites }, shown = app::shown,
+                loadTags = { app.catalog.bookmarkTags(novel, it) }, downloadHint = downloadHint(novel),
+                download = { app.enqueueSelection(it) },
+                report = { result ->
+                    app.message(if (result.failed.isEmpty()) Res.string.desktop_batch_done else Res.string.desktop_batch_remaining)
+                },
             )
         },
-    ) {
-        val plan = session.plan(type) ?: return@DiscoverPage
-        val query = plan.resultsQuery()
-        val results = state.results(query)
-        SideEffect { state.searchResults = results }
-        val controller = rememberFeedController(query, preferences, results)
-        SearchResultsPager(
-            session, options, submitted in saved, onSave = records::setSaved,
-            hasVisible = results.hasVisible, closeDetail = state.pane::close,
-            canSelect = account.active != null,
-            selectionBar = { _, selection ->
-                BatchControls(controller, selection, session::exitSelection)
-            },
-        ) { page, current, active ->
-            val target = if (page == type) query else session.plan(page)?.resultsQuery()
-            if (target != null) FeedList(
-                target, state.results(target), state.selection, open,
-                selection = active, currentPage = current, search = session,
-            )
-        }
+    ) { work, _, modifier, checked, toggle ->
+        val highlighted = if (toggle != null) checked else state.selection?.key == work.key
+        FeedCard(work, preferences, highlighted, toggle, open, modifier)
     }
 }

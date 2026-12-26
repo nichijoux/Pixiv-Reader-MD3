@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.watchlist
 
+import com.pixiv.reader.core.interaction.RelationControls
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.model.visibleWatches
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
@@ -20,7 +21,7 @@ fun WatchlistPage(
     onOpenSeries: (Long) -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenManga: ((Long) -> Unit)? = null,
-    onRemove: (Work) -> Unit,
+    controls: RelationControls,
     messages: @Composable () -> Unit = {},
 ) {
     val type by session.segment.collectAsState()
@@ -50,7 +51,7 @@ fun WatchlistPage(
                     else row.latestId?.takeIf { it > 0 }?.let(onOpenIllust) ?: onOpenManga?.invoke(row.id)
                 }
             },
-            onRemove = { if (session.canRemove(it)) onRemove(it) },
+            onRemove = { if (session.canRemove(it)) controls.removeWatch(it) },
         )
     }
 }

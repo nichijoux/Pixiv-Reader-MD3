@@ -16,13 +16,13 @@ import javax.inject.Inject
 class UserRepository @Inject constructor(
     private val client: PixivRepository,
     private val history: BrowseHistoryDao,
-) {
+) : UserBlocks {
     val accountId = client.pixivApi.session.loggedInUid
 
     suspend fun profile(userId: Long) = detail(userId).profileWork()
     suspend fun detail(userId: Long) = client.request { userProfile(userId) }
     suspend fun followed(userId: Long) = detail(userId).user?.is_followed
-    suspend fun blocked(userId: Long) = client.webRequest { readUserBlock(it, userId) }
+    override suspend fun isUserBlocked(id: Long) = client.webRequest { readUserBlock(it, id) }
 
     suspend fun recordVisit(user: Work) = history.replaceTop(
         BrowseHistoryEntity(
@@ -33,8 +33,9 @@ class UserRepository @Inject constructor(
         ),
     )
 
-    suspend fun setBlocked(userId: Long, blocked: Boolean): Result<Unit> =
-        client.webRequest { submitUserBlock(it, userId, blocked, ::saveBlock) }
+    override suspend fun changeUserBlock(id: Long, blocked: Boolean) {
+        client.webRequest { submitUserBlock(it, id, blocked, ::saveBlock) }.getOrThrow()
+    }
 
     suspend fun artwork(request: UserListRequest, cursor: String?) = client.request { userArtwork(request, cursor) }
     suspend fun books(request: UserListRequest, cursor: String?) = client.request { userBooks(request, cursor) }

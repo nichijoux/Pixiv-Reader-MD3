@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ranking.state
 
+import com.pixiv.reader.core.common.R as CoreR
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.model.RankingBoard
@@ -36,15 +37,12 @@ abstract class RankingPagedViewModel<T>(
 
     protected fun toggleFavoriteNotified(
         nowFavorite: Boolean,
-        bookmarkedRes: Int,
-        unbookmarkedRes: Int,
-        actionFailedRes: Int,
         toggle: suspend (Boolean) -> Result<Unit>,
     ) {
         viewModelScope.launch {
             toggle(nowFavorite)
-                .onSuccess { sendMessage(UiMessage(if (nowFavorite) bookmarkedRes else unbookmarkedRes)) }
-                .onFailure { sendMessage(UiMessage(actionFailedRes, listOf(it.message ?: ""))) }
+                .onSuccess { sendMessage(UiMessage(if (nowFavorite) CoreR.string.core_msg_bookmarked else CoreR.string.core_msg_unbookmarked)) }
+                .onFailure { sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(it.message ?: ""))) }
         }
     }
 }

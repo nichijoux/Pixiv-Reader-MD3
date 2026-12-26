@@ -1,5 +1,7 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.CardSession
+import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import androidx.compose.runtime.*
@@ -7,23 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import com.pixiv.reader.core.ui.component.actions.CardActionSheet
-import com.pixiv.reader.core.ui.component.actions.CardSheetTarget
 import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-
-private class SheetTarget(work: Work) : CardSheetTarget {
-    override val targetType = if (work.isNovel) "novel" else "illust"
-    override val targetId = work.id
-    override val title = work.title
-    override val coverUrl = work.cardCover ?: work.cover
-    override val authorId = work.creator.id
-    override val authorName = work.creator.name
-    override val tags = work.cardTags ?: work.tags
-}
 
 @Composable
 internal fun Modifier.contextMenu(enabled: Boolean, open: () -> Unit): Modifier {
@@ -42,42 +32,58 @@ internal fun Modifier.contextMenu(enabled: Boolean, open: () -> Unit): Modifier 
     }
 }
 
-internal class WorkMenu(val localOnly: Boolean = false, val stored: Boolean = false) {
-    var actions by mutableStateOf<Work?>(null)
-    var bookmark by mutableStateOf<Work?>(null)
-    var download by mutableStateOf<Work?>(null)
-}
+internal val LocalCards = staticCompositionLocalOf<CardSession<Work>> { error("Missing desktop cards") }
 
 @Composable
-internal fun WorkMenuHost(menu: WorkMenu) {
-    menu.actions?.let { seed -> key(seed.key) { WorkSheet(menu, seed) } }
-    menu.bookmark?.let { BookmarkDialog(it) { menu.bookmark = null } }
-    menu.download?.let { DownloadDialog(it) { menu.download = null } }
-}
-
-@Composable
-private fun WorkSheet(menu: WorkMenu, seed: Work) {
+fun DesktopCardHost(page: Any, content: @Composable () -> Unit) {
     val app = LocalApp.current
-    val work = app.shown(seed)
-    val actions = app.menuActions(work, menu.localOnly) ?: return
-    val target = remember(work) { SheetTarget(work) }
-    val prefs by app.library.preferences.collectAsState()
-    val rules = remember(prefs.blockedWorks, prefs.blockedUsers, prefs.mutedTags) {
-        CardBlockRules(prefs.blockedWorks, prefs.blockedUsers.toSet(), FeedFilter.normalizedTags(prefs.mutedTags.asSequence()))
+    val account by app.accounts.state.collectAsState()
+    val prefs = app.library.preferences.collectAsState()
+    val marks = app.relations.marks.collectAsState()
+    val follows = app.relations.followStates.collectAsState()
+    val scope = rememberCoroutineScope()
+    val cards = remember(app, page, account.connectionVersion) {
+        lateinit var quick: QuickBookmarks
+        quick = QuickBookmarks(scope, app.relations, { prefs.value.privateFavorites }, app.catalog::bookmarkTags) {
+            app.failure(it)
+            quick.close()
+        }
+        CardSession<Work>(
+            quick, rules = {
+                val rules = prefs.value
+                CardBlockRules(rules.blockedWorks, rules.blockedUsers.toSet(), FeedFilter.normalizedTags(rules.mutedTags.asSequence()))
+            },
+            mark = { marks.value[it] }, followed = { follows.value[it] },
+            toggle = { work, value -> app.bookmark(work, value, prefs.value.privateFavorites) },
+            follow = { id, value -> app.follow(Creator(id, "", followed = !value)) },
+            onBlocked = { app.message(Res.string.card_msg_blocked_no_detail) },
+            signedIn = { app.accounts.state.value.active != null },
+            canFollow = { it != app.accounts.state.value.active?.uid },
+        )
     }
-    CardActionSheet(
-        target = target, work = actions, rules = rules, bookmarkKnown = !menu.stored || app.knownBookmark(work),
-        readLater = null, lookupLater = { app.library.isLater(work) },
+    DisposableEffect(cards) { onDispose { cards.quick.close() } }
+    CompositionLocalProvider(LocalCards provides cards, content = content)
+    key(cards) { CardOverlays(cards) }
+}
+
+@Composable
+private fun CardOverlays(cards: CardSession<Work>) {
+    val app = LocalApp.current
+    var download by remember { mutableStateOf<Work?>(null) }
+    cards.quick.Sheet(onFailure = { app.failure(it) })
+    download?.let { DownloadDialog(it) { download = null } }
+    if (cards.menu.selected == null) return
+    cards.menu.Sheet(
+        rules = cards.blockRules, signedIn = cards.signedIn(), lookupLater = app.library::isLater,
         notification = LocalNotificationHostState.current, copiedType = NotificationType.Success,
-        perform = { app.runTask(block = it) }, changeLater = { app.changeLater(work, it) },
+        perform = { app.runTask(block = it) }, changeLater = { row, enabled -> app.changeLater(row.payload, enabled) },
         changeFilter = app.localActions::filter,
         copy = { _, text -> app.actions.copy(text) },
         share = { text ->
             app.actions.copy(text)
             app.message(Res.string.desktop_share_ready)
         },
-        onDownloadIllust = { menu.download = work },
-        onEditBookmark = { menu.bookmark = work },
-        onDismiss = { if (menu.actions === seed) menu.actions = null },
+        download = { download = it.work },
+        edit = cards.quick::open,
     )
 }

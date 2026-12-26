@@ -32,8 +32,9 @@ internal fun NovelDetail(
 ) {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
-    val menu = remember { WorkMenu() }
-    WorkMenuHost(menu)
+    val menu = LocalCards.current.menu
+    var download by remember(work.key) { mutableStateOf(false) }
+    if (download) DownloadDialog(work) { download = false }
     val preview = seed.cardCover ?: seed.cover
     NovelDetailPage(
         state = state, seed = preview?.let { HeroSeed(it, 0.75f, seed.title, seed.creator.name) },
@@ -53,8 +54,8 @@ internal fun NovelDetail(
         },
         onOpenIllust = { app.openDetail(it, Kind.ILLUST) }, onOpenUrl = app::openCaptionLink,
         onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH_NOVELS, text = it))) },
-        onDownload = onDownload, onDownloadLongClick = { menu.download = work }, onComments = onComments,
-        count = app.actions::count, list = list, menu = Modifier.contextMenu(state.work != null) { menu.actions = work },
+        onDownload = onDownload, onDownloadLongClick = { download = true }, onComments = onComments,
+        count = app.actions::count, list = list, menu = Modifier.contextMenu(state.work != null) { menu.show(work, work, work.bookmarked) },
         image = { url, title, transparent ->
             PixivImage(url, Modifier.fillMaxSize(), title, ContentScale.Crop, transparent = transparent)
         },

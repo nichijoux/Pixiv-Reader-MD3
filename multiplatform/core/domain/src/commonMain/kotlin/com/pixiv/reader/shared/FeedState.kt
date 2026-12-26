@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.feature.follow.data.followingTimeline
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelChannel
@@ -41,10 +42,8 @@ fun Catalog.following(author: Long, rules: FeedFilter): FollowTimeline<Work, Wor
         },
     ) { cursor -> fetch(query, cursor).let { it.items to it.cursor } }
 
-    return FollowTimeline(
-        art = stream(if (author == 0L) Query(Feed.FOLLOWING) else Query(Feed.USER_WORKS, id = author), false),
-        books = stream(if (author == 0L) Query(Feed.NOVEL_FOLLOWING) else Query(Feed.USER_NOVELS, id = author), true),
-        manga = if (author == 0L) null else stream(Query(Feed.USER_WORKS, id = author, contentType = "manga"), false),
+    return followingTimeline(
+        author.takeIf { it > 0 }, images = { stream(it, false) }, novels = { stream(it, true) },
     ) { artwork, novels -> mergeFollowing(artwork, novels, Work::id, Work::date) }
 }
 

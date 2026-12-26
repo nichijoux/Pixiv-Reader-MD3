@@ -112,26 +112,30 @@ suspend fun AppApi.userMangaSeries(request: UserListRequest, cursor: String? = n
     result.projectItems { item -> item.takeIf { it.id > 0 && (it.user == null || it.user?.id == target) } }
 }
 
+internal fun <R : Any, T : Any> Pageable<R>.rowBatch(transform: (R) -> T?): PageBatch<T> {
+    // Gson 允许列表中出现 null，包括老版本缓存。
+    val rows: List<R?> = items.orEmpty()
+    return PageBatch(rows.mapNotNull { it?.let(transform) }, nextPageUrl?.takeIf(String::isNotBlank))
+}
+
 /** 保留插画源对象供原生下载和历史快照按需读取。网页和隐私游标仍先经过各自列表校验。 */
 suspend fun <T : Any> AppApi.userEntries(
     request: UserListRequest,
     cursor: String?,
     row: (Work, Illust?) -> T,
 ): PageBatch<T> {
-    fun <R : Any> Pageable<R>.batch(transform: (R) -> T?) =
-        PageBatch(items.orEmpty().mapNotNull(transform), nextPageUrl?.takeIf(String::isNotBlank))
     return when (request.list) {
         UserList.ILLUSTRATIONS, UserList.MANGA, UserList.BOOKMARKS ->
-            userArtwork(request, cursor).batch { row(it.work(), it) }
-        UserList.NOVELS, UserList.BOOKMARK_NOVELS -> userBooks(request, cursor).batch { row(it.work(), null) }
+            userArtwork(request, cursor).rowBatch { row(it.work(), it) }
+        UserList.NOVELS, UserList.BOOKMARK_NOVELS -> userBooks(request, cursor).rowBatch { row(it.work(), null) }
         UserList.BOOKMARK_USERS, UserList.FOLLOWING, UserList.RELATED ->
-            userPeople(request, cursor).batch { it.creatorWork()?.let { creator -> row(creator, null) } }
-        UserList.NOVEL_SERIES -> userNovelSeries(request, cursor).batch {
+            userPeople(request, cursor).rowBatch { it.creatorWork()?.let { creator -> row(creator, null) } }
+        UserList.NOVEL_SERIES -> userNovelSeries(request, cursor).rowBatch {
             row(Work(it.id, Kind.SERIES, it.title.orEmpty(), it.user.creator(),
                 caption = it.caption.plainText(), pageCount = it.content_count, novelSeries = true,
                 wordCount = it.total_character_count, concluded = it.is_concluded, bookmarked = it.watchlist_added), null)
         }
-        UserList.MANGA_SERIES -> userMangaSeries(request, cursor).batch {
+        UserList.MANGA_SERIES -> userMangaSeries(request, cursor).rowBatch {
             row(Work(it.id, Kind.SERIES, it.title.orEmpty(), it.user.creator(),
                 it.cover_image_urls?.best() ?: it.cover_image_urls?.square_medium,
                 caption = it.caption.plainText(), pageCount = it.series_work_count, date = it.create_date.orEmpty()), null)

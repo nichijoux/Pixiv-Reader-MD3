@@ -55,6 +55,10 @@ class PageController<T>(
 ) {
     private val mutable = MutableStateFlow(PageSnapshot<T>())
     val state = mutable.asStateFlow()
+    val items = state.selectState { it.items }
+    val hasMore = state.selectState { it.hasMore }
+    val error = state.selectState { it.error }
+    val isStale = state.selectState { it.stale }
     private var page by mutable::value
     private var generation = 0L
     private var contentGeneration = 0L

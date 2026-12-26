@@ -47,19 +47,10 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
         app.catalog.chapterDirectory(q.id)
     }
     val session = rememberSeriesSession(q, directory)
-    val detail by key(session) { session.detail.collectAsState() }
-    val series = detail?.let(app::shown)
-    val author = series?.creator
-    val watch = app.watchState(q.id, novel = true, initial = series?.bookmarked == true)
     val exports = rememberNovelExports(null, q.id)
-    val menu = remember(q) { WorkMenu() }
-    WorkMenuHost(menu)
     key(session) {
         NovelSeriesPage(
-            session, app.back.takeIf { onOpenChapter == null }, watch,
-            toggleWatch = { app.watch(q.id, novel = true, enabled = !watch.isOn) },
-            followed = author?.followed == true, following = author == null || app.busy("follow:${author.id}"),
-            toggleFollow = { if (author != null) app.follow(author) },
+            session, app.back.takeIf { onOpenChapter == null }, app.controls,
             onOpenUser = { app.openDetail(it, Kind.USER) },
             onOpenCover = { first, url -> if (first != null) app.navigate(Destination.Viewer(first.copy(cover = url))) },
             characters = app.actions::count, exports = exports,
@@ -70,7 +61,7 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
                 }
             },
         ) { row, modifier ->
-            FeedCard(row, menu, prefs, false, null, onOpenChapter ?: { app.navigate(Destination.Detail(it)) }, modifier)
+            FeedCard(row, prefs, false, null, onOpenChapter ?: { app.navigate(Destination.Detail(it)) }, modifier)
         }
     }
 }

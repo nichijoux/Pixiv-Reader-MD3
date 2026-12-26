@@ -1,5 +1,13 @@
 package com.pixiv.reader.core.network.search
 
+import com.pixiv.api.model.Illust
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.core.network.feed.rowBatch
+import com.pixiv.reader.core.network.model.creatorWork
+import com.pixiv.reader.core.network.model.work
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.Work
 import com.pixiv.api.model.IllustResponse
 import com.pixiv.api.model.NovelResponse
 import com.pixiv.api.network.AppApi
@@ -15,6 +23,23 @@ import com.pixiv.reader.feature.discover.state.bodyRange
 import com.pixiv.reader.feature.discover.state.matchesClientFilter
 import com.pixiv.reader.feature.discover.state.needsClientFilter
 import com.pixiv.reader.feature.discover.state.resolutionRange
+
+suspend fun <T : Any> AppApi.searchEntries(
+    query: Query,
+    cursor: String?,
+    row: (Work, Illust?, Boolean?) -> T,
+): PageBatch<T> = when (query.feed) {
+    Feed.SEARCH -> fetchIllustPage(requireNotNull(query.request), cursor).rowBatch {
+        if (it.id > 0) row(it.work(), it, it.is_bookmarked) else null
+    }
+    Feed.SEARCH_NOVELS -> fetchNovelPage(requireNotNull(query.request), cursor).rowBatch {
+        if (it.id > 0) row(it.work(), null, it.is_bookmarked) else null
+    }
+    Feed.SEARCH_USERS -> fetchUserPage(query.text, cursor).rowBatch {
+        it.creatorWork()?.let { author -> row(author, null, null) }
+    }
+    else -> error("Invalid search feed")
+}
 
 suspend fun AppApi.searchChoices(): SearchOptions {
     val data = searchOptions(word = "")

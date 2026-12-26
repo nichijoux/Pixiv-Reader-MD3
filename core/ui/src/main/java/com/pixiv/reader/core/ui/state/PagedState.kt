@@ -14,14 +14,14 @@ class PagedState<T>(
 ) {
     val controller = PageController(ranked, accepts, keySelector)
     val state = controller.state
-    val items = state.selectState { it.items }
+    val items = controller.items
     val hasPage = state.selectState { it.hasPage }
     val ranks = state.selectState { it.ranks }
     val isLoading = state.selectState { it.loading }
     val isLoadingMore = state.selectState { it.appending }
-    val hasMore = state.selectState { it.hasMore }
-    val error = state.selectState { it.error }
-    val isStale = state.selectState { it.stale }
+    val hasMore = controller.hasMore
+    val error = controller.error
+    val isStale = controller.isStale
 
     fun needsInitialLoad(refresh: Boolean = false) = controller.needsInitialLoad(refresh)
 

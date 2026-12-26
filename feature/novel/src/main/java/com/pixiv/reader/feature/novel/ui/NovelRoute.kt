@@ -1,7 +1,7 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.shared.PageActions
-import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.WatchlistSeries
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,9 +62,6 @@ fun NovelRoute(
     val language by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
     val filter = LocalContentFilter.current
     val info by viewModel.watchlistInfos.collectAsStateWithLifecycle()
-    fun <T> feed(channel: NovelChannel, page: PagedUiState<T>) =
-        FeedPage(page, { viewModel.load(channel) }, { viewModel.loadMore(channel) }, channel in refreshing)
-
     NovelChannels<Novel, WatchlistSeries>(
         selected = pane.selected, onClose = pane::close, onBack = pane::back,
         messages = { NotificationHost(notificationHostState, Modifier.navigationBarsPadding()) },
@@ -76,12 +73,17 @@ fun NovelRoute(
         pages = pages, reselect = reselectKey,
         readDefault = viewModel::loadDefaultTab, onSelect = viewModel::select,
         onRefresh = { viewModel.load(it, refresh = true) },
-        novels = { tab, current -> feed(tab, viewModel.pagedFor(tab).collectAsPagedUiState(current)) },
+        novels = { tab, current -> viewModel.channels.channelPage(tab, current) { it.collectAsStateWithLifecycle().value } },
         id = Novel::id, filterKey = filter to language,
         filter = if (filter.isActive || language != NovelLanguageFilter.ALL) ({ tab, book ->
             filter.accepts(book) && (tab != NovelChannel.RECOMMEND || book.matchesLanguageFilter(language))
         }) else null,
-        watched = { feed(NovelChannel.WATCHLIST, viewModel.watchlist.collectAsPagedUiState(it)) },
+        watched = {
+            FeedPage(
+                viewModel.watchlist.collectAsPagedUiState(it), { viewModel.load(NovelChannel.WATCHLIST) },
+                viewModel::loadMoreWatches, NovelChannel.WATCHLIST in refreshing,
+            )
+        },
         watchId = WatchlistSeries::id, watchStates = { viewModel.watchStates.collectAsStateWithLifecycle().value },
         series = { it.toSeriesCardData(info[it.id], stringResource(R.string.novel_watchlist_masked)) },
         characters = { formatCountForNovel(it) },

@@ -6,7 +6,6 @@ import com.pixiv.reader.core.network.feed.userEntries
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -15,7 +14,6 @@ import javax.inject.Inject
 class UserListViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val pixivRepository: PixivRepository,
-    private val favoriteActions: FavoriteActions,
 ) : ViewModel() {
 
     val pages = UserPages(
@@ -23,7 +21,4 @@ class UserListViewModel @Inject constructor(
         pixivRepository.pixivApi.session.loggedInUid, UserEntry::work,
         fetch = { request, cursor -> pixivRepository.request { userEntries(request, cursor, ::UserEntry) } },
     )
-
-    fun toggleFollowUser(userId: Long, nowFollowed: Boolean) =
-        favoriteActions.toggleFollowUserSilent(viewModelScope, userId, nowFollowed)
 }

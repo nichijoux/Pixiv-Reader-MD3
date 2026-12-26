@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.model
 
+import com.pixiv.reader.shared.cardWork
 import com.pixiv.api.model.NovelSeriesDetail
 import com.pixiv.api.model.WatchlistSeries
 import com.pixiv.reader.core.common.config.ThumbImageQuality
@@ -68,19 +69,12 @@ private fun Illust.project(quality: ThumbImageQuality, includePages: Boolean): W
     )
 }
 
-fun Novel.work(): Work {
-    val card = toCardData()
-    return Work(
-        id, Kind.NOVEL, card.title, user.creator(), image_urls?.medium ?: image_urls?.preview(),
-        caption = caption.plainText(), tags = tags.detailTagNames(),
-        date = card.publishDate.orEmpty(), pageCount = (page_count ?: 1).coerceAtLeast(1),
-        wordCount = card.wordCount, favorites = card.favoriteCount, views = total_view ?: 0,
-        bookmarked = card.isFavorite, seriesId = card.seriesId, seriesTitle = card.seriesTitle,
-        adult = card.isR18, ai = card.isAi,
-        muted = card.serverMuted || visible == false, link = "https://www.pixiv.net/novel/show.php?id=$id",
-        cardTags = card.tags, cardCover = card.coverUrl, language = language,
-    )
-}
+fun Novel.work() = toCardData().cardWork(
+    creator = user.creator(), image = image_urls?.medium ?: image_urls?.preview(),
+    description = caption.plainText(), detailTags = tags.detailTagNames(),
+    pages = (page_count ?: 1).coerceAtLeast(1), views = total_view ?: 0,
+    hidden = visible == false, language = language,
+)
 
 fun WatchlistSeries.watchWork(novel: Boolean) = Work(
     id, Kind.SERIES, title.orEmpty(), user.creator(),

@@ -1,5 +1,18 @@
 package com.pixiv.reader.feature.follow.ui
 
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
+import com.pixiv.reader.core.ui.component.layout.PaneSelection
+import com.pixiv.reader.feature.follow.data.FollowAuthors
+import com.pixiv.reader.feature.follow.data.FollowSession
+import com.pixiv.reader.feature.follow.data.query
+import com.pixiv.reader.shared.Creator
+import com.pixiv.reader.shared.Query
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +37,55 @@ import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
+
+@Composable
+fun <U, T> FollowScreen(
+    pane: PaneSelection<*>,
+    session: FollowSession<*, *, T>,
+    authors: FollowAuthors<U>,
+    creators: @Composable (List<U>) -> List<Creator>,
+    filterKey: Any?,
+    rows: (List<T>, FollowType, Long?) -> List<T>,
+    itemKey: (T) -> Any,
+    visible: ((T) -> Boolean)? = null,
+    reselect: Int = 0,
+    initial: Query? = null,
+    onSection: (Query) -> Unit = {},
+    grid: @Composable (Query) -> LazyStaggeredGridState = { rememberLazyStaggeredGridState() },
+    item: @Composable (T, List<T>, Boolean) -> Unit,
+    detail: @Composable () -> Unit,
+) {
+    val author by session.selectedUserId.collectAsState()
+    val people by authors.state.collectAsState()
+    val restricted by authors.restricted.collectAsState()
+    val timeline by session.timeline.collectAsState()
+    val snapshot = key(timeline) { timeline?.state?.collectAsState()?.value } ?: FollowState()
+    ListDetailScaffold(
+        selected = pane.selected, onClose = pane::close, onBack = pane::back, minListWidth = 240.dp,
+        leading = {
+            FollowUserColumn(
+                users = creators(people.items), id = Creator::id, name = Creator::name, avatar = Creator::avatar,
+                selectedUserId = author, followRestrict = if (restricted) "private" else "public",
+                isLoadingUsers = people.busy, windowClass = currentWindowSizeClass(),
+                onSelectUser = { pane.close(); session.select(it) },
+                onToggleFollowRestrict = { pane.close(); session.select(null); authors.toggle() },
+                hasMore = people.cursor != null,
+                retryLabel = if (people.failure != null && !people.busy) stringResource(Res.string.retry) else null,
+                onLoadMoreUsers = authors::more,
+            )
+        },
+        listContent = { dual ->
+            val start = FollowType.entries.indexOfFirst { it.query(author).feed == initial?.feed }.coerceAtLeast(0)
+            val pager = rememberPagerState(initialPage = start) { FollowType.entries.size }
+            LaunchedEffect(author, pager.currentPage) { onSection(FollowType.entries[pager.currentPage].query(author)) }
+            FollowTimelinePages(
+                pager, snapshot, author, filterKey, rows, itemKey, session::request,
+                scrollToTopKey = reselect, grid = { grid(it.query(author)) }, visible = visible,
+            ) { row, list -> item(row, list, dual) }
+        },
+        detailPane = detail,
+    )
+}
 
 @Composable
 fun FollowPages(

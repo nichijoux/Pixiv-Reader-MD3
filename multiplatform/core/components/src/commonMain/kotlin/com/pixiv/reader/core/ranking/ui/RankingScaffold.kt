@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ranking.ui
 
+import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -11,7 +12,6 @@ import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentTitle
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
-import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,19 +36,17 @@ fun RankingTopBar(
 }
 
 @Composable
-fun RankingScaffold(
+fun <P : Any> RankingScaffold(
     title: String,
     onBack: () -> Unit,
     selectedDate: String?,
     onSelectDate: (String?) -> Unit,
-    onOpenWork: (Long) -> Unit,
+    pane: PaneSelection<P>,
     notifications: @Composable (Modifier) -> Unit,
-    novel: Boolean = false,
     filters: @Composable () -> Unit = {},
-    detailPane: @Composable (Long?) -> Unit,
-    content: @Composable (paneEnabled: Boolean, open: (Long) -> Unit) -> Unit,
+    detailPane: @Composable (P) -> Unit,
+    content: @Composable (paneEnabled: Boolean) -> Unit,
 ) {
-    val pane = rememberWorkDetailState(novel, selectedDate)
     ListDetailScaffold(
         selected = pane.selected,
         onClose = pane::close,
@@ -56,11 +54,7 @@ fun RankingScaffold(
             RankingTopBar(title, detailPaneBackAction(pane.selected, onBack), selectedDate, onSelectDate, filters)
         },
         snackbarHost = { notifications(Modifier.navigationBarsPadding()) },
-        listContent = { paneEnabled ->
-            content(paneEnabled) { id ->
-                pane.open(id, novel, paneEnabled, onOpenWork)
-            }
-        },
-        detailPane = { pane.Content { detailPane(it.id) } },
+        listContent = content,
+        detailPane = { pane.Content(detailPane) },
     )
 }

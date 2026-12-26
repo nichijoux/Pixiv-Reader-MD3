@@ -1,9 +1,32 @@
 package com.pixiv.reader.core.network.favorite
 
+import com.pixiv.api.model.BookmarkTag
+import com.pixiv.reader.shared.BookmarkDetails
+import com.pixiv.reader.shared.RelationSource
+import com.pixiv.reader.shared.Work
 import com.pixiv.api.PixivConstants
 import com.pixiv.api.model.BookmarkDetail
 import com.pixiv.reader.core.network.AppRequests
 import com.pixiv.reader.core.interaction.BookmarkDraft
+
+open class PixivRelations(private val requests: () -> AppRequests) : RelationSource {
+    override suspend fun bookmarkDetails(work: Work): BookmarkDetails {
+        val detail = requireNotNull(requests().readBookmark(work.id, work.isNovel))
+        val draft = detail.draft()
+        return BookmarkDetails(draft.privateOnly, draft.tags, detail.is_bookmarked)
+    }
+
+    override suspend fun bookmark(work: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
+        require(work.isImage || work.isNovel)
+        requests().changeBookmark(work.id, work.isNovel, value, BookmarkDraft(privateOnly, tags))
+    }
+
+    override suspend fun follow(id: Long, value: Boolean, privateOnly: Boolean) =
+        requests().changeFollow(id, value, privateOnly)
+
+    override suspend fun watch(seriesId: Long, novel: Boolean, add: Boolean) =
+        requests().changeWatch(seriesId, novel, add)
+}
 
 val Boolean.restrict: String
     get() = if (this) PixivConstants.RESTRICT_PRIVATE else PixivConstants.RESTRICT_PUBLIC
@@ -12,15 +35,17 @@ suspend fun AppRequests.readBookmark(id: Long, novel: Boolean): BookmarkDetail? 
     (if (novel) getNovelBookmarkDetail(id) else getIllustBookmarkDetail(id)).bookmark_detail
 }
 
+private fun List<BookmarkTag?>?.tagNames() = orEmpty().mapNotNull { it?.name }
+
 fun BookmarkDetail.draft() = BookmarkDraft(
     restrict == PixivConstants.RESTRICT_PRIVATE,
-    tags.orEmpty().mapNotNull { it?.name },
+    tags.tagNames(),
 )
 
 suspend fun AppRequests.bookmarkTagNames(owner: Long, novel: Boolean, privateOnly: Boolean): List<String> = invoke {
     val response = if (novel) getNovelBookmarkTags(owner, privateOnly.restrict)
         else getIllustBookmarkTags(owner, privateOnly.restrict)
-    response.tags.orEmpty().mapNotNull { it?.name }
+    response.tags.tagNames()
 }
 
 suspend fun AppRequests.changeBookmark(id: Long, novel: Boolean, enabled: Boolean, draft: BookmarkDraft): Unit = invoke {

@@ -1,12 +1,12 @@
 package com.pixiv.reader.feature.manga
 
+import com.pixiv.reader.core.interaction.RelationControls
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.model.SeriesSession
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
@@ -20,8 +20,7 @@ import com.pixiv.reader.core.ui.theme.Spacing
 @Composable
 fun <T : Any> MangaSeriesPage(
     session: SeriesSession<T>,
-    watching: ToggleUiState,
-    toggleWatch: () -> Unit,
+    controls: RelationControls,
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
@@ -33,6 +32,8 @@ fun <T : Any> MangaSeriesPage(
     val frame by session.state.collectAsState()
     val page = frame.asPage()
     val series = detail
+    val target by session.target.collectAsState()
+    val watching = controls.watchState(target, false, series?.bookmarked == true)
     MangaSeriesScaffold(onBack, notifications) { modifier ->
         PullToRefreshBox(frame.refreshing, session::reload, modifier.fillMaxSize()) {
             when {
@@ -50,7 +51,7 @@ fun <T : Any> MangaSeriesPage(
                     chapters = series?.pageCount ?: 0,
                     isWatchlisted = watching.isOn,
                     isWatchlisting = watching.inFlight,
-                    onToggleWatchlist = toggleWatch,
+                    onToggleWatchlist = { controls.watch(target, false, !watching.isOn, alwaysNotify = true) },
                     onOpenIllust = onOpenIllust,
                     onOpenUser = onOpenUser,
                 ) { header ->

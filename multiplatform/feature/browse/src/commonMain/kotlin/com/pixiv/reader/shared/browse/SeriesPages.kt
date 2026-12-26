@@ -8,12 +8,9 @@ import com.pixiv.reader.feature.manga.MangaSeriesPage
 import com.pixiv.reader.core.ui.component.card.seriesCard
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
-import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
-import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
-import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
@@ -46,9 +43,6 @@ internal fun WatchlistScreen(state: BrowseState) {
     val prefs by app.library.preferences.collectAsState()
     val account by app.accounts.state.collectAsState()
     val mangaOnly = state.initial.feed == Feed.WATCH_MANGA
-    val notices = LocalNotificationHostState.current
-    val removed = stringResource(Res.string.core_msg_watching_removed)
-    val undo = stringResource(Res.string.action_undo)
     val filter = remember(prefs) { prefs.feedFilter(state.query) }
     key(app.catalog, account.generation, account.connectionVersion, filter) {
         val scope = rememberCoroutineScope()
@@ -78,15 +72,7 @@ internal fun WatchlistScreen(state: BrowseState) {
             onOpenSeries = { app.navigate(Destination.Listing(Query(Feed.SERIES, id = it))) },
             onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
             onOpenManga = { app.navigate(Destination.Listing(Query(Feed.MANGA_SERIES, id = it))) },
-            onRemove = { series ->
-                val novel = series.novelSeries
-                app.watch(series.id, novel, false) {
-                    val current = app.watchUndo(series.id, novel)
-                    notices?.show(removed, NotificationType.Info, undo) {
-                        if (current()) app.watch(series.id, novel, true)
-                    }
-                }
-            },
+            controls = app.controls,
         )
     }
 }
@@ -97,23 +83,14 @@ internal fun MangaSeriesScreen(state: BrowseState) {
     val prefs by app.library.preferences.collectAsState()
     val q = state.query
     val session = rememberSeriesSession(q)
-    val series by key(session) { session.detail.collectAsState() }
-    val watch = app.watchState(q.id, novel = false, initial = series?.bookmarked == true)
-    val menu = remember(q) { WorkMenu() }
-    WorkMenuHost(menu)
     key(session) {
         MangaSeriesPage(
-            session = session, watching = watch, onBack = app.back,
-            toggleWatch = {
-                app.watch(q.id, novel = false, enabled = !watch.isOn) {
-                    app.message(if (watch.isOn) Res.string.core_msg_watching_removed else Res.string.core_msg_watching_added)
-                }
-            },
+            session = session, controls = app.controls, onBack = app.back,
             onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
             onOpenUser = { app.openDetail(it, Kind.USER) },
             authorId = { it.creator.id },
         ) { row, _ ->
-            FeedCard(row, menu, prefs, false, null, { app.navigate(Destination.Detail(it)) })
+            FeedCard(row, prefs, false, null, { app.navigate(Destination.Detail(it)) })
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.favorite
 
+import com.pixiv.reader.shared.bookmarkWork
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.api.model.BookmarkDetail
 import com.pixiv.api.model.BookmarkTag
@@ -319,8 +320,8 @@ class FavoriteActionsTest {
             }
         }
         val actions = FavoriteActions(api)
-        val editor = BookmarkEditor(this, actions, "novel", { selectedId }, { 0L })
-        editor.onTargetLoaded(true)
+        val editor = actions.editor(this, { bookmarkWork(selectedId, true) }, { false }, { actions.tags(true, it) })
+        editor.bind(true)
         runCurrent()
         editor.open()
         editor.createTag(" 夜 ")
@@ -331,7 +332,7 @@ class FavoriteActionsTest {
         runCurrent()
         editor.close()
         selectedId = 7L
-        editor.onTargetLoaded(false)
+        editor.bind(false)
         editor.open()
         editor.createTag("新")
         gate.complete(Unit)
@@ -339,7 +340,7 @@ class FavoriteActionsTest {
         assertTrue(old.isCancelled)
         assertTrue(editor.isOpen.value)
         assertEquals(listOf("新"), editor.state.value.draft.tags)
-        assertEquals("public", editor.committedRestrict.value)
+        assertEquals("public", editor.committedPrivate.value.restrict)
         assertFalse(7L in actions.novelBookmarks.value)
         assertEquals(List(2) { Triple(42L, "private", listOf("海", "夜")) }, requests)
     }
@@ -353,18 +354,18 @@ class FavoriteActionsTest {
             }
         }
         val actions = FavoriteActions(api)
-        val detail = BookmarkEditor(backgroundScope, actions, "illust", { 5L }, { 0L })
+        val detail = actions.editor(backgroundScope, { bookmarkWork(5L, false) }, { false }, { actions.tags(false, it) })
         detail.observeConfirmedEdits()
-        detail.onTargetLoaded(false)
+        detail.bind(false)
         actions.toggleIllustFavorite(5, true, "private", listOf("星"))
         runCurrent()
-        assertEquals("private", detail.committedRestrict.value)
+        assertEquals("private", detail.committedPrivate.value.restrict)
         assertEquals(listOf("星"), detail.state.value.draft.tags)
         detail.open()
         detail.createTag("光")
         actions.toggleIllustFavorite(5, true, "public", listOf("月"))
         runCurrent()
-        assertEquals("public", detail.committedRestrict.value)
+        assertEquals("public", detail.committedPrivate.value.restrict)
         assertEquals(listOf("星", "光"), detail.state.value.draft.tags)
         assertEquals(2, writes)
         actions.clearSessionOverrides()

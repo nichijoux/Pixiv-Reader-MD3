@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.list
 
+import com.pixiv.reader.core.common.model.ChannelFeeds
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,6 +64,20 @@ fun <T> FeedChannel<T>.feedPage(
         if (current) request(scope, refresh())
     }
     FeedPage(page.asPage(current, errorLabel), { request(scope, refresh = true) }, { scope.launch { pages.more() } }, pulling)
+}
+
+@Composable
+fun <K : Any, T> ChannelFeeds<K, T>.channelPage(
+    tab: K,
+    current: Boolean = true,
+    errorLabel: String? = null,
+    observe: @Composable (StateFlow<PageSnapshot<T>>) -> PageSnapshot<T> = { it.collectAsState().value },
+): FeedPage<T> {
+    val channels by feeds.collectAsState()
+    val pulling by refreshing.collectAsState()
+    val channel = channels[tab]
+    val snapshot = if (channel == null) PageSnapshot<T>() else key(channel) { observe(channel.pages.state) }
+    return FeedPage(snapshot.asPage(current, errorLabel), { load(tab, force = true) }, { more(tab) }, tab in pulling)
 }
 
 fun <T, R> PagedUiState<T>.mapRows(transform: (T) -> R) =

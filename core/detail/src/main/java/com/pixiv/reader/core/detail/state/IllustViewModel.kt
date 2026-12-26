@@ -11,7 +11,6 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.network.download.pendingImage
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
-import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.api.auth.SessionManager
@@ -40,11 +39,10 @@ class IllustViewModel @Inject constructor(
     private val session: SessionManager,
     authors: UserRepository,
     private val series: SeriesRepository,
-    editors: BookmarkEditorFactory,
     private val ugoiraLoader: UgoiraLoader,
     private val downloads: IllustDownloadLauncher,
     favoriteActions: FavoriteActions,
-) : WorkDetailViewModel<Illust>(false, authors, editors, favoriteActions) {
+) : WorkDetailViewModel<Illust>(false, authors, favoriteActions) {
 
     val illustId: Long = savedStateHandle.get<Long>("illustId") ?: 0L
 
@@ -71,7 +69,7 @@ class IllustViewModel @Inject constructor(
         },
     )
 
-    init { startDetail() }
+    init { load() }
 
     private suspend fun loadUgoira(requestedId: Long) {
         val scope = CoroutineScope(currentCoroutineContext())

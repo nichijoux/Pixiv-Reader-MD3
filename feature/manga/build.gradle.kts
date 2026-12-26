@@ -11,9 +11,9 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:browseui"))
     implementation(project(":core:network"))
+    implementation(project(":core:interaction"))
     implementation(project(":core:data"))
     implementation(project(":core:datastore"))
-    implementation(project(":core:ranking"))
     implementation(project(":core:comment"))
 
     testImplementation(libs.junit)

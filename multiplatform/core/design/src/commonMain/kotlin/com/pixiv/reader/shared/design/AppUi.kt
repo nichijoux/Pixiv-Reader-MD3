@@ -1,9 +1,10 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.interaction.RelationControls
+import com.pixiv.reader.core.interaction.BookmarkStatus
 import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.feature.auth.LoginSession
 import com.pixiv.reader.core.interaction.CommentDrafts
-import com.pixiv.reader.core.interaction.WorkActions
 import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.interaction.RemoteBlocks
 import com.pixiv.reader.core.interaction.LocalActions
@@ -21,7 +22,6 @@ import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -67,11 +67,9 @@ class AppUi(
     private val scope: CoroutineScope,
 ) : PageActions(navigate) {
     private val updates = mutableStateMapOf<String, Work>()
-    private val creators = mutableStateMapOf<Long, Boolean>()
-    private val pending = mutableStateMapOf<String, Boolean>()
+    private val creators = mutableStateMapOf<Long, ToggleUiState>()
+    private val marks = mutableStateMapOf<String, BookmarkStatus>()
     val commentDrafts = CommentDrafts(::interactionVersion)
-    private val bookmarks = mutableStateMapOf<String, Boolean>()
-    private val privateBookmarks = mutableStateMapOf<String, Boolean>()
     private val settingsLock = Mutex()
     val localActions = LocalActions(::interactionVersion) { edit ->
         changePreferences { it.editFilters(edit) }
@@ -81,37 +79,23 @@ class AppUi(
         val session = accounts.state.value
         InteractionVersion(session.generation, session.connectionVersion to session.webVersion)
     }
-    private val relations = WorkRelations(
-        ::interactionVersion,
-        bookmark = { novel, id -> bookmarks[if (novel) "novel:$id" else "illust:$id"] },
-        publish = { novel, id, value, busy ->
-            val key = if (novel) "novel:$id" else "illust:$id"
-            if (bookmarks.size >= 512 && key !in bookmarks) {
-                bookmarks.keys.firstOrNull { it !in pending }?.let {
-                    bookmarks.remove(it)
-                    privateBookmarks.remove(it)
-                }
-            }
-            bookmarks[key] = value
-            if (busy) pending[key] = true else pending.remove(key)
-        },
-        followChanged = { id, state ->
-            creators[id] = state.isOn
-            val key = "follow:$id"
-            if (state.inFlight) pending[key] = true else pending.remove(key)
-        },
+    val relations = WorkRelations(
+        ::interactionVersion, catalog, current = { accounts.state.value.generation == ownerGeneration }, limit = 512,
+        changed = { key, mark -> if (mark == null) marks.remove(key) else marks[key] = mark },
+        followChanged = { id, state -> creators[id] = state },
     )
-    val bookmarkWrites = relations.bookmarks
+
+    val controls = RelationControls(
+        scope, relations, ownId = { accounts.state.value.active?.uid }, showSuccess = false,
+        failure = { failure(it) }, notify = ::notify,
+    )
 
     fun interactionVersion(): InteractionVersion {
         val session = accounts.state.value
         return InteractionVersion(session.generation, session.connectionVersion)
     }
 
-    fun connectionCheck(): () -> Boolean {
-        val owner = interactionVersion()
-        return { owner.generation == ownerGeneration && owner == interactionVersion() }
-    }
+    fun connectionCheck() = relations.connectionCheck()
 
     val translations: Translations
         @Composable get() {
@@ -189,13 +173,6 @@ class AppUi(
 
     fun editDraft(key: String, value: String) = commentDrafts.edit(key, value)
 
-    private fun SessionState.requireCurrent() {
-        val active = this@AppUi.accounts.state.value
-        if (active.generation != generation || active.connectionVersion != connectionVersion) {
-            throw CancellationException("Connection changed")
-        }
-    }
-
     fun postComment(work: Work, target: Long, stamp: Long?, success: (Boolean) -> Unit) {
         if ((!work.isImage && !work.isNovel) || work.id <= 0L || accounts.state.value.generation != ownerGeneration) return
         commentDrafts.post(scope, work.key, target, stamp, send = { text, parent, sticker ->
@@ -226,8 +203,8 @@ class AppUi(
             ),
             previews = seed.previews ?: latest.previews,
         ) else latest
-        val follow = creators[work.creator.id]
-        val bookmarked = if (work.isNovel || work.isImage) bookmarks[work.blockKey] else null
+        val follow = creators[work.creator.id]?.isOn
+        val bookmarked = if (work.isNovel || work.isImage) marks[work.blockKey]?.enabled else null
         if (follow == null && bookmarked == null) return work
         return work.copy(
             creator = if (follow == null) work.creator else work.creator.copy(followed = follow),
@@ -243,27 +220,19 @@ class AppUi(
     }
 
     fun busy(key: String): Boolean {
-        if (key in pending || commentDrafts.busy(key)) return true
-        if (pending.isEmpty()) return false
+        if (commentDrafts.busy(key)) return true
+        val id = key.substringAfter(':')
         return when (key.substringBefore(':')) {
-            "ILLUST", "MANGA", "UGOIRA" -> "illust:${key.substringAfter(':')}" in pending
-            "NOVEL" -> "novel:${key.substringAfter(':')}" in pending
-            else -> false
+            "follow" -> creators[id.toLongOrNull()]?.inFlight == true
+            "ILLUST", "MANGA", "UGOIRA" -> marks["illust:$id"]?.busy == true
+            "NOVEL" -> marks["novel:$id"]?.busy == true
+            else -> marks[key]?.busy == true
         }
     }
 
-    fun busy(work: Work) = busy(work.blockKey) || busy("lookup:${work.blockKey}")
+    fun busy(work: Work) = marks[work.blockKey]?.busy == true
 
-    fun knownBookmark(work: Work) = work.blockKey in bookmarks
-
-    fun menuActions(work: Work, localOnly: Boolean): WorkActions? {
-        val type = when {
-            work.isNovel -> "novel"
-            work.isImage -> "illust"
-            else -> return null
-        }
-        return WorkActions.forWork(type, work.id, localOnly, signedIn = accounts.state.value.active != null)
-    }
+    fun knownBookmark(work: Work) = marks[work.blockKey]?.enabled != null
 
     suspend fun changeLater(work: Work, enabled: Boolean): LocalResult? =
         localActions.change("later:${work.blockKey}") {
@@ -277,104 +246,30 @@ class AppUi(
             return
         }
         if (busy(work)) return
-        val key = "lookup:${work.blockKey}"
         writeRelation {
-            pending[key] = true
-            try {
-                var details: BookmarkDetails? = null
-                relations.bookmarkStored(
-                    work.id, work.isNovel, signedIn = { accounts.state.value.active != null },
-                    lookup = { catalog.bookmarkDetails(work).also { details = it }.bookmarked },
-                    onKnown = { privateBookmarks[work.blockKey] = details?.privateOnly == true },
-                ) { saveBookmark(work, true, privateOnly, emptyList()) }.getOrThrow()
-            } finally {
-                pending.remove(key)
-            }
+            relations.bookmarkStored(work, privateOnly) { accounts.state.value.active != null }.getOrThrow()
         }
     }
 
-    fun privateBookmark(work: Work) = work.bookmarked && privateBookmarks[work.blockKey] == true
-
-    suspend fun loadBookmarkPrivacy(work: Work) {
-        val key = work.blockKey
-        if (!work.bookmarked || busy(key) || key in privateBookmarks) return
-        val session = accounts.state.value
-        try {
-            val privacy = catalog.bookmarkDetails(work).privateOnly
-            session.requireCurrent()
-            if (!busy(key) && key !in privateBookmarks && shown(work).bookmarked) privateBookmarks[key] = privacy
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            // 可见性读取失败不影响详情区展示。
-        }
-    }
+    fun privateBookmark(work: Work) = work.bookmarked && marks[work.blockKey]?.privateOnly == true
 
     fun bookmark(seed: Work, value: Boolean, privateOnly: Boolean = false, tags: List<String> = emptyList()) {
         if (!busy(seed)) writeRelation { saveBookmark(seed, value, privateOnly, tags) }
     }
 
-    private fun writeRelation(block: suspend () -> Unit) {
-        val owner = interactionVersion()
-        if (owner.generation != ownerGeneration) return
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                block()
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                if (owner == interactionVersion()) failure(error)
-            }
-        }
-    }
+    private fun writeRelation(block: suspend () -> Unit) = relations.launchWrite(scope, { failure(it) }, block)
 
-    suspend fun saveBookmark(seed: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) {
-        val work = shown(seed)
-        val key = work.blockKey
-        val session = accounts.state.value
-        if (session.generation != ownerGeneration) throw CancellationException("Session changed")
-        relations.save(work.id, work.isNovel, value, BookmarkDraft(privateOnly, tags),
-            previous = { shown(seed).bookmarked },
-        ) { catalog.bookmark(work, value, privateOnly, tags) }.getOrThrow()
-        session.requireCurrent()
-        if (value) privateBookmarks[key] = privateOnly else privateBookmarks.remove(key)
-    }
+    suspend fun saveBookmark(seed: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) =
+        relations.save(shown(seed), value, BookmarkDraft(privateOnly, tags)).getOrThrow()
 
-    fun follow(creator: Creator, privateOnly: Boolean = false) {
-        val id = creator.id
-        if (id <= 0L || id == accounts.state.value.active?.uid || busy("follow:$id")) return
-        val previous = creators[id] ?: creator.followed
-        if (privateOnly && previous) return
-        writeRelation {
-            relations.follows.change(id, !previous, privateOnly) {
-                catalog.follow(id, !previous, privateOnly)
-            }.getOrThrow()
-        }
-    }
-
-    private fun watchlist(novel: Boolean) = relations.watchlist(novel)
-
-    fun watchStates(novel: Boolean) = watchlist(novel).states
+    fun follow(creator: Creator, privateOnly: Boolean = false) = controls.follow(creator, privateOnly)
+    fun watchStates(novel: Boolean) = relations.watchlist(novel).states
 
     @Composable
-    fun watchState(id: Long?, novel: Boolean, initial: Boolean = false): ToggleUiState {
-        val states by watchStates(novel).collectAsState()
-        return states[id] ?: ToggleUiState.from(initial)
-    }
+    fun watchState(id: Long?, novel: Boolean, initial: Boolean = false) = controls.watchState(id, novel, initial)
 
-    fun watch(id: Long, novel: Boolean, enabled: Boolean, onSuccess: () -> Unit = {}) {
-        val changes = watchlist(novel)
-        val current = changes.states.value[id]
-        if (id <= 0L || current?.inFlight == true || current?.isOn == enabled) return
-        writeRelation {
-            changes.change(id, enabled) { catalog.watch(id, novel, enabled) }.getOrThrow()
-            onSuccess()
-        }
-    }
-
-    fun watchUndo(id: Long, novel: Boolean) = watchlist(novel).undoRemoval(id)
-
-    fun resetWatchUndo(novel: Boolean) = watchlist(novel).undo.clear()
+    fun watch(id: Long, novel: Boolean, enabled: Boolean) = controls.watch(id, novel, enabled)
+    fun resetWatchUndo(novel: Boolean) = relations.resetWatchUndo(novel)
 }
 
 val LocalApp = staticCompositionLocalOf<AppUi> { error("Missing AppUi") }

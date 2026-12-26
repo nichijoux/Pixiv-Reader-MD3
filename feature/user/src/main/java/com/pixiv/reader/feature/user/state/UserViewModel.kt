@@ -5,16 +5,10 @@ import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.common.model.UserPages
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.interaction.LocalActions
-import com.pixiv.reader.core.interaction.FilterTarget
-import kotlinx.coroutines.flow.flowOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.PixivConstants
 import com.pixiv.reader.core.common.MessageType
-import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
-import com.pixiv.reader.core.data.CsrfUnavailableException
 import com.pixiv.reader.core.data.DownloadRepository
 import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.core.data.UserRepository
@@ -28,11 +22,8 @@ import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.feature.user.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -41,13 +32,13 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class UserViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val authors: UserRepository,
+    val authors: UserRepository,
     private val series: SeriesRepository,
     records: DownloadRepository,
     private val batchDownloadLauncher: BatchDownloadLauncher,
     private val favoriteActions: FavoriteActions,
     private val userPreferences: UserPreferences,
-    private val local: LocalActions,
+    val local: LocalActions,
 ) : MessageViewModel() {
 
     private val userId: Long = savedStateHandle.get<Long>("userId") ?: 0L
@@ -68,107 +59,19 @@ class UserViewModel @Inject constructor(
         enrich = { ids, target -> series.loadNovelInfos(ids, target) },
         initialFilter = null,
     )
-    private val _followState = MutableStateFlow(ToggleUiState.OFF)
-    val followState: StateFlow<ToggleUiState> = _followState.asStateFlow()
-
-    private val _blockState = MutableStateFlow(ToggleUiState.OFF)
-    val blockState: StateFlow<ToggleUiState> = _blockState.asStateFlow()
-    private val _canToggleBlock = MutableStateFlow(false)
-    val canToggleBlock: StateFlow<Boolean> = _canToggleBlock.asStateFlow()
+    val controls = relationControls(favoriteActions)
+    val blocks = favoriteActions.remoteBlocks
 
     val profile = DetailController<Work>(
         viewModelScope, userId, "user", fetch = authors::profile, project = { it },
         rememberVisit = { authors.recordVisit(it) },
-        bind = { work ->
-            if (work != null) {
-                _followState.value = favoriteActions.setUserFollowState(userId, work.creator.followed)
-                loadBlockState()
-            }
-        },
+        bind = { work -> if (work != null) favoriteActions.setUserFollowState(userId, work.creator.followed) },
     )
 
     init {
-        observeToggle(flowOf(userId), favoriteActions.followStates, _followState)
-        observeToggle(flowOf(userId), favoriteActions.remoteBlocks.states, _blockState)
         viewModelScope.launch { userPreferences.feedFilter.collect(pages::filter) }
         profile.reload()
     }
-
-    private fun loadBlockState() {
-        if (isSelf || _blockState.value.inFlight) return
-        _canToggleBlock.value = false
-        viewModelScope.launch {
-            val blocked = try {
-                favoriteActions.remoteBlocks.load(userId) { authors.blocked(userId) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (blocked != null) {
-                _blockState.value = blocked
-                _canToggleBlock.value = true
-            }
-        }
-    }
-
-    fun toggleFollowRelatedUser(targetUserId: Long, nowFollowed: Boolean) =
-        favoriteActions.toggleFollowUserSilent(viewModelScope, targetUserId, nowFollowed)
-
-    fun toggleFollow(restrict: String = PixivConstants.RESTRICT_PUBLIC) {
-        if (restrict == PixivConstants.RESTRICT_PRIVATE && _followState.value.isOn) return
-        runToggle(
-            _followState,
-            if (restrict == PixivConstants.RESTRICT_PRIVATE) {
-                CoreR.string.core_msg_followed_private
-            } else {
-                CoreR.string.core_msg_followed
-            },
-            CoreR.string.core_msg_unfollowed,
-        ) { favoriteActions.toggleFollowUser(userId, it, restrict) }
-    }
-
-    fun toggleLocalBlock() {
-        if (userId <= 0L || isSelf) return
-        val target = FilterTarget.Author(userId, profile.state.value.work?.title)
-        val enabled = !isLocalBlocked.value
-        viewModelScope.launch {
-            try {
-                local.filter(target, enabled) ?: return@launch
-                val message = if (enabled) R.string.user_local_blocked else R.string.user_local_unblocked
-                sendMessage(UiMessage(message, type = MessageType.SUCCESS))
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(error.message.orEmpty()), MessageType.ERROR))
-            }
-        }
-    }
-
-    fun toggleBlock() {
-        if (!_canToggleBlock.value) return
-        runToggle(
-            _blockState,
-            R.string.user_blocked,
-            R.string.user_unblocked_user,
-            failedMessage = { e ->
-                if (e is CsrfUnavailableException) {
-                    _canToggleBlock.value = false
-                    UiMessage(R.string.user_csrf_unavailable, type = MessageType.ERROR)
-                } else {
-                    UiMessage(R.string.user_block_failed, type = MessageType.ERROR)
-                }
-            },
-        ) { target ->
-            favoriteActions.remoteBlocks.change(userId, target) { authors.setBlocked(userId, target).getOrThrow() }
-        }
-    }
-
-    fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
-        favoriteActions.toggleIllustFavoriteSilent(viewModelScope, illustId, nowFavorite)
-
-    fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
-        favoriteActions.toggleNovelFavoriteSilent(viewModelScope, novelId, nowFavorite)
 
     fun startBatchDownload(
         spec: BatchDownloadSpec,

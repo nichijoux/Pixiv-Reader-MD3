@@ -40,8 +40,7 @@ internal fun IllustrationDetail(
     val compact = currentWindowSizeClass() == WindowSizeClass.Compact
     val loaded = state.work != null
     val page by related.state.collectAsState()
-    val menu = remember(work.key) { WorkMenu() }
-    WorkMenuHost(menu)
+    val menu = LocalCards.current.menu
     val viewer: (Int) -> Unit = { app.navigate(Destination.Viewer(work, it)) }
     val seed = remember(work.key) {
         previewSeed(work.cover ?: work.pages.firstOrNull(), work.width, work.height, work.title, work.creator.name)
@@ -78,7 +77,7 @@ internal fun IllustrationDetail(
                     onPageChange = {}, onOpenViewer = viewer, onDoubleTapFavorite = doubleTap,
                     strings = strings, placeholderUrl = work.cover, seed = seed,
                     fallbackRatio = coverAspectRatio(work.width, work.height),
-                    gestures = Modifier.contextMenu(loaded && !animated) { menu.actions = work },
+                    gestures = Modifier.contextMenu(loaded && !animated) { menu.show(work, work, work.bookmarked) },
                     loadingAnimation = animated, playingAnimation = animated,
                     image = { url, success, failed ->
                         PixivImage(url, Modifier.fillMaxSize(), work.title, ContentScale.Fit,
@@ -99,11 +98,7 @@ internal fun IllustrationDetail(
                 ) { if (inline) work.seriesId?.let { SeriesLink(work, it) } }
             },
             card = { item, modifier ->
-                WorkCard(
-                    item, menu, prefs.compact, blocked = item.blockKey in prefs.blockedWorks,
-                    selected = false, selecting = false, rank = null, following = false,
-                    open = onRelated ?: { app.navigate(Destination.Detail(it)) }, modifier = modifier,
-                )
+                FeedCard(item, prefs, false, null, onRelated ?: { app.navigate(Destination.Detail(it)) }, modifier)
             },
         )
     }

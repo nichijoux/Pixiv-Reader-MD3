@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.state
 
+import com.pixiv.reader.core.interaction.WorkRelations
+import com.pixiv.reader.core.interaction.RelationControls
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,6 +46,17 @@ abstract class MessageViewModel : ViewModel() {
             ?: UiMessage(CoreR.string.core_msg_action_failed, listOf(failure.message.orEmpty()), MessageType.ERROR)
         sendMessage(message)
     }
+
+    protected fun relationControls(relations: WorkRelations) = RelationControls(
+        viewModelScope, relations,
+        failure = { viewModelScope.launch { notifyFailure(it) } },
+        notify = { notice ->
+            val message = UiMessage(
+                notice.text.androidResourceId(), notice.args, notice.type, notice.actionRes?.androidResourceId(), notice.onAction,
+            )
+            viewModelScope.launch { sendMessage(message) }
+        },
+    )
 
     protected val libraryEdits by lazy {
         LibraryEdits(launch = { action ->

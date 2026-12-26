@@ -1,5 +1,8 @@
 package com.pixiv.reader.app.actions
 
+import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
+import com.pixiv.reader.core.ui.component.actions.CardSheetTarget
+import com.pixiv.reader.core.ui.component.actions.CardPayload
 import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.interaction.LocalResult
@@ -18,11 +21,8 @@ import com.pixiv.reader.core.database.entity.ReadLaterEntity
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.download.IllustBatchEnqueueResult
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
-import com.pixiv.reader.core.network.favorite.BookmarkEditor
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.ui.component.actions.CardActionTarget
 import com.pixiv.reader.core.ui.component.actions.CardActions
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineScope
@@ -39,18 +39,16 @@ class AppCardActions @Inject constructor(
     private val readLaterDao: ReadLaterDao,
     private val local: LocalActions,
     private val userPreferences: UserPreferences,
-    private val editors: Lazy<BookmarkEditorFactory>,
     private val favoriteActions: Lazy<FavoriteActions>,
     private val illustDownloadEnqueuer: Lazy<IllustDownloadEnqueuer>,
 ) : CardActions {
 
     private lateinit var appScope: CoroutineScope
 
-    private val _quickBookmarkEditor = MutableStateFlow<BookmarkEditor?>(null)
-    override val quickBookmarkEditor: StateFlow<BookmarkEditor?> = _quickBookmarkEditor.asStateFlow()
-
-    private val _isQuickBookmarkSaving = MutableStateFlow(false)
-    override val isQuickBookmarkSaving: StateFlow<Boolean> = _isQuickBookmarkSaving.asStateFlow()
+    override val quick by lazy {
+        val favorites = favoriteActions.get()
+        QuickBookmarks(appScope, favorites, { favorites.defaultPrivate }, favorites::tags)
+    }
 
     private val _readLaterIds = MutableStateFlow<Set<String>>(emptySet())
     override val readLaterIds: StateFlow<Set<String>> = _readLaterIds.asStateFlow()
@@ -75,9 +73,7 @@ class AppCardActions @Inject constructor(
     private fun observe(scope: CoroutineScope) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             favoriteActions.get().sessionResets.drop(1).collect {
-                _quickBookmarkEditor.value?.close()
-                _quickBookmarkEditor.value = null
-                _isQuickBookmarkSaving.value = false
+                quick.close()
             }
         }
         // 仅订阅目标键投影，避开 payloadJson 大列
@@ -111,10 +107,10 @@ class AppCardActions @Inject constructor(
         }
     }
 
-    override suspend fun setReadLater(target: CardActionTarget, enabled: Boolean): LocalResult? {
+    override suspend fun setReadLater(target: CardSheetTarget<CardPayload>, enabled: Boolean): LocalResult? {
         val work = WorkActions.forWork(target.targetType, target.targetId, target.localOnly) ?: return null
         return local.change("later:${work.key}") {
-            val payload = if (enabled) withContext(Dispatchers.Default) { target.resolvePayloadJson() } else null
+            val payload = if (enabled) withContext(Dispatchers.Default) { target.payload.json() } else null
             val item = ReadLaterEntity(
                 targetType = target.targetType,
                 targetId = target.targetId,
@@ -131,28 +127,4 @@ class AppCardActions @Inject constructor(
 
     override suspend fun quickDownloadIllust(illust: Illust): IllustBatchEnqueueResult =
         illustDownloadEnqueuer.get().enqueue(listOf(illust))
-
-    override fun openQuickBookmark(targetType: String, targetId: Long, isBookmarked: Boolean) {
-        if (targetId <= 0L || targetType != "illust" && targetType != "novel") return
-        _quickBookmarkEditor.value?.close()
-        _quickBookmarkEditor.value = editors.get().quick(appScope, targetType, targetId, isBookmarked)
-        _isQuickBookmarkSaving.value = false
-    }
-
-    override fun saveQuickBookmark(onSuccess: () -> Unit, onError: (String) -> Unit) {
-        val editor = _quickBookmarkEditor.value ?: return
-        if (!_isQuickBookmarkSaving.compareAndSet(false, true)) return
-        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                val result = editor.save()
-                if (_quickBookmarkEditor.value !== editor) return@launch
-                result.onSuccess {
-                    editor.close()
-                    onSuccess()
-                }.onFailure { onError(it.message.orEmpty()) }
-            } finally {
-                if (_quickBookmarkEditor.value === editor) _isQuickBookmarkSaving.value = false
-            }
-        }
-    }
 }

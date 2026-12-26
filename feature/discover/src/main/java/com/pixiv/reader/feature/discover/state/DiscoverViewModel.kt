@@ -1,16 +1,15 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.core.interaction.BatchResult
+import com.pixiv.reader.core.network.search.searchEntries
+import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.interaction.WorkBatch
-import com.pixiv.reader.core.interaction.BatchOperation
 import com.pixiv.reader.core.interaction.LocalActions
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.viewModelScope
-import com.pixiv.api.model.Illust
-import com.pixiv.api.model.Novel
 import com.pixiv.reader.shared.SearchOptions
 import com.pixiv.reader.core.network.search.searchChoices
 import com.pixiv.api.model.TrendingTag
-import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.parse.PixivUrlParser
@@ -18,9 +17,6 @@ import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.feed.homeTags
-import com.pixiv.reader.core.network.search.fetchIllustPage
-import com.pixiv.reader.core.network.search.fetchNovelPage
-import com.pixiv.reader.core.network.search.fetchUserPage
 import com.pixiv.reader.core.network.search.suggestTagNames
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
@@ -41,7 +37,7 @@ class DiscoverViewModel @Inject constructor(
     searchStore: RoomSearchStore,
     localActions: LocalActions,
     private val userPreferences: UserPreferences,
-    private val favoriteActions: FavoriteActions,
+    val favoriteActions: FavoriteActions,
     private val illustDownloadEnqueuer: IllustDownloadEnqueuer,
 ) : MessageViewModel() {
 
@@ -57,21 +53,14 @@ class DiscoverViewModel @Inject constructor(
     private val choices = MutableStateFlow(SearchOptions())
     val options = choices.asStateFlow()
 
-    // 跨页重复 ID 会导致列表 key 冲突；用户预览缺失 user 时返回 null 避免误去重
-    val illustPaged = PagedState<Illust>(keySelector = { it.id })
-    val novelPaged = PagedState<Novel>(keySelector = { it.id })
-    val userPaged = PagedState<UserPreview>(keySelector = { it.user?.id })
-
     val session = SearchSession(
         launch = { task -> viewModelScope.launch { task() } },
         premium = pixivRepository.pixivApi.session.isPremium,
         dateRange = { durationRange(it) },
         source = { plan ->
-            val request = plan.toRequest()
-            when (plan.type) {
-                SearchType.ILLUST -> illustPaged.searchPage(plan) { pixivRepository.request { fetchIllustPage(request, it) } }
-                SearchType.NOVEL -> novelPaged.searchPage(plan) { pixivRepository.request { fetchNovelPage(request, it) } }
-                SearchType.USER -> userPaged.searchPage(plan) { pixivRepository.request { fetchUserPage(plan.rawWord, it) } }
+            val query = plan.resultsQuery()
+            PagedState<UserEntry>(keySelector = { it.work.id }).searchPage(plan) { cursor ->
+                pixivRepository.request { searchEntries(query, cursor, ::UserEntry) }
             }
         },
         isLink = { PixivUrlParser.parse(it) != null },
@@ -101,33 +90,16 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    fun toggleFollowUser(userId: Long, nowFollowed: Boolean) =
-        favoriteActions.toggleFollowUserSilent(viewModelScope, userId, nowFollowed)
-
-    fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
-        favoriteActions.toggleNovelFavoriteSilent(viewModelScope, novelId, nowFavorite)
-
-    fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
-        favoriteActions.toggleIllustFavoriteSilent(viewModelScope, illustId, nowFavorite)
-
     fun downloadSelectedIllusts(selectedIds: Set<Long>) {
-        val items = illustPaged.items.value
+        val items = session.items(SearchType.ILLUST).mapNotNull(UserEntry::image)
         viewModelScope.launch { illustDownloadEnqueuer.enqueueSelection(items, selectedIds)?.let { sendMessage(it) } }
     }
 
-    fun batchBookmarkSelected(type: SearchType, selectedIds: Set<Long>, onRemaining: (Set<Long>) -> Unit) {
-        if (type == SearchType.USER) return
-        val novel = type == SearchType.NOVEL
-        val initial = if (novel) novelPaged.items.value.associate { it.id to it.is_bookmarked }
-        else illustPaged.items.value.associate { it.id to it.is_bookmarked }
-        favoriteActions.submitBatch(
-            batch, novel, BatchOperation.ADD, selectedIds, initial = initial, onRemaining = onRemaining,
-        ) { result ->
-            if (result.succeeded.isNotEmpty()) {
-                sendMessage(UiMessage(R.string.search_batch_bookmarked, listOf(result.succeeded.size), MessageType.SUCCESS))
-            }
-            if (result.failed.isNotEmpty()) sendMessage(UiMessage(R.string.search_batch_bookmark_failed, type = MessageType.ERROR))
+    suspend fun reportBatch(result: BatchResult<Long>) {
+        if (result.succeeded.isNotEmpty()) {
+            sendMessage(UiMessage(R.string.search_batch_bookmarked, listOf(result.succeeded.size), MessageType.SUCCESS))
         }
+        if (result.failed.isNotEmpty()) sendMessage(UiMessage(R.string.search_batch_bookmark_failed, type = MessageType.ERROR))
     }
 
     private fun loadHotTags() {

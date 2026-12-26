@@ -1,12 +1,11 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.common.model.userRequest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import com.pixiv.reader.core.ui.component.list.mapRows
 import com.pixiv.reader.core.common.model.ArticlePreview
-import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.feature.discover.ui.PixivisionLayout
 import com.pixiv.reader.feature.user.ui.UserChildPage
 import com.pixiv.reader.shared.*
@@ -32,15 +31,9 @@ internal fun UserListing(state: BrowseState) {
     val app = LocalApp.current
     val q = state.query
     val pages = rememberUserPages(q.id, q.privateOnly)
-    val menu = remember(q) { WorkMenu() }
-    WorkMenuHost(menu)
     val prefs by app.library.preferences.collectAsState()
-    val list = when (q.feed) {
-        Feed.BOOKMARK_USERS -> UserList.BOOKMARK_USERS
-        Feed.BOOKMARKS -> UserList.BOOKMARKS
-        else -> UserList.FOLLOWING
-    }
+    val list = requireNotNull(q.userRequest(app.accounts.state.value.active?.uid ?: 0L)).list
     UserChildPage(pages, list, app.back) { row, _ ->
-        FeedCard(row, menu, prefs, false, null, { app.navigate(Destination.Detail(it)) })
+        FeedCard(row, prefs, false, null, { app.navigate(Destination.Detail(it)) })
     }
 }

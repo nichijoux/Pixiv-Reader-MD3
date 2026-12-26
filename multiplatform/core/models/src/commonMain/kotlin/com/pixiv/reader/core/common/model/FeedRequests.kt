@@ -102,9 +102,14 @@ open class FeedChannel<T>(
     private val requests = FeedRequests<Unit>()
     val refreshing = requests.refreshing.selectState { it.isNotEmpty() }
 
-    fun request(scope: CoroutineScope, refresh: Boolean = false) = requests.submit(
-        scope, Unit, pages, refresh, force = refresh, fetch = fetch, restore = restore, save = save,
-        showRefreshError = showRefreshError,
+    fun request(scope: CoroutineScope, refresh: Boolean = false) =
+        submit(requests, scope, Unit, refresh, force = refresh)
+
+    internal fun <K> submit(
+        owner: FeedRequests<K>, scope: CoroutineScope, key: K, refresh: Boolean, force: Boolean,
+        failed: suspend (Throwable) -> Unit = {},
+    ) = owner.submit(
+        scope, key, pages, refresh, force, fetch, restore, save, showRefreshError, onFailure = failed,
     )
 
     fun invalidate() {

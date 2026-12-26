@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:readerui"))
     implementation(project(":core:network"))
+    implementation(project(":core:interaction"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
     implementation(project(":core:novel"))

@@ -10,7 +10,6 @@ import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.network.novel.submitExport
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.network.favorite.BookmarkEditorFactory
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.data.NovelRepository
@@ -37,10 +36,9 @@ class NovelViewModel @Inject constructor(
     authors: UserRepository,
     private val series: SeriesRepository,
     filters: Flow<FeedFilter>,
-    editors: BookmarkEditorFactory,
     private val downloads: NovelDownloadLauncher,
     favoriteActions: FavoriteActions,
-) : WorkDetailViewModel<Novel>(true, authors, editors, favoriteActions) {
+) : WorkDetailViewModel<Novel>(true, authors, favoriteActions) {
 
     val directory = NovelDirectory(viewModelScope, filters, series::allChapters)
     override val detail = DetailController(
@@ -62,7 +60,7 @@ class NovelViewModel @Inject constructor(
     val exportState = records.exports(uiState.map { it.work?.id to it.work?.seriesId }.distinctUntilChanged())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelExports())
 
-    init { startDetail() }
+    init { load() }
 
     private val downloadOwner = session.loggedInUid
 

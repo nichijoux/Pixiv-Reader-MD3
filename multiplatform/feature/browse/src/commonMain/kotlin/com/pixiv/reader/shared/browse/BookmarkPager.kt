@@ -39,7 +39,7 @@ internal fun BookmarkPager(state: BrowseState) {
                 val page = app.catalog.fetch(query.feed(q), cursor)
                 PageBatch(page.items, page.cursor)
             },
-            save = { item, enabled, draft -> app.saveBookmark(item, enabled, draft.privateOnly, draft.tags) },
+            save = { item, enabled, draft -> app.relations.save(item, enabled, draft).getOrThrow() },
             accepts = { rules.accepts(q, it) },
         ).also { state.bookmarks = it; state.bookmarkSource = source }
     }
@@ -51,8 +51,6 @@ internal fun BookmarkPager(state: BrowseState) {
     val notices = LocalNotificationHostState.current
     val removed = stringResource(Res.string.core_msg_unbookmarked)
     val undo = stringResource(Res.string.action_undo)
-    val menu = remember(collection) { WorkMenu() }
-    WorkMenuHost(menu)
     key(collection) {
         BookmarkScreen(
             collection, scope, batch, app.back,
@@ -74,8 +72,7 @@ internal fun BookmarkPager(state: BrowseState) {
                 }
             },
         ) { row, _, modifier, checked, toggle, open, favorite ->
-            WorkCard(row, menu, prefs.compact, row.blockKey in prefs.blockedWorks, checked, toggle != null,
-                null, false, { (toggle ?: open).invoke() }, modifier, onFavorite = favorite)
+            FeedCard(row, prefs, checked, toggle, { open() }, modifier, favorite = favorite)
         }
     }
 }

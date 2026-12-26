@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.component.card
 
+import com.pixiv.reader.shared.cardWork
+import androidx.compose.runtime.remember
 import com.pixiv.reader.core.ui.component.actions.androidCardControls
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,9 +30,7 @@ fun NovelCard(
     localOnly: Boolean = false,
 ) {
     val controls = androidCardControls(
-        targetId = novel.id, title = novel.title, coverUrl = novel.coverUrl,
-        authorId = novel.authorId, authorName = novel.authorName,
-        tags = novel.tags.orEmpty(), serverMuted = novel.serverMuted, favorite = novel.isFavorite,
+        remember(novel) { novel.cardWork() },
         localOnly = localOnly, payload = { novel.copy(isFavorite = false) },
         onClick = onClick, onToggle = onToggleFavorite, onUnknown = onBookmarkUnknown,
     )

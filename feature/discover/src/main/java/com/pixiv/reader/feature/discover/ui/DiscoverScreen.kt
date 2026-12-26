@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.core.network.feed.UserEntry
+import com.pixiv.reader.feature.bookmark.SearchBatchBar
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.card.UserEntryCard
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.destination
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,20 +75,30 @@ fun DiscoverRoute(
         DiscoverPage(
             session, options, PixivUrlParser::parse, { openLinkOrSearch(it) },
             pages, fieldModifier = modifier,
-            idle = {
-                DiscoverIdleLayout(
-                    hotTags = hotTags.map { it.tag to (it.translated_name ?: it.tag.orEmpty()) },
-                    records = viewModel.records,
-                    history = viewModel.records.recent.collectAsStateWithLifecycle().value,
-                    savedSearches = viewModel.records.saved.collectAsStateWithLifecycle().value,
-                    options = options,
-                    onSearch = { session.submit(it) },
-                    onOpenSaved = { session.submit(it.keyword, it.type, it.filters) },
-                    pages = pages,
+            hotTags = hotTags.map { it.tag to (it.translated_name ?: it.tag.orEmpty()) },
+            records = viewModel.records, work = UserEntry::work, contentFilter = LocalContentFilter.current,
+            selectedId = detail.selected?.id, closeDetail = detail::close,
+            selectionBar = { page, selection, visible, items ->
+                SearchBatchBar(
+                    session, selection, visible, items, UserEntry::work, viewModel.favoriteActions, viewModel.batch,
+                    defaultPrivate = { viewModel.favoriteActions.defaultPrivate }, report = viewModel::reportBatch,
+                    known = UserEntry::confirmedBookmark,
+                    enqueue = if (page == SearchType.ILLUST) viewModel::downloadSelectedIllusts else null,
                 )
             },
-        ) {
-            SearchResultPager(viewModel, submittedSearch, detail, openIllust, openNovel, pages::openUser, pages::openSeries)
+        ) { row, items, cardModifier, checked, toggle ->
+            UserEntryCard(
+                row, items, pages,
+                onClick = {
+                    val work = row.work
+                    when {
+                        work.isImage -> openIllust(work.id)
+                        work.isNovel -> openNovel(work.id)
+                        else -> pages.openUser(work.id)
+                    }
+                },
+                modifier = cardModifier, selected = checked, select = toggle, tag = { session.submit(it) },
+            )
         }
     }
 }

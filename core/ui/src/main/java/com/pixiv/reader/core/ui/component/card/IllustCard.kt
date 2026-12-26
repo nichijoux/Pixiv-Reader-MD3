@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Illust
-import com.pixiv.reader.core.common.config.coverAspectRatio
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
 import com.pixiv.reader.core.ui.component.actions.CardBlockRules
@@ -47,9 +46,7 @@ fun IllustCard(
     val card = remember(illust, config.thumbQuality) { illust.cardWork(config.thumbQuality) }
     val locale = LocalLocale.current.platformLocale
     val controls = androidCardControls(
-        targetId = card.id, title = card.title, coverUrl = card.cover,
-        authorId = illust.user?.id, authorName = illust.user?.name,
-        tags = card.tags, serverMuted = card.muted, favorite = card.bookmarked, localOnly = localOnly,
+        card, localOnly = localOnly,
         payload = { illust.copy(is_bookmarked = null) },
         onClick = {
             if (coverPreview == null && browseItems != null) {
@@ -58,7 +55,7 @@ fun IllustCard(
             onClick()
         },
         onToggle = onToggleFavorite, onUnknown = onBookmarkUnknown, illust = illust,
-        aspectRatio = coverAspectRatio(card.width, card.height), preview = coverPreview == null,
+        preview = coverPreview == null,
     )
     ArtworkCard(
         work = card, controls = controls, onOpenAuthor = onOpenAuthor, onTagClick = onTagClick,

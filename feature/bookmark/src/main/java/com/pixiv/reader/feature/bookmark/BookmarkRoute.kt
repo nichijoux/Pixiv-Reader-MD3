@@ -1,16 +1,11 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.core.ui.component.card.UserEntryCard
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.Destination
-import com.pixiv.reader.core.network.feed.UserEntry
-import com.pixiv.reader.shared.novelCard
-import com.pixiv.reader.core.ui.component.grid.fallbackCoverHeight
-import com.pixiv.reader.core.ui.component.card.IllustCard
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
-import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
@@ -35,21 +30,6 @@ fun BookmarkRoute(
         visible = if (filter.isActive) ({ filter.acceptsWork(it.work.adult, it.work.ai) }) else null,
         queueImages = viewModel::download,
     ) { row, items, modifier, checked, toggle, open, favorite ->
-        val work = row.work
-        val author = { pages.openUser(work.creator.id) }
-        val image = row.image
-        if (image != null) {
-            IllustCard(
-                image, open, modifier.fillMaxWidth(), fallbackCoverHeight(image.id),
-                onOpenAuthor = author, browseItems = { items.mapNotNull(UserEntry::image) },
-                onToggleFavorite = favorite, selectionMode = toggle != null,
-                selected = checked, onToggleSelect = toggle,
-            )
-        } else {
-            NovelCard(
-                work.novelCard(), open, author, favorite, pages::searchNovelTag, pages::openSeries,
-                modifier = modifier, selectionMode = toggle != null, selected = checked, onToggleSelect = toggle,
-            )
-        }
+        UserEntryCard(row, items, pages, open, modifier, checked, toggle, favorite)
     }
 }

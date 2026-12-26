@@ -10,6 +10,7 @@ extensions.configure<com.android.build.api.dsl.LibraryExtension> {
 dependencies {
     api(project(":core:common"))
     api(project(":core:components"))
+    implementation(project(":core:browseui"))
     implementation(project(":core:network"))
     implementation(project(":core:interaction"))
 

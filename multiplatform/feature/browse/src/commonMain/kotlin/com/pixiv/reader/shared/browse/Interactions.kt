@@ -1,8 +1,5 @@
 package com.pixiv.reader.shared.browse
 
-import com.pixiv.reader.core.interaction.BookmarkDraft
-import com.pixiv.reader.core.interaction.BookmarkSession
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -13,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
@@ -24,32 +20,6 @@ import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.stringResource
-
-@Composable
-internal fun BookmarkDialog(work: Work, close: () -> Unit) {
-    val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
-    val current = app.shown(work)
-    val account by app.accounts.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    val editor = remember(app, work.blockKey) {
-        BookmarkSession(
-            scope, app::interactionVersion, app.bookmarkWrites, { work.blockKey },
-            defaultPrivate = { prefs.privateFavorites },
-            details = { app.catalog.bookmarkDetails(current).let { BookmarkDraft(it.privateOnly, it.tags) } },
-            tags = { app.catalog.bookmarkTags(current.isNovel, it) },
-            submit = { draft, _ -> app.saveBookmark(current, true, draft.privateOnly, draft.tags) },
-            onLoadError = { app.failure(it); close() },
-        )
-    }
-    LaunchedEffect(editor, account.connectionVersion) {
-        editor.bind(current.bookmarked)
-        editor.open()
-    }
-    BookmarkEditSheet(editor, onDismiss = { if (!editor.state.value.saving) close() }) {
-        scope.launch { editor.save().onSuccess { close() }.onFailure { app.failure(it) } }
-    }
-}
 
 @Composable
 internal fun DownloadDialog(work: Work, close: () -> Unit) {

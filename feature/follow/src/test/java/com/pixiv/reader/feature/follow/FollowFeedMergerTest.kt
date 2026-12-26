@@ -1,5 +1,12 @@
 package com.pixiv.reader.feature.follow
 
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.feature.follow.data.FollowAuthors
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.User
@@ -29,6 +36,38 @@ class FollowFeedMergerTest {
         create_date = date,
         user = User(id = userId, name = "u$userId"),
     )
+
+    @Test fun privateFollowingReplacesLatePublicPageAndContinuesItsOwnCursor() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<Unit>()
+        val authors = FollowAuthors<Long>(
+            launch = { block -> launch(start = CoroutineStart.UNDISPATCHED) { block() } },
+            id = { it },
+            fetch = { hidden, cursor ->
+                when {
+                    !hidden -> withContext(NonCancellable) {
+                        release.await()
+                        finished.complete(Unit)
+                        PageBatch(listOf(1L), "public")
+                    }
+                    cursor == null -> PageBatch(listOf(2L), "private")
+                    else -> {
+                        assertEquals("private", cursor)
+                        PageBatch(listOf(2L, 3L), null)
+                    }
+                }
+            },
+        )
+        authors.select()
+        authors.toggle()
+        release.complete(Unit)
+        finished.await()
+        assertTrue(authors.restricted.value)
+        assertEquals(listOf(2L), authors.state.value.items)
+        authors.more()
+        assertEquals(listOf(2L, 3L), authors.state.value.items)
+        assertEquals(null, authors.state.value.cursor)
+    }
 
     @Test fun mixedOffsetsAndFractionalDatesKeepPublicationOrder() {
         val images = listOf(illust(1, "2026-08-12T09:00:00+09:00"), illust(2, null))
