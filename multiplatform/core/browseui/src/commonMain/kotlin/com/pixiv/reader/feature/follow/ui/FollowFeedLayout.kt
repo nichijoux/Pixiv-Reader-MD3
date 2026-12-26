@@ -98,7 +98,7 @@ fun <T> FollowFeedLayout(
                 scrollToTopKey = scrollToTopKey,
                 filteredCount = rawCount,
                 onLoadMore = onLoadMore,
-                itemContent = itemContent,
+                itemContent = { item, _ -> itemContent(item) },
             )
         }
     }

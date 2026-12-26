@@ -5,11 +5,7 @@ import com.pixiv.reader.core.database.entity.DownloadEntryEntity
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-data class DownloadWindow(
-    val entries: List<DownloadEntryEntity>,
-    val limit: Int,
-    val hasMore: Boolean,
-)
+typealias DownloadWindow = com.pixiv.reader.core.common.model.ListWindow<DownloadEntryEntity>
 
 // 旧版小说作者可能只在 JSON 中。分块匹配，避免为了少数命中把全库快照常驻内存。
 internal suspend fun searchDownloadWindow(
@@ -20,11 +16,12 @@ internal suspend fun searchDownloadWindow(
     next: suspend (offset: Int) -> List<DownloadEntryEntity>,
 ): List<DownloadEntryEntity> {
     val found = linkedMapOf<DownloadTaskKey, DownloadEntryEntity>()
+    val context = currentCoroutineContext()
     var rows = first
     var offset = 0
     while (rows.isNotEmpty()) {
         for (entry in rows) {
-            currentCoroutineContext().ensureActive()
+            context.ensureActive()
             if (matches(entry)) found[DownloadTaskKey(entry)] = entry
             if (found.size > limit) return found.values.toList()
         }

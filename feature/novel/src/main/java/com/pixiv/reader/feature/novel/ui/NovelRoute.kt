@@ -3,16 +3,18 @@ package com.pixiv.reader.feature.novel.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.pixiv.reader.core.ui.component.list.FeedPage
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
+import com.pixiv.reader.core.ui.component.card.NovelCard
+import com.pixiv.reader.core.common.model.toCardData
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -22,14 +24,12 @@ import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
-import com.pixiv.reader.core.ranking.ui.RankingBanner
 import com.pixiv.reader.core.common.model.visibleWatches
 import com.pixiv.reader.core.ui.component.card.toSeriesCardData
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.FeedPager
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
@@ -56,7 +56,6 @@ fun NovelRoute(
     onOpenCover: (String) -> Unit,
     viewModel: NovelFeedViewModel = hiltViewModel(),
 ) {
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { NovelChannel.entries.size })
     val recentReading by viewModel.recentReading.collectAsStateWithLifecycle()
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onOpenDocument(uri.toString())
@@ -65,19 +64,6 @@ fun NovelRoute(
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
-
-    // 等待偏好定位，避免默认关注时多拉一次推荐。已保存的页签优先。
-    var defaultTabApplied by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!defaultTabApplied) {
-            pagerState.scrollToPage(viewModel.loadDefaultTab().ordinal)
-            defaultTabApplied = true
-        }
-    }
-
-    LaunchedEffect(defaultTabApplied, pagerState.currentPage) {
-        if (defaultTabApplied) viewModel.select(NovelChannel.entries[pagerState.currentPage])
-    }
 
     ListDetailScaffold(
         selected = pane.selected,
@@ -111,14 +97,14 @@ fun NovelRoute(
                 val openSeriesInPaneOrRoute: (Long) -> Unit = {
                     pane.open(it, WorkPaneKind.SERIES, detailPaneEnabled, onOpenSeries)
                 }
-                FeedPager(pagerState, header = { select ->
-                    NovelTabs(
-                        activePage = pagerState.currentPage,
-                        onSelect = select,
-                        modifier = Modifier.heroReturnChrome(),
-                    )
-                    ContinueReadingSection(
-                        entries = recentReading,
+                NovelChannelPages(readDefault = viewModel::loadDefaultTab, onSelect = viewModel::select, recent = {
+                    ContinueReadingLayout(
+                        entries = remember(recentReading) {
+                            recentReading.map { entry ->
+                                ResumeCard(entry, entry.novelId, entry.sourceKey, entry.title, entry.coverUrl,
+                                    entry.percentage, entry.chapterOrder)
+                            }
+                        },
                         onOpenReader = { entry ->
                             if (entry.sourceKey.isEmpty()) onOpenReader(entry.novelId)
                             else onResumeLocal(entry.novelId, entry.sourceKey)
@@ -126,10 +112,10 @@ fun NovelRoute(
                         onRemoveEntry = viewModel::removeContinueReading,
                         onClearAll = viewModel::clearContinueReading,
                     )
-                }) { page, current ->
-                    when (val channel = NovelChannel.entries[page]) {
+                }) { channel, current ->
+                    when (channel) {
                         NovelChannel.RECOMMEND, NovelChannel.FOLLOW -> NovelFeedTab(
-                            isRecommend = channel == NovelChannel.RECOMMEND,
+                            channel = channel,
                             current = current,
                             scrollToTopKey = reselectKey,
                             onOpenNovelRanking = onOpenNovelRanking,
@@ -186,7 +172,7 @@ fun NovelRoute(
 
 @Composable
 private fun NovelFeedTab(
-    isRecommend: Boolean,
+    channel: NovelChannel,
     current: Boolean,
     scrollToTopKey: Int = 0,
     onOpenNovelRanking: () -> Unit = {},
@@ -197,51 +183,32 @@ private fun NovelFeedTab(
     onToggleFavorite: (Long, Boolean) -> Unit,
     viewModel: NovelFeedViewModel,
 ) {
-    val paged = if (isRecommend) viewModel.feed else viewModel.follow
-    val refreshingState = if (isRecommend) viewModel.isRefreshing else viewModel.isFollowRefreshing
-    val pagedState = paged.collectAsPagedUiState(current)
-    val isRefreshing by refreshingState.collectAsStateWithLifecycle()
+    val isRecommend = channel == NovelChannel.RECOMMEND
+    val pagedState = viewModel.pagedFor(channel).collectAsPagedUiState(current)
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val isRefreshing = channel in refreshing
     val defaultLanguage by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
-    val activeFilter: ((com.pixiv.api.model.Novel) -> Boolean)? =
-        if (isRecommend && defaultLanguage != NovelLanguageFilter.ALL) {
-            { novel -> novel.matchesLanguageFilter(defaultLanguage) }
-        } else {
-            null
-        }
-    val header: (@Composable () -> Unit)? = if (isRecommend) {
-        {
-            RankingBanner(
-                title = stringResource(R.string.novel_ranking_title),
-                desc = stringResource(R.string.novel_ranking_banner_desc),
-                onClick = onOpenNovelRanking,
-            )
-        }
-    } else {
-        null
+    val filter = LocalContentFilter.current
+    val language = if (isRecommend) defaultLanguage else NovelLanguageFilter.ALL
+    NovelChannelFeed(
+        feed = FeedPage(pagedState, { viewModel.load(channel) }, { viewModel.loadMore(channel) }, isRefreshing),
+        onRefresh = { viewModel.load(channel, refresh = true) },
+        onRanking = onOpenNovelRanking.takeIf { isRecommend },
+        key = { it.id }, scrollToTopKey = scrollToTopKey, filterKey = filter to language,
+        visible = if (!filter.isActive && language == NovelLanguageFilter.ALL) null else ({
+            filter.accepts(it) && it.matchesLanguageFilter(language)
+        }),
+    ) { novel ->
+        NovelCard(
+            novel = novel.toCardData(),
+            onClick = { onOpenNovel(novel.id) },
+            onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
+            onToggleFavorite = { fav -> onToggleFavorite(novel.id, fav) },
+            onTagClick = onSearchTag,
+            onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
-
-    NovelPagedList(
-        items = pagedState.items,
-        isLoading = pagedState.isLoading,
-        isLoadingMore = pagedState.isLoadingMore,
-        hasMore = pagedState.hasMore,
-        error = pagedState.error,
-        emptyText = stringResource(if (isRecommend) R.string.novel_feed_empty else R.string.novel_follow_empty),
-        isRefreshing = isRefreshing,
-        onRefresh = if (isRecommend) viewModel::pullRefresh else viewModel::pullRefreshFollow,
-        onRetry = if (isRecommend) viewModel::refresh else viewModel::refreshFollow,
-        onLoadMore = if (isRecommend) viewModel::loadMore else viewModel::loadMoreFollow,
-        onOpenNovel = onOpenNovel,
-        onOpenUser = onOpenUser,
-        onSearchTag = onSearchTag,
-        onOpenSeries = onOpenSeries,
-        onToggleFavorite = onToggleFavorite,
-        scrollToTopKey = scrollToTopKey,
-        header = header,
-        filter = activeFilter,
-        filterKey = if (isRecommend) defaultLanguage else null,
-        filteredEmptyText = stringResource(R.string.novel_ranking_filter_empty),
-    )
 }
 
 @Composable
@@ -252,7 +219,8 @@ private fun NovelWatchlistTab(
     onOpenUser: (Long) -> Unit,
     viewModel: NovelFeedViewModel,
 ) {
-    val isRefreshing by viewModel.isWatchlistRefreshing.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val channel = NovelChannel.WATCHLIST
     val infos by viewModel.watchlistInfos.collectAsStateWithLifecycle()
     val page = viewModel.watchlist.collectAsPagedUiState(current)
     val overrides by viewModel.watchStates.collectAsStateWithLifecycle()
@@ -261,10 +229,10 @@ private fun NovelWatchlistTab(
         key = { it.id },
         data = { it.toSeriesCardData(infos[it.id], stringResource(R.string.novel_watchlist_masked)) },
         formatCharacters = { formatCountForNovel(it) },
-        isRefreshing = isRefreshing,
-        onRefresh = viewModel::pullRefreshWatchlist,
-        onRetry = viewModel::refreshWatchlist,
-        onLoadMore = viewModel::loadMoreWatchlist,
+        isRefreshing = channel in refreshing,
+        onRefresh = { viewModel.load(channel, refresh = true) },
+        onRetry = { viewModel.load(channel) },
+        onLoadMore = { viewModel.loadMore(channel) },
         onOpen = { if (!it.isMasked) onOpenSeries(it.id) },
         onOpenAuthor = { it.user?.id?.let(onOpenUser) },
         scrollToTopKey = scrollToTopKey,

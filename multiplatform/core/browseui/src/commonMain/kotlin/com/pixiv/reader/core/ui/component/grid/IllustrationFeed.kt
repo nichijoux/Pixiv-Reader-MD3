@@ -20,6 +20,7 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
+import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.feature.manga.MangaContentType
 import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
@@ -29,9 +30,7 @@ import com.pixiv.reader.shared.resources.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IllustrationFeed(
-    loading: Boolean,
-    hasContent: Boolean,
-    error: String?,
+    page: PagedUiState<*>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
@@ -41,7 +40,7 @@ fun IllustrationFeed(
     content: @Composable (header: (@Composable () -> Unit)?) -> Unit,
 ) {
     RefreshHapticEffect(isRefreshing)
-    val phase = feedPhase(loading, hasContent, error != null)
+    val phase = feedPhase(page.isLoading || isRefreshing, page.hasContent, page.error != null)
     val header: (@Composable () -> Unit)? = when {
         onOpenRanking == null -> null
         mangaTab == MangaContentType.MANGA -> ({
@@ -67,7 +66,7 @@ fun IllustrationFeed(
                     header = if (header == null) null else ({ RankingBannerSkeleton() }),
                 )
                 FeedPhase.ERROR -> ErrorBox(
-                    message = error,
+                    message = page.error,
                     onRetry = onRetry,
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )

@@ -2,7 +2,6 @@ package com.pixiv.reader.feature.discover.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.model.toCardData
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
@@ -27,27 +26,26 @@ internal fun IllustSearchResults(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
 ) {
-    val status by viewModel.illustStatus.collectAsStateWithLifecycle()
+    val status by viewModel.session.status(SearchType.ILLUST).collectAsStateWithLifecycle()
     val hasActiveFilters = (status.plan?.savedSnapshot?.filters ?: SearchFilters()) != SearchFilters()
     SearchPagedSection(
         paged = viewModel.illustPaged.collectAsPagedUiState(),
         status = status,
-        onRetry = { viewModel.retry(SearchType.ILLUST) },
-        onLoadMore = { viewModel.loadMore(SearchType.ILLUST) },
+        onRetry = { viewModel.session.prefetch(SearchType.ILLUST, force = true) },
+        onLoadMore = { viewModel.session.more(SearchType.ILLUST) },
         skeleton = { IllustWaterfallSkeleton() },
         hasActiveFilters = hasActiveFilters,
-        onClearFilters = viewModel::clearFiltersAndRetry,
+        onClearFilters = { viewModel.session.applyFilters(SearchFilters(), force = true) },
     ) { items, hasMore, isLoadingMore, error ->
-        val uniqueItems = remember(items) { items.distinctBy { it.id } }
         IllustWaterfallGrid(
-            illusts = uniqueItems,
+            illusts = items,
             onItemClick = onOpenIllust,
-            onLoadMore = { viewModel.loadMore(SearchType.ILLUST) },
+            onLoadMore = { viewModel.session.more(SearchType.ILLUST) },
             hasMore = hasMore,
             isLoadingMore = isLoadingMore,
             error = error,
             onToggleFavorite = { id, fav -> viewModel.toggleIllustFavorite(id, fav) },
-            onTagClick = { tag -> viewModel.submitSearch(tag) },
+            onTagClick = { tag -> viewModel.session.submit(tag) },
             onOpenUser = onOpenUser,
             selectionMode = selectionMode,
             selectedIds = selectedIds,
@@ -66,21 +64,21 @@ internal fun NovelSearchResults(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
 ) {
-    val status by viewModel.novelStatus.collectAsStateWithLifecycle()
+    val status by viewModel.session.status(SearchType.NOVEL).collectAsStateWithLifecycle()
     val contentFilter = LocalContentFilter.current
     val hasActiveFilters = (status.plan?.savedSnapshot?.filters ?: SearchFilters()) != SearchFilters()
     SearchPagedColumn(
         paged = viewModel.novelPaged.collectAsPagedUiState(),
         status = status,
-        onRetry = { viewModel.retry(SearchType.NOVEL) },
-        onLoadMore = { viewModel.loadMore(SearchType.NOVEL) },
+        onRetry = { viewModel.session.prefetch(SearchType.NOVEL, force = true) },
+        onLoadMore = { viewModel.session.more(SearchType.NOVEL) },
         skeleton = { NovelSearchSkeleton() },
         topPadding = Spacing.xs,
         bottomPadding = Spacing.xl,
         // 相邻分页可能返回同一小说，附带索引避免 key 冲突
         key = { index, novel -> "novel_${novel.id}_$index" },
         hasActiveFilters = hasActiveFilters,
-        onClearFilters = viewModel::clearFiltersAndRetry,
+        onClearFilters = { viewModel.session.applyFilters(SearchFilters(), force = true) },
         itemFilter = if (contentFilter.isActive) { novel -> contentFilter.accepts(novel) } else null,
     ) { novel ->
         NovelCard(
@@ -88,7 +86,7 @@ internal fun NovelSearchResults(
             onClick = { onOpenNovel(novel.id) },
             onOpenAuthor = { novel.user?.id?.let(onOpenUser) },
             onToggleFavorite = { viewModel.toggleNovelFavorite(novel.id, it) },
-            onTagClick = { tag -> viewModel.submitSearch(tag) },
+            onTagClick = { tag -> viewModel.session.submit(tag) },
             onSeriesClick = { novel.series?.id?.let(onOpenSeries) },
             selectionMode = selectionMode,
             selected = novel.id in selectedIds,
@@ -102,12 +100,12 @@ internal fun UserSearchResults(
     viewModel: DiscoverViewModel,
     onOpenUser: (Long) -> Unit,
 ) {
-    val status by viewModel.userStatus.collectAsStateWithLifecycle()
+    val status by viewModel.session.status(SearchType.USER).collectAsStateWithLifecycle()
     SearchPagedColumn(
         paged = viewModel.userPaged.collectAsPagedUiState(),
         status = status,
-        onRetry = { viewModel.retry(SearchType.USER) },
-        onLoadMore = { viewModel.loadMore(SearchType.USER) },
+        onRetry = { viewModel.session.prefetch(SearchType.USER, force = true) },
+        onLoadMore = { viewModel.session.more(SearchType.USER) },
         skeleton = { UserSearchSkeleton() },
         topPadding = Spacing.lg,
         bottomPadding = Spacing.lg,

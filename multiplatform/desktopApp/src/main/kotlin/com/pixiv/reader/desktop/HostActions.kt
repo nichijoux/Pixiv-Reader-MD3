@@ -32,8 +32,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.text.Collator
-import java.util.Locale
+import com.pixiv.reader.core.common.config.compareFollowNames
 import java.util.concurrent.TimeUnit
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
@@ -53,8 +52,7 @@ internal class HostActions(
         OfflineChangelog { name -> HostActions::class.java.getResourceAsStream("/release/$name") }
     }
 
-    private val names = Collator.getInstance(Locale.CHINA).apply { strength = Collator.PRIMARY }
-    override fun compareUserNames(a: String, b: String) = names.compare(a, b)
+    override fun compareUserNames(a: String, b: String) = compareFollowNames(a, b)
 
     override fun portraitDisplay(): Boolean =
         window?.graphicsConfiguration?.bounds?.let { it.height >= it.width } ?: false

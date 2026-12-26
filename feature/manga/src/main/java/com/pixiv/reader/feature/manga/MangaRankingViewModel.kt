@@ -1,6 +1,8 @@
 package com.pixiv.reader.feature.manga
 
 import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.network.feed.artworkRanking
+import com.pixiv.reader.core.ranking.state.ArtworkRankingViewModel
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,9 +16,9 @@ import javax.inject.Inject
 class MangaRankingViewModel @Inject constructor(
     pixivRepository: PixivRepository,
     favoriteActions: FavoriteActions,
-) : IllustRankingViewModelBase(
-    pixivRepository = pixivRepository,
-    favoriteActions = favoriteActions,
+) : ArtworkRankingViewModel(
+    fetch = { query, cursor -> pixivRepository.api.artworkRanking(query, cursor) },
+    favorite = { id, value -> favoriteActions.toggleIllustFavorite(id, value) },
     modes = MANGA_MODES,
     board = RankingBoard.MANGA,
 )

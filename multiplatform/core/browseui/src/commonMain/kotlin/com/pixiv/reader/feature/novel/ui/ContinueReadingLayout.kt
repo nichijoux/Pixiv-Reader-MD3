@@ -71,8 +71,8 @@ data class ResumeCard<T>(
     val coverUrl: String?,
     val percentage: Int,
     val chapterOrder: Int,
-    val format: String,
-    val scope: String,
+    val format: String = sourceKey.substringBefore(':'),
+    val scope: String = sourceKey.substringAfter(':'),
 )
 
 private val CardWidth = 236.dp

@@ -43,6 +43,7 @@ import com.pixiv.reader.core.network.comic.ComicSource
 import com.pixiv.reader.core.network.fanbox.FanboxSource
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
 import com.pixiv.reader.core.network.search.fetchIllustPage
+import com.pixiv.reader.core.network.search.searchChoices
 import com.pixiv.reader.core.network.search.fetchNovelPage
 import com.pixiv.reader.core.network.search.fetchUserPage
 import com.pixiv.reader.core.network.search.suggestTagNames
@@ -216,14 +217,7 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun suggestions(word: String) = request { api.suggestTagNames(word) }
 
-    override suspend fun searchOptions(): SearchOptions {
-        val data = request { api.searchOptions(word = "") }
-        return SearchOptions(
-            tools = data.illust?.tool?.options.orEmpty(),
-            genres = data.novel?.genre?.options.orEmpty().map { SearchGenreOption(it.id, it.label) },
-            languages = data.novel?.lang?.options.orEmpty().map { SearchLangOption(it.code, it.name) },
-        )
-    }
+    override suspend fun searchOptions() = request { api.searchChoices() }
 
     override suspend fun bookmarkDetails(work: Work): BookmarkDetails {
         val result = request {

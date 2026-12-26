@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.data
 
 import com.google.gson.JsonParser
+import com.pixiv.reader.core.common.model.limitedWindow
 import com.pixiv.reader.core.common.download.DownloadPageScope
 import com.pixiv.reader.core.common.download.pageScope
 import com.pixiv.reader.core.database.dao.BatchDownloadDao
@@ -59,7 +60,7 @@ class DownloadRepository @Inject constructor(
                     lists.page(types, format, priority, chunkSize, offset)
                 }
             }
-            DownloadWindow(rows.take(limit), limit, rows.size > limit)
+            rows.limitedWindow(limit)
         }.flowOn(Dispatchers.Default)
     }
 

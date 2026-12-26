@@ -1,6 +1,8 @@
 package com.pixiv.reader.feature.follow.data
 
 import com.pixiv.reader.core.common.model.PageWindow
+import com.pixiv.reader.core.common.config.FeedFilter
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -133,5 +135,48 @@ class FollowTimeline<A, N, T>(
         } finally {
             if (mutable.value.busy) mutable.value = before
         }
+    }
+}
+
+fun <T> List<T>.followRows(
+    type: FollowType, author: Long?, isNovel: (T) -> Boolean, owner: (T) -> Long,
+): List<T> = if (type == FollowType.ALL && author == null) this else filter { row ->
+    (type == FollowType.ALL || (type == FollowType.NOVEL) == isNovel(row)) && (author == null || owner(row) == author)
+}
+
+/** 一个登录窗口内的作者频道。总动态单独保留，筛选变化时旧作者和游标一起作废。 */
+class FollowSession<A, N, T>(
+    private val launch: (suspend () -> Unit) -> Job,
+    private val create: (Long?, FeedFilter) -> FollowTimeline<A, N, T>,
+    private val authorLimit: Int,
+) {
+    private val current = MutableStateFlow<FollowTimeline<A, N, T>?>(null)
+    private val author = MutableStateFlow<Long?>(null)
+    private val cache = linkedMapOf<Long?, FollowTimeline<A, N, T>>()
+    private var rules: FeedFilter? = null
+    private var loading: Job? = null
+    val timeline = current.asStateFlow()
+    val selectedUserId = author.asStateFlow()
+
+    fun select(id: Long?, filter: FeedFilter? = rules) {
+        if (filter != rules) {
+            rules = filter
+            cache.clear()
+        } else if (id == author.value && current.value != null) return
+        loading?.cancel()
+        loading = null
+        author.value = id
+        if (filter == null) return
+        val visible = cache.remove(id)?.takeUnless { it.state.value.busy } ?: create(id, filter)
+        if (id == null || authorLimit > 0) cache[id] = visible
+        if (cache.keys.count { it != null } > authorLimit) cache.remove(cache.keys.first { it != null })
+        current.value = visible
+        if (!visible.state.value.loaded) request(FollowType.ALL)
+    }
+
+    fun request(type: FollowType, refresh: Boolean = false) {
+        val active = current.value ?: return
+        if (loading?.isActive == true) return
+        loading = launch { active.load(type, refresh) }
     }
 }

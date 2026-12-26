@@ -10,7 +10,7 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.list.CreatorColumn
 import com.pixiv.reader.core.ui.component.list.PagedFeedLayout
-import com.pixiv.reader.core.ui.component.list.PagedUiState
+import com.pixiv.reader.core.ui.component.list.mapRows
 import com.pixiv.reader.core.common.model.ArticlePreview
 import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.core.common.model.UserListRequest
@@ -28,10 +28,7 @@ internal fun ArticleScreen(state: BrowseState) {
     val feed = page.state
     PixivisionLayout(
         onBack = app.back,
-        page = PagedUiState(
-            feed.items.map { ArticlePreview(it.id, it.title, it.cover, it.tags.firstOrNull(), it.date, it.link) },
-            feed.isLoading, feed.isLoadingMore, feed.hasMore, feed.error, feed.isStale,
-        ),
+        page = feed.mapRows { ArticlePreview(it.id, it.title, it.cover, it.tags.firstOrNull(), it.date, it.link) },
         onRetry = page.retry,
         onLoadMore = page.more,
         onOpen = { url -> app.runTask(Res.string.pixivision_open_failed) { app.actions.openLink(url) } },

@@ -1,7 +1,6 @@
 package com.pixiv.reader.shared.browse
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -9,19 +8,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.model.shouldLoadFeed
 import com.pixiv.reader.core.common.config.NovelChannel
-import com.pixiv.reader.core.ui.component.layout.FeedPager
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.bookmark.BookmarkTopBar
-import com.pixiv.reader.feature.home.HomeFeedChips
+import com.pixiv.reader.feature.home.HomeFeedPages
 import com.pixiv.reader.feature.home.HomeSearchBar
 import com.pixiv.reader.feature.home.HomeTopBar
 import com.pixiv.reader.feature.manga.MangaContentType
 import com.pixiv.reader.feature.manga.MangaTopBar
-import com.pixiv.reader.feature.novel.ui.NovelTabs
+import com.pixiv.reader.feature.novel.ui.NovelChannelPages
 import com.pixiv.reader.feature.novel.ui.NovelTopBar
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -29,7 +26,6 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.CancellationException
 
 internal fun Feed.label(): StringResource = when (this) {
     Feed.HOME -> Res.string.home_recommend
@@ -123,16 +119,11 @@ fun BrowserScreen(
     val results = state.results(q)
     fun openList(feed: Feed) = app.navigate(Destination.Listing(Query(feed)))
     val tagRefresh = if (home) state.results(Query(Feed.HOME)).refresh else 0
-    LaunchedEffect(state, home, q.feed in searchFeeds, tagRefresh) {
-        if (shouldLoadFeed(state.tagsLoaded, busy = false, selected = home || q.feed in searchFeeds,
-                refresh = tagRefresh != state.tagsRefresh)) {
-            try {
-                state.trending = app.catalog.trending()
-                state.tagsLoaded = true
-                state.tagsRefresh = tagRefresh
-            } catch (e: CancellationException) { throw e } catch (_: Exception) {
-                // 热门标签不可用时不阻断首页。
-            }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(state, home, q.feed in searchFeeds, tagRefresh, app.catalog) {
+        if (home || q.feed in searchFeeds) {
+            state.trends.load(scope, refresh = tagRefresh != state.tagsRefresh, fetch = app.catalog::trending)
+            state.tagsRefresh = tagRefresh
         }
     }
     ListDetailScaffold(
@@ -253,40 +244,25 @@ private val novelFeeds = NovelChannel.entries.map {
 @Composable
 private fun ColumnScope.RootPager(state: BrowseState, novel: Boolean, onOpen: (Work) -> Unit) {
     val app = LocalApp.current
-    val pages = if (novel) novelFeeds else homeFeeds
-    val initial = if (novel && !state.novelTabApplied) NovelChannel.initial(app.library.preferences.value.novelDefaultTab).ordinal
-        else pages.indexOf(state.query).coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = initial.coerceIn(pages.indices)) { pages.size }
-    SideEffect { if (novel) state.novelTabApplied = true }
-    LaunchedEffect(pager.currentPage) {
-        state.choose(pages[pager.currentPage])
+    if (!novel) {
+        HomeFeedPages(
+            homeFeeds.indexOf(state.query).coerceAtLeast(0), { state.choose(homeFeeds[it]) },
+            state.trending, { it.term }, { it.label },
+            onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH, it))) },
+        ) { index, current, _ ->
+            val query = homeFeeds[index]
+            FeedList(query, state.results(query), state.selection, onOpen, Modifier.fillMaxSize(), currentPage = current)
+        }
+        return
     }
-    FeedPager(pager, header = { select ->
-        if (novel) {
-            NovelTabs(pager.currentPage, select)
-            ContinueReading()
-        } else {
-            HomeFeedChips(
-                activePage = pager.currentPage,
-                onSelect = select,
-                trendingTags = state.trending,
-                tagKey = { it.term },
-                tagLabel = { it.label },
-                onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH, it))) },
-            )
-        }
-    }) { page, current ->
-        val query = pages[page]
-        if (query.feed == Feed.WATCH_NOVELS) {
-            WatchlistContent(state, query, true, current)
-            return@FeedPager
-        }
-        val empty = when (query.feed) {
-            Feed.NOVELS -> Res.string.novel_feed_empty
-            Feed.NOVEL_FOLLOWING -> Res.string.novel_follow_empty
-            else -> Res.string.home_empty
-        }
-        FeedList(query, state.results(query), state.selection, onOpen, Modifier.fillMaxSize(),
-            banner = if (query.feed == Feed.NOVELS) Feed.NOVEL_RANK else null, empty = empty, currentPage = current)
+    val initial = if (!state.novelTabApplied) NovelChannel.initial(app.library.preferences.value.novelDefaultTab)
+        else NovelChannel.entries[novelFeeds.indexOf(state.query).coerceAtLeast(0)]
+    NovelChannelPages(initial, onSelect = {
+        state.novelTabApplied = true
+        state.choose(novelFeeds[it.ordinal])
+    }, recent = { ContinueReading() }) { channel, current ->
+        val query = novelFeeds[channel.ordinal]
+        if (channel == NovelChannel.WATCHLIST) WatchlistContent(state, query, true, current)
+        else FeedList(query, state.results(query), state.selection, onOpen, Modifier.fillMaxSize(), currentPage = current)
     }
 }

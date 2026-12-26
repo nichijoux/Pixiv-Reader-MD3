@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.follow.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -20,9 +21,11 @@ import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
-import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.feature.follow.R
 import com.pixiv.reader.feature.follow.data.FollowFeedMerger
+import com.pixiv.reader.feature.follow.data.FollowFeedItem
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.feature.follow.data.FollowState
 import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.feature.follow.state.FollowViewModel
@@ -57,7 +60,7 @@ fun FollowRoute(
     val usersMore by viewModel.usersPaged.hasMore.collectAsStateWithLifecycle()
     val timeline by viewModel.timeline.collectAsStateWithLifecycle()
     val snapshot = key(timeline) { timeline?.state?.collectAsStateWithLifecycle()?.value } ?: FollowState()
-    RefreshHapticEffect(snapshot.refreshing)
+    val filter = LocalContentFilter.current
 
     ListDetailScaffold(
         selected = pane.selected,
@@ -84,24 +87,18 @@ fun FollowRoute(
         },
         listContent = { detailPaneEnabled ->
             val pager = rememberPagerState { FollowType.entries.size }
-            FollowPages(
-                state = pager,
-                isRefreshing = snapshot.refreshing,
-                onRefresh = { viewModel.request(FollowType.ALL, refresh = true) },
-            ) { type, current ->
-                FollowFeed(
-                    items = remember(snapshot.items, type, selectedUserId) {
-                        FollowFeedMerger.filter(snapshot.items, type, selectedUserId)
-                    },
-                    isLoading = !snapshot.loaded,
-                    isLoadingMore = snapshot.busy && snapshot.loaded && !snapshot.refreshing,
-                    hasMore = current && snapshot.hasMore(type),
-                    hasError = snapshot.hasError(type),
-                    windowClass = windowClass,
-                    scrollToTopKey = reselectKey,
-                    onSearchTag = onSearchTag,
-                    onLoadMore = { viewModel.request(type) },
-                    onRetry = { viewModel.request(type) },
+            FollowTimelinePages(
+                pager, snapshot, selectedUserId, filter, FollowFeedMerger::filter, { it.key }, viewModel::request,
+                scrollToTopKey = reselectKey,
+                visible = if (!filter.isActive) null else ({ item ->
+                    when (item) {
+                        is FollowFeedItem.IllustItem -> filter.accepts(item.illust)
+                        is FollowFeedItem.NovelItem -> filter.accepts(item.novel)
+                    }
+                }),
+            ) { item, visible ->
+                FollowFeedItemCard(
+                    item, visible, Modifier.fillMaxWidth(), onSearchTag,
                     onOpenIllust = { pane.open(it, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust) },
                     onOpenNovel = { pane.open(it, WorkPaneKind.NOVEL, detailPaneEnabled, onOpenNovel) },
                     onOpenUser = onOpenUser,

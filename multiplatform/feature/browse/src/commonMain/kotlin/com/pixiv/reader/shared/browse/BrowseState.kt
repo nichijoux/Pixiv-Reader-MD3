@@ -1,13 +1,15 @@
 package com.pixiv.reader.shared.browse
 
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.model.TrendingTags
 import com.pixiv.reader.core.ui.component.layout.PaneSelection
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
-import com.pixiv.reader.feature.discover.state.SearchInput
+import com.pixiv.reader.core.common.model.RankingSession
+import com.pixiv.reader.feature.discover.state.SearchSession
 import com.pixiv.reader.feature.discover.state.SearchDelivery
-import com.pixiv.reader.feature.follow.data.FollowTimeline
+import com.pixiv.reader.feature.follow.data.FollowSession
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.AppUi
 
@@ -15,27 +17,37 @@ class BrowseState(val initial: Query) {
     var query by mutableStateOf(initial)
     internal val pane = PaneSelection<Work> { left, right -> left.key == right.key }
     val selection get() = pane.selected
+    internal var following: Pair<Catalog, FollowSession<Work, Work, Work>>? = null
     var author by mutableStateOf<Creator?>(null)
-    var rankingLanguage by mutableStateOf<NovelLanguageFilter?>(null)
+    internal var rankings: RankingSession<Work, Results>? = null
+    internal var rankingSource: Pair<Catalog, FeedFilter>? = null
     var privateUsers by mutableStateOf(false)
     val isDiscover get() = initial.feed in searchFeeds
     internal var novelTabApplied = false
-    var trending by mutableStateOf(emptyList<Trend>())
-    internal var tagsLoaded = false
+    internal val trends = TrendingTags<Trend>()
+    internal val trending @Composable get() = trends.tags.collectAsState().value
     internal var tagsRefresh = 0
-    internal var input by mutableStateOf(SearchInput().submit(initial.text))
+    internal var search: SearchSession? = null
+    internal var searchSource: Pair<Catalog, FeedFilter>? = null
     internal val historyDelivery = SearchDelivery()
     internal var searchResults: Results? = null
     private val source = LinkedHashMap<Query, Results>()
 
     suspend fun reselect() {
         pane.close()
-        (searchResults ?: results(query)).grid.animateScrollToItem(0)
+        val target = searchResults ?: results(query)
+        if (query.feed == Feed.NOVELS || query.feed == Feed.NOVEL_FOLLOWING) target.list.animateScrollToItem(0)
+        else target.grid.animateScrollToItem(0)
     }
 
-    internal fun results(q: Query): Results = source.getOrPut(q) {
-        if (source.size >= 12) source.remove(source.keys.first())
-        Results()
+    internal fun results(q: Query): Results {
+        if (q.feed in rankingFeeds) rankings?.let { session ->
+            if (q.date == session.selectedDate.value.orEmpty()) return session.stateFor(q.rankingQuery().mode)
+        }
+        return source.getOrPut(q) {
+            if (source.size >= 12) source.remove(source.keys.first())?.controller?.invalidate()
+            Results()
+        }
     }
 
     fun choose(next: Query) {
@@ -47,9 +59,9 @@ class BrowseState(val initial: Query) {
 
 internal class Results {
     val grid = LazyStaggeredGridState()
+    val list by lazy(LazyThreadSafetyMode.NONE) { LazyListState() }
     var key: Triple<Query, Catalog, FeedFilter>? = null
     var controller: FeedController? = null
-    var timeline: FollowTimeline<Work, Work, Work>? = null
     var hasVisible by mutableStateOf(false)
     var applied = 0
     var localRevision = -1L

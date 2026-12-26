@@ -7,6 +7,7 @@ import com.pixiv.api.model.Novel
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.snapshotRows
 import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.matchesNovel
@@ -56,7 +57,7 @@ class FeedRepository internal constructor(
         snapshots.restore<Illust>(feed.key, illustType, rules)
 
     override suspend fun saveHome(feed: HomeFeed, rules: FeedFilter, items: List<Illust>, nextUrl: String?) {
-        val visible = items.filter { rules.accepts(it) && "illust:${it.id}" !in rules.blockedWorks }
+        val visible = rules.snapshotRows(items, { "illust:${it.id}" }) { rules.accepts(it) }
         snapshots.save(feed.key, visible, illustType, nextUrl, rules)
     }
 
@@ -74,7 +75,7 @@ class FeedRepository internal constructor(
     suspend fun restoreNovels(rules: FeedFilter) = snapshots.restore<Novel>(FeedSnapshotStore.KEY_NOVEL_FEED, novelType, rules)
 
     suspend fun saveNovels(rules: FeedFilter, items: List<Novel>, nextUrl: String?) {
-        val visible = items.filter { rules.accepts(it) && "novel:${it.id}" !in rules.blockedWorks }
+        val visible = rules.snapshotRows(items, { "novel:${it.id}" }) { rules.accepts(it) }
         snapshots.save(FeedSnapshotStore.KEY_NOVEL_FEED, visible, novelType, nextUrl, rules)
     }
 

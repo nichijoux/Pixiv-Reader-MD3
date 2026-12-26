@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.remember
+import com.pixiv.reader.core.ranking.ui.RankingBanner
+import com.pixiv.reader.core.ui.component.list.FeedPage
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +43,39 @@ import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
+@Composable
+fun <T> NovelChannelFeed(
+    feed: FeedPage<T>,
+    onRefresh: () -> Unit,
+    onRanking: (() -> Unit)?,
+    key: (T) -> Any,
+    scrollToTopKey: Int = 0,
+    listState: LazyListState = rememberLazyListState(),
+    filterKey: Any? = null,
+    visible: ((T) -> Boolean)? = null,
+    itemContent: @Composable (T) -> Unit,
+) {
+    val page = feed.state
+    val items = remember(page.items, filterKey) {
+        if (visible == null) page.items else page.items.filter(visible)
+    }
+    RefreshHapticEffect(feed.refreshing)
+    NovelFeedLayout(
+        page = page.copy(items = items), rawCount = page.items.size,
+        filterKey = filterKey, contentFilterActive = visible != null,
+        emptyText = stringResource(if (onRanking == null) Res.string.novel_follow_empty else Res.string.novel_feed_empty),
+        filteredEmptyText = stringResource(Res.string.novel_ranking_filter_empty),
+        isRefreshing = feed.refreshing, onRefresh = onRefresh, onRetry = feed.retry, onLoadMore = feed.more,
+        header = if (onRanking == null) null else ({
+            RankingBanner(
+                title = stringResource(Res.string.novel_ranking_title),
+                desc = stringResource(Res.string.novel_ranking_banner_desc), onClick = onRanking,
+            )
+        }),
+        scrollToTopKey = scrollToTopKey, key = key, listState = listState, itemContent = itemContent,
+    )
+}
+
 /** 推荐和关注列表共用首载、过滤补页与刷新状态。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -56,9 +93,9 @@ fun <T> NovelFeedLayout(
     header: (@Composable () -> Unit)?,
     scrollToTopKey: Int,
     key: (T) -> Any,
+    listState: LazyListState = rememberLazyListState(),
     itemContent: @Composable (T) -> Unit,
 ) {
-    val listState = rememberLazyListState()
     FilteredAutoLoadMoreEffect(
         filterKey, rawCount, page.items.size, page.hasMore, page.isLoading || page.isLoadingMore, page.error, onLoadMore,
     )

@@ -3,7 +3,7 @@ package com.pixiv.reader.shared.browse
 import com.pixiv.reader.core.interaction.BatchOperation
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.SelectionBatch
-import com.pixiv.reader.core.interaction.toggleSelection
+import com.pixiv.reader.core.ui.component.input.PageSelection
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,14 +32,11 @@ internal fun rememberWorkSelection(enabled: Boolean, query: Query, results: Resu
     return remember(controller) { WorkSelection(controller) }
 }
 
-internal class WorkSelection(val controller: FeedController) {
-    var keys by mutableStateOf(emptySet<String>())
-    var running by mutableStateOf(false)
-
-    fun toggle(work: Work) {
-        if (running) return
-        keys = keys.toggleSelection(work.key)
-    }
+internal class WorkSelection(
+    val controller: FeedController,
+    val selected: PageSelection<Long> = PageSelection(),
+) {
+    fun toggle(work: Work) = selected.toggle(work.id)
 }
 
 @Composable
@@ -55,7 +52,7 @@ internal fun BatchControls(
     val saved = query.feed == Feed.BOOKMARKS || query.feed == Feed.BOOKMARK_NOVELS
     val feed by selection.controller.collectFeedState()
     val items = feed.items
-    val selected = items.filter { it.key in selection.keys }
+    val selected = items.filter { it.id in selection.selected.keys }
     val all = items.isNotEmpty() && selected.size == items.size
     var operation by remember(selection) { mutableStateOf<BatchOperation?>(null) }
     var draft by remember(selection) { mutableStateOf(BookmarkDraft(if (saved) query.privateOnly else library.privateFavorites)) }
@@ -67,9 +64,9 @@ internal fun BatchControls(
     var progress by remember { mutableFloatStateOf(0f) }
 
     fun confirm(action: BatchOperation) {
-        if (selection.running || selected.isEmpty()) return
+        if (selection.selected.running || selected.isEmpty()) return
         operation = null
-        selection.running = true
+        selection.selected.running = true
         progress = 0f
         val targets = selected.associateBy { it.key }
         val batch = SelectionBatch(targets.keys, action, app::interactionVersion)
@@ -96,13 +93,13 @@ internal fun BatchControls(
                 app.message(if (complete) Res.string.desktop_batch_done else Res.string.desktop_batch_remaining)
                 if (complete) leave()
             } finally {
-                selection.keys -= finished
-                selection.running = false
+                selection.selected.keys -= finished.map { targets.getValue(it).id }.toSet()
+                selection.selected.running = false
                 job = null
             }
         }
     }
-    if (selection.running) {
+    if (selection.selected.running) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f))
             TextButton(onClick = { job?.cancel() }) { Text(stringResource(Res.string.common_cancel)) }
@@ -110,7 +107,7 @@ internal fun BatchControls(
         return
     }
     SelectionBatchBar(selected.size, all, {
-        selection.keys = if (all) emptySet() else items.mapTo(linkedSetOf()) { it.key }
+        selection.selected.toggleAll(items.mapTo(linkedSetOf()) { it.id })
     }, leave, onDownload = { operation = BatchOperation.DOWNLOAD },
         onAddBookmarks = if (saved) null else ({ operation = BatchOperation.ADD }),
         onEditBookmarks = if (saved) ({ operation = BatchOperation.EDIT }) else null,
@@ -133,7 +130,7 @@ internal fun BatchControls(
             }
             BookmarkEditorLayout(
                 visible = true, privateOnly = privateOnly, savedTags = draft.tags,
-                allTags = (choices + draft.tags).distinct(), tagsLoading = loading, saving = selection.running,
+                allTags = (choices + draft.tags).distinct(), tagsLoading = loading, saving = selection.selected.running,
                 onDismiss = { operation = null },
                 onRestrictChange = { draft = draft.copy(privateOnly = it) },
                 onToggleTag = { draft = draft.toggle(it) },

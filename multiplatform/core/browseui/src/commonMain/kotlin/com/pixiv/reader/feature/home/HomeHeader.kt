@@ -30,6 +30,15 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.pager.rememberPagerState
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
+import com.pixiv.reader.core.ui.component.layout.FeedPager
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
@@ -159,4 +168,39 @@ fun <T> HomeFeedChips(
             )
         }
     }
+}
+
+@Composable
+fun <T> ColumnScope.HomeFeedPages(
+    active: Int,
+    onSelect: (Int) -> Unit,
+    trendingTags: List<T>,
+    tagKey: (T) -> String,
+    tagLabel: (T) -> String,
+    onSearchTag: (String) -> Unit,
+    reselectKey: Int = 0,
+    content: @Composable (page: Int, current: Boolean, scrollToTopKey: Int) -> Unit,
+) {
+    val pager = rememberPagerState(initialPage = active) { 2 }
+    LaunchedEffect(pager.currentPage) {
+        if (pager.currentPage != active) onSelect(pager.currentPage)
+    }
+    LaunchedEffect(active) {
+        if (pager.currentPage != active && !pager.isScrollInProgress) pager.animateScrollToPage(active)
+    }
+    // 重选只回顶当前频道。预组合页和暂时离屏的页都保留各自的锚点。
+    var lastReselect by remember { mutableIntStateOf(reselectKey) }
+    val scroll = remember { List(pager.pageCount) { mutableIntStateOf(0) } }
+    LaunchedEffect(reselectKey) {
+        if (lastReselect != reselectKey) {
+            lastReselect = reselectKey
+            scroll[pager.currentPage].intValue++
+        }
+    }
+    FeedPager(pager, header = { select ->
+        HomeFeedChips(
+            active, { onSelect(it); select(it) }, trendingTags, tagKey, tagLabel, onSearchTag,
+            modifier = Modifier.heroReturnChrome(),
+        )
+    }) { index, current -> content(index, current, scroll[index].intValue) }
 }

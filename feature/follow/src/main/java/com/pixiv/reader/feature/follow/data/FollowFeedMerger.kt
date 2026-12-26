@@ -34,19 +34,9 @@ object FollowFeedMerger {
         FollowFeedItem::id, FollowFeedItem::createDate,
     )
 
-    /**
-     * userId 为 null 表示「全部」不过滤。
-     */
     fun filter(
         items: List<FollowFeedItem>,
         type: FollowType,
         userId: Long?,
-    ): List<FollowFeedItem> = if (type == FollowType.ALL && userId == null) items else items.filter { item ->
-        val typeOk = when (type) {
-            FollowType.ALL -> true
-            FollowType.NOVEL -> item is FollowFeedItem.NovelItem
-            FollowType.ILLUST -> item is FollowFeedItem.IllustItem
-        }
-        typeOk && (userId == null || item.userId == userId)
-    }
+    ): List<FollowFeedItem> = items.followRows(type, userId, { it is FollowFeedItem.NovelItem }, FollowFeedItem::userId)
 }

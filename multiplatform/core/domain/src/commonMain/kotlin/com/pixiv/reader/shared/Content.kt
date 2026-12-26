@@ -47,11 +47,6 @@ data class MutedHistory(val users: List<AuthorInfo?> = emptyList(), val tags: Li
 data class BookmarkDetails(val privateOnly: Boolean, val tags: List<String>, val bookmarked: Boolean = true)
 
 data class Trend(val term: String, val label: String)
-data class SearchOptions(
-    val tools: List<String> = emptyList(),
-    val genres: List<SearchGenreOption> = emptyList(),
-    val languages: List<SearchLangOption> = emptyList(),
-)
 
 data class Query(
     val feed: Feed,

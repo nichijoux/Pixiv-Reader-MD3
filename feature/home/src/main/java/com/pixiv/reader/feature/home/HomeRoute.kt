@@ -3,13 +3,9 @@ package com.pixiv.reader.feature.home
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -24,7 +20,6 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import com.pixiv.reader.core.ui.component.grid.IllustrationFeed
-import com.pixiv.reader.core.ui.component.layout.FeedPager
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
@@ -60,36 +55,6 @@ fun HomeRoute(
     LaunchedEffect(tourActive) {
         if (tourActive) pane.close()
     }
-    val pagerState = rememberPagerState(initialPage = tab.ordinal, pageCount = { HomeTab.entries.size })
-
-    // 左右滑页与 VM 当前页签双向同步，保证关注流按需首载与状态一致
-    LaunchedEffect(pagerState.currentPage) {
-        val current = HomeTab.entries[pagerState.currentPage]
-        if (current != tab) {
-            viewModel.selectTab(current)
-        }
-    }
-    LaunchedEffect(tab) {
-        if (pagerState.currentPage != tab.ordinal && !pagerState.isScrollInProgress) {
-            pagerState.animateScrollToPage(tab.ordinal)
-        }
-    }
-
-    // 再次点击底部首页 Tab 仅回顶当前可见子页，避免影响另一页滚动进度
-    var lastReselectKey by remember { mutableIntStateOf(reselectKey) }
-    var recommendReselectKey by remember { mutableIntStateOf(0) }
-    var followReselectKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reselectKey) {
-        if (reselectKey != lastReselectKey) {
-            lastReselectKey = reselectKey
-            if (pagerState.currentPage == HomeTab.RECOMMEND.ordinal) {
-                recommendReselectKey++
-            } else {
-                followReselectKey++
-            }
-        }
-    }
-
     ListDetailScaffold(
         selected = pane.selected,
         onClose = pane::close,
@@ -117,20 +82,11 @@ fun HomeRoute(
             Column(
                 modifier = Modifier.fillMaxSize(),
             ) {
-                FeedPager(pagerState, header = { select ->
-                    HomeFeedChips(
-                        activePage = tab.ordinal,
-                        onSelect = { index ->
-                            viewModel.selectTab(HomeTab.entries[index])
-                            select(index)
-                        },
-                        trendingTags = trendingTags,
-                        tagKey = { it.tag.orEmpty() + it.translated_name.orEmpty() },
-                        tagLabel = { it.displayName() },
-                        onSearchTag = onSearchTag,
-                        modifier = Modifier.heroReturnChrome(),
-                    )
-                }) { page, current ->
+                HomeFeedPages(
+                    tab.ordinal, { viewModel.selectTab(HomeTab.entries[it]) }, trendingTags,
+                    tagKey = { it.tag.orEmpty() + it.translated_name.orEmpty() },
+                    tagLabel = { it.displayName() }, onSearchTag = onSearchTag, reselectKey = reselectKey,
+                ) { page, current, scroll ->
                     val pageTab = HomeTab.entries[page]
                     HomeFeedContent(
                         pageTab = pageTab,
@@ -140,11 +96,7 @@ fun HomeRoute(
                             pane.open(id, WorkPaneKind.ILLUST, detailPaneEnabled, onOpenIllust)
                         },
                         onOpenUser = onOpenUser,
-                        scrollToTopKey = if (pageTab == HomeTab.RECOMMEND) {
-                            recommendReselectKey
-                        } else {
-                            followReselectKey
-                        },
+                        scrollToTopKey = scroll,
                         onSearchTag = onSearchTag,
                     )
                 }
@@ -174,14 +126,11 @@ private fun HomeFeedContent(
     onSearchTag: (String) -> Unit = {},
 ) {
     val state = viewModel.pagedFor(pageTab).collectAsPagedUiState(current)
-    val restoredTabs by viewModel.restoredTabs.collectAsStateWithLifecycle()
     val refreshingTabs by viewModel.refreshingTabs.collectAsStateWithLifecycle()
     val isRefreshing = pageTab in refreshingTabs
 
     IllustrationFeed(
-        loading = pageTab !in restoredTabs || state.isLoading,
-        hasContent = state.hasContent,
-        error = state.error,
+        page = state,
         isRefreshing = isRefreshing,
         onRefresh = { viewModel.pullRefresh(pageTab) },
         onRetry = { viewModel.retry(pageTab) },

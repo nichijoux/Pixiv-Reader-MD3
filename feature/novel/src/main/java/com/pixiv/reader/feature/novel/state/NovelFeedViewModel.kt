@@ -22,9 +22,9 @@ import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.feature.novel.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
+import com.pixiv.reader.core.common.model.FeedRequests
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.core.ui.state.pageBatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,8 +46,8 @@ class NovelFeedViewModel @Inject constructor(
     private var rules: FeedFilter? = null
     private var followRules: FeedFilter? = null
     private var selected: NovelChannel? = null
-    private var initialFeed: Job? = null
-    private var restored = false
+    private val requests = FeedRequests<NovelChannel>()
+    val refreshing = requests.refreshing
     val feed = PagedState<Novel>(accepts = { rules?.accepts(it) == true }, keySelector = Novel::id)
     val recentReading = novels.recentReading()
         .combine(userPreferences.blockedTargets) { entries, blocked ->
@@ -65,144 +65,67 @@ class NovelFeedViewModel @Inject constructor(
     private val _watchlistInfos = MutableStateFlow<Map<Long, SeriesDetailInfo>>(emptyMap())
     val watchlistInfos: StateFlow<Map<Long, SeriesDetailInfo>> = _watchlistInfos.asStateFlow()
 
-    private val _isRefreshing = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
-
-    private val _isFollowRefreshing = MutableStateFlow(false)
-    val isFollowRefreshing: StateFlow<Boolean> = _isFollowRefreshing.asStateFlow()
-
-    private val _isWatchlistRefreshing = MutableStateFlow(false)
-    val isWatchlistRefreshing: StateFlow<Boolean> = _isWatchlistRefreshing.asStateFlow()
-
     val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.novelDefaultLanguage
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelLanguageFilter.ALL)
 
     init {
         viewModelScope.launch {
             userPreferences.feedFilter.collect { filter ->
-                initialFeed?.cancel()
-                rules = NovelChannel.RECOMMEND.filter(filter)
-                restored = false
-                feed.reset()
-                val next = NovelChannel.FOLLOW.filter(filter)
-                if (next != followRules) {
-                    followRules = next
-                    follow.reset()
-                    if (selected == NovelChannel.FOLLOW) refreshFollow()
+                for (channel in listOf(NovelChannel.RECOMMEND, NovelChannel.FOLLOW)) {
+                    val next = channel.filter(filter)
+                    val previous = if (channel == NovelChannel.RECOMMEND) rules else followRules
+                    if (previous == next) continue
+                    requests.cancel(channel)
+                    if (channel == NovelChannel.RECOMMEND) rules = next else followRules = next
+                    pagedFor(channel).reset()
+                    if (selected == channel) load(channel)
                 }
-                if (selected == NovelChannel.RECOMMEND) refresh()
             }
         }
     }
 
     fun select(channel: NovelChannel) {
         selected = channel
-        when (channel) {
-            NovelChannel.RECOMMEND -> if (feed.needsInitialLoad()) refresh()
-            NovelChannel.FOLLOW -> if (follow.needsInitialLoad()) refreshFollow()
-            NovelChannel.WATCHLIST -> if (watchlist.needsInitialLoad()) refreshWatchlist()
-        }
+        load(channel)
     }
 
-    fun refresh() {
-        val filter = rules ?: return
-        if (initialFeed?.isActive == true) return
-        initialFeed = viewModelScope.launch {
-            if (!restored) {
-                val snapshot = try {
-                    feeds.restoreNovels(filter)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-                ensureActive()
-                snapshot?.let { (items, nextUrl) -> feed.restoreSnapshot(items, nextUrl) { feeds.novels(NovelChannel.RECOMMEND, it) } }
-                restored = true
-            }
-            loadFeedInitial(filter)
-        }
+    internal fun pagedFor(channel: NovelChannel) = if (channel == NovelChannel.RECOMMEND) feed else follow
+
+    private suspend fun refreshFailed() {
+        sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
     }
 
-    private suspend fun loadFeedInitial(filter: FeedFilter) =
-        feed.refreshPreserving(
-            fetch = { feeds.novels(NovelChannel.RECOMMEND) },
-            fetchNext = { feeds.novels(NovelChannel.RECOMMEND, it) },
-        ) { items, next ->
-            feeds.saveNovels(filter, items, next)
+    fun load(channel: NovelChannel, refresh: Boolean = false) {
+        if (channel == NovelChannel.WATCHLIST) {
+            if (refresh && watchlist.needsInitialLoad(refresh = true)) favoriteActions.resetWatchUndo(novel = true)
+            requests.submit(
+                viewModelScope, channel, watchlist.controller, refresh,
+                fetch = { cursor ->
+                    (if (cursor == null) feeds.novelWatchlist() else feeds.nextWatchlist(true, cursor)).pageBatch()
+                },
+                onSuccess = ::loadWatchlistInfos, onFailure = { refreshFailed() },
+            )
+            return
         }
-
-    fun loadMore() {
-        viewModelScope.launch { feed.loadMore() }
+        val recommend = channel == NovelChannel.RECOMMEND
+        val filter = (if (recommend) rules else followRules) ?: return
+        requests.submit(
+            viewModelScope, channel, pagedFor(channel).controller, refresh,
+            fetch = { feeds.novels(channel, it).pageBatch() },
+            restore = if (!recommend) null else ({
+                feeds.restoreNovels(filter)?.let { (items, next) -> PageBatch(items, next) }
+            }),
+            save = if (!recommend) null else ({ items, next -> feeds.saveNovels(filter, items, next) }),
+            onFailure = { refreshFailed() },
+        )
     }
 
-    private fun runRefreshing(flag: MutableStateFlow<Boolean>, block: suspend () -> Unit) {
-        if (flag.value) return
+    fun loadMore(channel: NovelChannel) {
         viewModelScope.launch {
-            flag.value = true
-            try {
-                block()
-            } finally {
-                flag.value = false
-            }
-        }
-    }
-
-    fun pullRefresh() = runRefreshing(_isRefreshing) {
-        if (initialFeed?.isActive == true || !feed.needsInitialLoad(refresh = true)) return@runRefreshing
-        loadFeedInitial(rules ?: return@runRefreshing).onFailure {
-            sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
-        }
-    }
-
-    fun refreshFollow() {
-        val filter = followRules ?: return
-        viewModelScope.launch {
-            if (filter === followRules && follow.needsInitialLoad()) {
-                follow.loadInitial({ feeds.novels(NovelChannel.FOLLOW) }) { feeds.novels(NovelChannel.FOLLOW, it) }
-            }
-        }
-    }
-
-    fun loadMoreFollow() {
-        viewModelScope.launch { follow.loadMore() }
-    }
-
-    fun pullRefreshFollow() = runRefreshing(_isFollowRefreshing) {
-        if (followRules == null || !follow.needsInitialLoad(refresh = true)) return@runRefreshing
-        follow.refreshPreserving(
-            fetch = { feeds.novels(NovelChannel.FOLLOW) },
-            fetchNext = { feeds.novels(NovelChannel.FOLLOW, it) },
-        ).onFailure {
-            sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
-        }
-    }
-
-    fun refreshWatchlist() {
-        viewModelScope.launch {
-            if (!watchlist.needsInitialLoad()) return@launch
-            watchlist.loadInitial(feeds::novelWatchlist) { feeds.nextWatchlist(true, it) }
-            loadWatchlistInfos()
-        }
-    }
-
-    fun pullRefreshWatchlist() = runRefreshing(_isWatchlistRefreshing) {
-        if (!watchlist.needsInitialLoad(refresh = true)) return@runRefreshing
-        favoriteActions.resetWatchUndo(novel = true)
-        watchlist.refreshPreserving(
-            fetch = feeds::novelWatchlist,
-            fetchNext = { feeds.nextWatchlist(true, it) },
-        ).onSuccess {
-            loadWatchlistInfos(forceRefresh = true)
-        }.onFailure {
-            sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
-        }
-    }
-
-    fun loadMoreWatchlist() {
-        viewModelScope.launch {
-            watchlist.loadMore()
-            loadWatchlistInfos()
+            if (channel == NovelChannel.WATCHLIST) {
+                watchlist.loadMore()
+                loadWatchlistInfos()
+            } else pagedFor(channel).loadMore()
         }
     }
 

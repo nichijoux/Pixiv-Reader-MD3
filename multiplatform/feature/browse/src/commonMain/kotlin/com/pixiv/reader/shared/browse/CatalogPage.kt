@@ -1,39 +1,22 @@
 package com.pixiv.reader.shared.browse
 
 import androidx.compose.runtime.*
-import com.pixiv.reader.core.ui.component.list.PagedUiState
-import com.pixiv.reader.core.ui.component.list.projectPage
+import com.pixiv.reader.core.ui.component.list.feedPage
+import com.pixiv.reader.core.ui.component.list.FeedPage
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.LocalApp
 import com.pixiv.reader.shared.resources.*
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** 将桌面端的分页控制器转换为平板端的列表输入，保留各个页签已经加载的内容。 */
-internal class CatalogPage(
-    val state: PagedUiState<Work>,
-    val retry: () -> Unit,
-    val more: () -> Unit,
-    val refreshing: Boolean,
-)
-
 @Composable
-internal fun catalogPage(query: Query, results: Results, current: Boolean = true): CatalogPage {
+internal fun catalogPage(query: Query, results: Results, current: Boolean = true): FeedPage<Work> {
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
     val controller = rememberFeedController(query, prefs, results)
-    val feed by controller.collectFeedState()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(controller, current, results.refresh) {
-        if (current) {
-            controller.select(current, results.refresh != results.applied)
-            results.applied = results.refresh
-        }
+    return controller.feedPage(current = current, errorLabel = stringResource(Res.string.load_more_failed_retry),
+        revision = results.refresh) {
+        val reload = results.refresh != results.applied
+        results.applied = results.refresh
+        reload
     }
-    val error = if (feed.error) stringResource(Res.string.load_more_failed_retry) else null
-    val state = projectPage(feed.items, feed.loaded, feed.busy, feed.cursor != null, error, current)
-    return CatalogPage(
-        state, { scope.launch { controller.load() } }, { scope.launch { controller.load(true) } },
-        refreshing = feed.busy && results.refresh != results.applied,
-    )
 }

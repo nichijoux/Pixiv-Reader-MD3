@@ -6,13 +6,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.FollowSortMode
 import com.pixiv.reader.core.common.config.sortedUsers
-import com.pixiv.reader.core.common.ui.WindowSizeClass
-import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
-import com.pixiv.reader.core.ui.component.list.projectPage
-import com.pixiv.reader.feature.follow.ui.FollowFeedLayout
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.feature.follow.data.FollowType
-import com.pixiv.reader.feature.follow.ui.FollowPages
+import com.pixiv.reader.feature.follow.ui.FollowTimelinePages
+import com.pixiv.reader.feature.follow.data.FollowSession
+import com.pixiv.reader.feature.follow.data.FollowState
+import com.pixiv.reader.feature.follow.data.followRows
 import com.pixiv.reader.feature.follow.ui.FollowUserColumn
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -25,21 +24,19 @@ internal fun ColumnScope.FollowingFeed(state: BrowseState, onOpen: (Work) -> Uni
     val id = state.author?.id ?: 0L
     val app = LocalApp.current
     val prefs by app.library.preferences.collectAsState()
-    val scope = rememberCoroutineScope()
-    val all = Query(Feed.ALL_FOLLOWING, id = id)
-    val results = state.results(all)
-    val filters = remember(prefs) { prefs.feedFilter(all) }
-    val timeline = remember(results, filters, app.catalog) {
-        val key = Triple(all, app.catalog, filters)
-        if (results.key != key) {
-            results.key = key
-            results.timeline = app.catalog.following(id, filters)
-        }
-        checkNotNull(results.timeline)
+    val filters = remember(prefs) { prefs.feedFilter(Query(Feed.ALL_FOLLOWING)) }
+    val session = remember(state, app.catalog) {
+        state.following?.takeIf { it.first === app.catalog }?.second ?: FollowSession(
+            launch = { app.runTask(block = it) },
+            create = { author, rules -> app.catalog.following(author ?: 0L, rules) },
+            authorLimit = 12,
+        ).also { state.following = app.catalog to it }
     }
-    val snapshot by key(timeline) { timeline.state.collectAsState() }
-    LaunchedEffect(timeline) { if (!timeline.state.value.loaded) timeline.load() }
-    RefreshHapticEffect(snapshot.refreshing)
+    val author = id.takeIf { it > 0L }
+    LaunchedEffect(session, filters, author) { session.select(author, filters) }
+    val timeline by session.timeline.collectAsState()
+    val current by session.selectedUserId.collectAsState()
+    val snapshot = key(timeline) { timeline?.state?.collectAsState()?.value } ?: FollowState()
     val menu = remember(timeline) { WorkMenu() }
     WorkMenuHost(menu)
     fun feed(type: FollowType) = when (type) {
@@ -52,30 +49,14 @@ internal fun ColumnScope.FollowingFeed(state: BrowseState, onOpen: (Work) -> Uni
     LaunchedEffect(id, pager.currentPage) {
         state.choose(Query(feed(FollowType.entries[pager.currentPage]), id = id))
     }
-    FollowPages(pager, Modifier.weight(1f), snapshot.refreshing, {
-        scope.launch { timeline.load(refresh = true) }
-    }) { type, current ->
-        val query = Query(feed(type), id = id)
-        val items = remember(snapshot.items, type) {
-            when (type) {
-                FollowType.ALL -> snapshot.items
-                FollowType.NOVEL -> snapshot.items.filter { it.isNovel }
-                FollowType.ILLUST -> snapshot.items.filter { it.isImage }
-            }
-        }
-        val page = projectPage(
-            items, snapshot.loaded, snapshot.busy && !snapshot.refreshing, snapshot.hasMore(type),
-            if (snapshot.hasError(type)) stringResource(Res.string.load_more_failed_retry) else null, current,
-        )
-        val more = { scope.launch { timeline.load(type) }; Unit }
-        FollowFeedLayout(
-            page = page, rawCount = items.size, filterKey = filters,
-            isCompact = currentWindowSizeClass() == WindowSizeClass.Compact, scrollToTopKey = 0,
-            onLoadMore = more, onRetry = more, key = Work::key, grid = state.results(query).grid,
-        ) { work ->
-            WorkCard(work, menu, prefs.compact, work.blockKey in prefs.blockedWorks,
-                state.selection?.key == work.key, false, null, true, onOpen)
-        }
+    FollowTimelinePages(
+        pager, if (current == author) snapshot else FollowState(), author, filters,
+        rows = { items, type, owner -> items.followRows(type, owner, Work::isNovel) { it.creator.id } },
+        key = Work::key, request = session::request, modifier = Modifier.weight(1f),
+        grid = { type -> state.results(Query(feed(type), id = id)).grid },
+    ) { work, _ ->
+        WorkCard(work, menu, prefs.compact, work.blockKey in prefs.blockedWorks,
+            state.selection?.key == work.key, false, null, true, onOpen)
     }
 }
 

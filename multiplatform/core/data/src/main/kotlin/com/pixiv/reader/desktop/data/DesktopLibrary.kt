@@ -14,7 +14,9 @@ import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.ReaderTypography
-import com.pixiv.reader.core.common.config.snapshotKey
+import com.pixiv.reader.core.common.config.snapshotName
+import com.pixiv.reader.core.common.config.snapshotRows
+import com.pixiv.reader.core.common.model.limitedWindow
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
 import com.pixiv.reader.core.common.model.READING_BATCH
 import com.pixiv.reader.core.common.model.ReadingCandidate
@@ -314,7 +316,7 @@ class DesktopLibrary internal constructor(
     }
 
     override suspend fun restore(query: Query, rules: FeedFilter): Page<Work>? = access {
-        val name = "snapshot:${gson.toJson(query)}:${rules.snapshotKey()}"
+        val name = rules.snapshotName("snapshot:${gson.toJson(query)}")
         val raw = value(name) ?: return@access null
         val page = runCatching { gson.fromJson<Page<Work>>(raw, pageType) }.getOrNull() ?: return@access null
         page.copy(items = page.items.orEmpty().mapNotNull { it.restoredCard() }, series = page.series.restoredCard())
@@ -326,10 +328,10 @@ class DesktopLibrary internal constructor(
             // 等待库锁期间可能已换过滤条件，必须在删除旧行前重新检查。
             caller.ensureActive()
             val name = "snapshot:${gson.toJson(query)}"
-            val items = content.items.filter { rules.accepts(query, it) && it.blockKey !in rules.blockedWorks }
+            val items = rules.snapshotRows(content.items, Work::blockKey) { rules.accepts(query, it) }
             transaction {
                 update("DELETE FROM config WHERE name=? OR instr(name,?)=1", name, "$name:")
-                if (items.isNotEmpty()) set("$name:${rules.snapshotKey()}", gson.toJson(content.copy(items = items)))
+                if (items.isNotEmpty()) set(rules.snapshotName(name), gson.toJson(content.copy(items = items)))
             }
         }
     }
@@ -380,9 +382,10 @@ class DesktopLibrary internal constructor(
                 ))
             ORDER BY c.stamp DESC, c.rowid DESC LIMIT 41 OFFSET ?""",
             if (query.feed == Feed.LATER) 1 else 0, offset) { it.getString(1) }
-        Page(rows.take(40).mapNotNull { raw ->
+        val window = rows.limitedWindow(40)
+        Page(window.entries.mapNotNull { raw ->
             runCatching { gson.fromJson(raw, Work::class.java) }.getOrNull().restoredCard()
-        }, (offset + 40).toString().takeIf { rows.size > 40 })
+        }, (offset + window.limit).toString().takeIf { window.hasMore })
     }
 
     override suspend fun remember(work: Work, later: Boolean) = access {

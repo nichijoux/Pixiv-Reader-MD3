@@ -2,12 +2,10 @@ package com.pixiv.reader.feature.discover.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import com.pixiv.reader.shared.design.localizedString as stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.TrendingTag
 import com.pixiv.reader.core.database.entity.SearchHistoryEntity
 import com.pixiv.reader.feature.discover.state.DiscoverViewModel
-import com.pixiv.reader.feature.discover.state.labelRes
 
 @Composable
 internal fun IdlePanel(
@@ -22,8 +20,7 @@ internal fun IdlePanel(
     onOpenReverseSearch: () -> Unit = {},
 ) {
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
-    val genres by viewModel.genreOptions.collectAsStateWithLifecycle()
-    val languages by viewModel.langOptions.collectAsStateWithLifecycle()
+    val options by viewModel.options.collectAsStateWithLifecycle()
 
     DiscoverIdleLayout(
         hotTags = hotTags.map { it.tag to (it.translated_name ?: it.tag.orEmpty()) },
@@ -31,14 +28,11 @@ internal fun IdlePanel(
         historyTerm = { it.keyword },
         onRemoveHistory = viewModel::removeHistory,
         onClearHistory = viewModel::clearHistory,
-        onSearch = { viewModel.onQueryChange(it); viewModel.search() },
+        onSearch = { viewModel.session.submit(it) },
         savedSearches = savedSearches,
         savedTerm = { it.keyword },
-        savedLabels = { search ->
-            listOf(stringResource(search.type.labelRes)) +
-                activeSearchFilters(search.type, search.filters, genres, languages).map { it.first }
-        },
-        onOpenSaved = viewModel::openSavedSearch,
+        savedLabels = { it.labels(options) },
+        onOpenSaved = { viewModel.session.submit(it.keyword, it.type, it.filters) },
         onRemoveSaved = { viewModel.setSearchSaved(it, false) },
         onOpenPixivision = onOpenPixivision,
         onOpenUserRanking = onOpenUserRanking,

@@ -54,9 +54,7 @@ fun MangaRoute(
             positions.SaveableStateProvider(tab.name) {
                 val page = viewModel.pagedFor(tab).collectAsPagedUiState()
                 IllustrationFeed(
-                    loading = page.isLoading || isRefreshing,
-                    hasContent = page.hasContent,
-                    error = page.error,
+                    page = page,
                     isRefreshing = isRefreshing,
                     onRefresh = { viewModel.load(tab, refresh = true) },
                     onRetry = { viewModel.load(tab) },

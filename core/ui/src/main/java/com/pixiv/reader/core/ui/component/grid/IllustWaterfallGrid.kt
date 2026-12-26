@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -16,7 +15,6 @@ import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
-import com.pixiv.reader.core.ui.component.list.FilteredAutoLoadMoreEffect
 import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.core.ui.theme.Spacing
 
@@ -54,21 +52,8 @@ fun IllustWaterfallGrid(
     onBookmarkUnknown: ((Long) -> Unit)? = null,
 ) {
     val contentFilter = LocalContentFilter.current
-    val visibleIllusts = remember(illusts, contentFilter) {
-        if (!contentFilter.isActive) illusts else illusts.filter { contentFilter.accepts(it) }
-    }
-    FilteredAutoLoadMoreEffect(
-        filterKey = contentFilter,
-        rawCount = illusts.size,
-        visibleCount = visibleIllusts.size,
-        hasMore = hasMore,
-        isLoadingMore = isLoadingMore,
-        error = error,
-        onLoadMore = onLoadMore,
-    )
-
     PagedWaterfallGrid(
-        page = PagedUiState(visibleIllusts, false, isLoadingMore, hasMore, error),
+        page = PagedUiState(illusts, false, isLoadingMore, hasMore, error),
         key = { it.id },
         contentType = { if (it.isGif()) "ugoira" else "illust" },
         columns = rememberWaterfallGridCells(minColumnWidth),
@@ -79,9 +64,10 @@ fun IllustWaterfallGrid(
         scrollToTopKey = scrollToTopKey,
         header = header,
         filteredCount = if (contentFilter.isActive) illusts.size else 0,
+        filterKey = contentFilter,
+        visible = if (contentFilter.isActive) ({ contentFilter.accepts(it) }) else null,
         onLoadMore = onLoadMore,
-    ) { illust ->
-        // 用 mod 避免负 ID 取余产生负数索引越界
+    ) { illust, visibleIllusts ->
         val coverHeight: Dp = fallbackCoverHeight(illust.id)
         IllustCard(
             illust = illust,

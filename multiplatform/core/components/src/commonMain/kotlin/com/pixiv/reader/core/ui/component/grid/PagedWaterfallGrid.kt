@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.pixiv.reader.core.ui.component.list.FilteredAutoLoadMoreEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
@@ -44,12 +46,20 @@ fun <T> PagedWaterfallGrid(
     selecting: Boolean = false,
     filteredCount: Int = 0,
     header: (@Composable () -> Unit)? = null,
-    itemContent: @Composable (T) -> Unit,
+    filterKey: Any? = null,
+    visible: ((T) -> Boolean)? = null,
+    itemContent: @Composable (T, List<T>) -> Unit,
 ) {
+    val rows = remember(page.items, filterKey) {
+        if (visible == null) page.items else page.items.filter(visible)
+    }
+    if (visible != null) FilteredAutoLoadMoreEffect(
+        filterKey, page.items.size, rows.size, page.hasMore, page.isLoadingMore, page.error, onLoadMore,
+    )
     ScrollToTopEffect(scrollToTopKey) { state.animateScrollToItem(0) }
     LazyStaggeredGridPrefetchEffect(
         state = state,
-        itemCount = page.items.size,
+        itemCount = rows.size,
         hasMore = page.hasMore && !page.isLoading,
         isLoadingMore = page.isLoadingMore,
         error = page.error,
@@ -70,7 +80,7 @@ fun <T> PagedWaterfallGrid(
                 header()
             }
         }
-        if (page.items.isEmpty() && filteredCount > 0 && !page.isLoadingMore) {
+        if (rows.isEmpty() && filteredCount > 0 && !page.isLoadingMore) {
             item(span = StaggeredGridItemSpan.FullLine, key = "filtered_empty", contentType = "empty") {
                 EmptyBox(
                     text = stringResource(Res.string.content_filtered_empty),
@@ -81,7 +91,7 @@ fun <T> PagedWaterfallGrid(
                 )
             }
         }
-        items(page.items, key = key, contentType = contentType) { itemContent(it) }
+        items(rows, key = key, contentType = contentType) { itemContent(it, rows) }
         loadMoreFooter(
             hasMore = page.hasMore,
             isLoadingMore = page.isLoadingMore,

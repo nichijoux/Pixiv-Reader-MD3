@@ -20,12 +20,12 @@ import com.pixiv.reader.core.data.HomeFeed
 import com.pixiv.reader.feature.follow.data.FollowFeedItem
 import com.pixiv.reader.feature.follow.data.FollowFeedMerger
 import com.pixiv.reader.feature.follow.data.FollowStream
+import com.pixiv.reader.feature.follow.data.FollowSession
 import com.pixiv.reader.feature.follow.data.FollowTimeline
 import com.pixiv.reader.feature.follow.data.FollowType
 import com.pixiv.reader.feature.follow.data.FollowUserSorter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,14 +64,13 @@ class FollowViewModel @Inject constructor(
             FollowUserSorter.sort(list, mode)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val active = MutableStateFlow<FollowTimeline<Illust, Novel, FollowFeedItem>?>(null)
-    val timeline = active.asStateFlow()
-    private var global: FollowTimeline<Illust, Novel, FollowFeedItem>? = null
-    private var loading: Job? = null
-    private var rules: FeedFilter? = null
-
-    private val _selectedUserId = MutableStateFlow<Long?>(null)
-    val selectedUserId: StateFlow<Long?> = _selectedUserId.asStateFlow()
+    private val session = FollowSession(
+        launch = { task -> viewModelScope.launch { task() } },
+        create = ::newTimeline,
+        authorLimit = 0,
+    )
+    val timeline = session.timeline
+    val selectedUserId = session.selectedUserId
 
     /** 左列关注画师可见性：`"public"` 公开关注 / `"private"` 悄悄关注。 */
     private val _followRestrict = MutableStateFlow("public")
@@ -82,9 +81,7 @@ class FollowViewModel @Inject constructor(
             loadUsers()
             viewModelScope.launch {
                 userPreferences.feedFilter.map { it.withoutNovelLanguage() }.distinctUntilChanged().collect {
-                    rules = it
-                    global = null
-                    show(_selectedUserId.value)
+                    session.select(selectedUserId.value, it)
                 }
             }
         }
@@ -100,7 +97,7 @@ class FollowViewModel @Inject constructor(
         }
     }
 
-    private fun timeline(uid: Long?, rules: FeedFilter): FollowTimeline<Illust, Novel, FollowFeedItem> {
+    private fun newTimeline(uid: Long?, rules: FeedFilter): FollowTimeline<Illust, Novel, FollowFeedItem> {
         fun images(manga: Boolean) = FollowStream<Illust>(
             Illust::id, { it.id > 0 && (uid == null || it.user?.id == uid) && rules.accepts(it) },
         ) { cursor ->
@@ -124,37 +121,19 @@ class FollowViewModel @Inject constructor(
         return FollowTimeline(images(false), books, uid?.let { images(true) }, FollowFeedMerger::merge)
     }
 
-    private fun show(uid: Long?) {
-        val filter = rules ?: return
-        loading?.cancel()
-        val current = if (uid == null) {
-            global?.takeUnless { it.state.value.busy } ?: timeline(null, filter).also { global = it }
-        } else timeline(uid, filter)
-        active.value = current
-        if (!current.state.value.loaded) request(FollowType.ALL)
-    }
-
-    fun request(type: FollowType, refresh: Boolean = false) {
-        val current = active.value ?: return
-        if (loading?.isActive == true) return
-        loading = viewModelScope.launch { current.load(type, refresh) }
-    }
+    fun request(type: FollowType, refresh: Boolean = false) = session.request(type, refresh)
 
     fun toggleFollowRestrict() {
         val next = if (_followRestrict.value == "public") "private" else "public"
         _followRestrict.value = next
-        if (_selectedUserId.value != null) {
+        if (selectedUserId.value != null) {
             selectUser(null)
         }
         usersPaged.reset()
         loadUsers()
     }
 
-    fun selectUser(userId: Long?) {
-        if (_selectedUserId.value == userId) return
-        _selectedUserId.value = userId
-        show(userId)
-    }
+    fun selectUser(userId: Long?) = session.select(userId)
 
     fun loadMoreUsers() {
         if (!usersPaged.hasPage.value && usersPaged.error.value != null) loadUsers()

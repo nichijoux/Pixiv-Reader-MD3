@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.api.Pageable
 import com.pixiv.reader.core.common.model.MAX_FILTERED_PAGE_FILLS
 import com.pixiv.reader.core.ui.state.PagedState
 import kotlinx.coroutines.currentCoroutineContext
@@ -12,3 +13,9 @@ internal suspend fun <T> PagedState<T>.loadMoreWhenSearchIsEmpty() {
         loadMore()
     }
 }
+
+internal fun <T> PagedState<T>.searchPage(plan: SearchPlan, fetch: suspend (String?) -> Pageable<T>) =
+    SearchPage(controller) {
+        loadInitial({ fetch(null) }, { fetch(it) })
+        if (plan.mode == SearchMode.PAGED) loadMoreWhenSearchIsEmpty()
+    }

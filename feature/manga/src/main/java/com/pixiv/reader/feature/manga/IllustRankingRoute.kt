@@ -4,9 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 
-/**
- * 插画排行榜全屏页（薄壳）：交互全在 [IllustRankingScreen]，此处仅注入资源与 7 段插画 mode 的 VM。
- */
 @Composable
 fun IllustRankingRoute(
     onBack: () -> Unit,

@@ -7,7 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.matchesNovel
-import com.pixiv.reader.core.common.model.validRankingDate
+import com.pixiv.reader.core.common.model.RankingSession
 import com.pixiv.reader.core.ranking.ui.*
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.state.AI_MODES
@@ -25,19 +25,54 @@ import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun RankingTitle(state: BrowseState, back: () -> Unit) {
-    val q = state.query
-    RankingTopBar(
-        title = stringResource(q.feed.label()),
-        onBack = back,
-        selectedDate = q.date.ifBlank { null },
-        onSelectDate = { if (validRankingDate(it)) state.choose(q.copy(date = it.orEmpty())) },
-    ) {
-        if (q.feed == Feed.NOVEL_RANK) {
-            val prefs by LocalApp.current.library.preferences.collectAsState()
-            RankingLanguageMenu(state.rankingLanguage ?: NovelLanguageFilter.from(prefs.novelDefaultLanguage)) {
-                state.rankingLanguage = it
+private fun rememberRankings(state: BrowseState): RankingSession<Work, Results> {
+    val app = LocalApp.current
+    val prefs by app.library.preferences.collectAsState()
+    val base = state.initial
+    val rules = remember(prefs, base) { prefs.feedFilter(base) }
+    val session = remember(state, app.catalog, rules) {
+        val source = app.catalog to rules
+        val old = state.rankings
+        if (old != null && state.rankingSource == source) old else {
+            old?.invalidate()
+            val initial = state.query.rankingQuery()
+            RankingSession(
+                initial.board, initial.board.modes,
+                create = { key ->
+                    val q = base.copy(sort = key.mode, date = key.date.orEmpty())
+                    Results().also { it.controllerFor(app, q, rules) }
+                },
+                controller = { checkNotNull(it.controller).pages },
+                launch = { app.runTask(block = it) },
+                first = { results, _ -> checkNotNull(results.controller).load() },
+                initial = initial,
+            ).also {
+                state.rankings = it
+                state.rankingSource = source
             }
+        }
+    }
+    LaunchedEffect(session, prefs.novelDefaultLanguage) {
+        session.defaultLanguage(NovelLanguageFilter.from(prefs.novelDefaultLanguage))
+    }
+    return session
+}
+
+private fun BrowseState.selectDate(session: RankingSession<Work, Results>, date: String?) {
+    session.selectDate(date)
+    choose(query.copy(date = session.selectedDate.value.orEmpty()))
+}
+
+@Composable
+internal fun RankingTitle(state: BrowseState, back: () -> Unit) {
+    val session = rememberRankings(state)
+    RankingTopBar(
+        title = stringResource(state.query.feed.label()), onBack = back,
+        selectedDate = session.selectedDate.collectAsState().value,
+        onSelectDate = { state.selectDate(session, it) },
+    ) {
+        if (state.query.feed == Feed.NOVEL_RANK) {
+            RankingLanguageMenu(session.languageFilter.collectAsState().value, session::selectLanguage)
         }
     }
 }
@@ -46,7 +81,7 @@ internal fun RankingTitle(state: BrowseState, back: () -> Unit) {
 internal fun RankingPane(state: BrowseState, open: (Work) -> Unit) {
     val q = state.query
     val prefs by LocalApp.current.library.preferences.collectAsState()
-    val scope = rememberCoroutineScope()
+    val session = rememberRankings(state)
     val modes = when (q.feed) {
         Feed.ILLUST_RANK -> ILLUST_MODES
         Feed.MANGA_RANK -> MANGA_MODES
@@ -55,7 +90,7 @@ internal fun RankingPane(state: BrowseState, open: (Work) -> Unit) {
         else -> PERIOD_MODES
     }
     val novel = q.feed == Feed.NOVEL_RANK
-    val language = state.rankingLanguage ?: NovelLanguageFilter.from(prefs.novelDefaultLanguage)
+    val language by session.languageFilter.collectAsState()
     val empty = stringResource(when (q.feed) {
         Feed.AI_RANK -> Res.string.ranking_ai_empty
         Feed.ERA_RANK -> Res.string.ranking_era_empty
@@ -65,41 +100,18 @@ internal fun RankingPane(state: BrowseState, open: (Work) -> Unit) {
     })
     val menu = remember { WorkMenu() }
     WorkMenuHost(menu)
-    RankingPager(
-        modes = modes,
-        initialPage = modes.indexOfFirst { it.value == q.sort }.coerceAtLeast(0),
-        onModeSelect = { state.choose(q.copy(sort = it)) },
-        stateKey = q.date,
-        listHeader = {
-            EraHeader(q.date.ifBlank { null }, q.feed == Feed.ERA_RANK) {
-                state.choose(q.copy(date = it.orEmpty()))
-            }
-        },
-    ) { mode, activated ->
-        val query = q.copy(sort = mode.value)
-        val ranking = remember(query) { query.rankingQuery() }
-        val controller = rememberFeedController(query, prefs, state.results(query))
-        val page by controller.collectFeedState()
-        LaunchedEffect(controller, activated) {
-            controller.select(activated)
-        }
-        RankingContent(
-            mode = mode,
-            isActivated = activated,
-            items = page.items,
-            isLoading = !page.loaded && !page.error,
-            isLoadingMore = page.busy && page.loaded,
-            hasMore = page.cursor != null,
-            error = if (page.error) stringResource(Res.string.load_more_failed_retry) else null,
-            onRetry = { scope.launch { controller.load() } },
-            onLoadMore = { scope.launch { controller.load(more = true) } },
-            emptyText = empty,
+    key(session) {
+        RankingList(
+            modes = modes, session = session,
+            onSelected = { state.choose(q.copy(sort = it)) },
+            listHeader = { EraHeader(q.date.ifBlank { null }, q.feed == Feed.ERA_RANK) { state.selectDate(session, it) } },
+            emptyText = empty, errorText = stringResource(Res.string.load_more_failed_retry),
             filter = when {
                 novel -> { work -> language.matchesNovel(work.language, work.title, work.caption) }
-                q.feed == Feed.WALLPAPER_RANK -> { work -> ranking.board.acceptsSize(work.width, work.height) }
+                q.feed == Feed.WALLPAPER_RANK -> { work -> session.board.acceptsSize(work.width, work.height) }
                 else -> null
             },
-            filterKey = ranking.displayKey(language),
+            filterKey = language,
             filteredEmptyText = if (novel) stringResource(Res.string.novel_ranking_filter_empty) else empty,
             gridMinColumnWidth = if (novel) null else RANKING_GRID_MIN_COLUMN_WIDTH,
             skeleton = {
@@ -108,7 +120,7 @@ internal fun RankingPane(state: BrowseState, open: (Work) -> Unit) {
         ) { item, rank ->
             Box(if (novel) Modifier.padding(bottom = Spacing.smPlus) else Modifier) {
                 WorkCard(item, menu, prefs.compact, item.blockKey in prefs.blockedWorks,
-                    state.selection?.key == item.key, false, page.ranks[item.key] ?: rank, false, open)
+                    state.selection?.key == item.key, false, rank, false, open)
             }
         }
     }

@@ -3,7 +3,7 @@ package com.pixiv.reader.core.network.feed
 import com.google.gson.Gson
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.common.config.snapshotKey
+import com.pixiv.reader.core.common.config.snapshotName
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
 import com.pixiv.reader.core.database.entity.FeedSnapshotEntity
 import java.lang.reflect.Type
@@ -32,7 +32,7 @@ class FeedSnapshotStore internal constructor(
             try {
                 val base = key(feedKey)
                 val entity = if (items.isEmpty()) null else FeedSnapshotEntity(
-                    feedKey = if (rules == null) base else "$base:${rules.snapshotKey()}",
+                    feedKey = rules.snapshotName(base),
                     payloadJson = gson.toJson(items, elementType),
                     nextUrl = nextUrl,
                 )
@@ -49,7 +49,7 @@ class FeedSnapshotStore internal constructor(
     suspend fun <T> restore(feedKey: String, elementType: Type, rules: FeedFilter? = null): Pair<List<T>, String?>? {
         return withContext(Dispatchers.IO) {
             val base = key(feedKey)
-            val name = if (rules == null) base else "$base:${rules.snapshotKey()}"
+            val name = rules.snapshotName(base)
             val entity = feedSnapshotDao.get(name) ?: return@withContext null
             try {
                 val items = gson.fromJson<List<T?>>(entity.payloadJson, elementType).orEmpty().filterNotNull()

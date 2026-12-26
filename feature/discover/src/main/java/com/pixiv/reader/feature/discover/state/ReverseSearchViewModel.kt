@@ -43,10 +43,6 @@ class ReverseSearchViewModel @Inject constructor(
         sauceNaoClient.searchByUri(image, key)
     }
 
-    fun retry() {
-        state.value.selected?.let(::searchImage)
-    }
-
     fun saveApiKey(rawKey: String) {
         val trimmed = rawKey.trim()
         viewModelScope.launch {

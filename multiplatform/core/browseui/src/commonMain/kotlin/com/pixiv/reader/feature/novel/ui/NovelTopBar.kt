@@ -15,6 +15,16 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.pager.rememberPagerState
+import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
+import com.pixiv.reader.core.ui.component.layout.FeedPager
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.pixiv.reader.core.common.config.NovelChannel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
@@ -90,4 +100,30 @@ fun NovelTabs(activePage: Int, onSelect: (Int) -> Unit, modifier: Modifier = Mod
         }
     }
 
+}
+
+@Composable
+fun ColumnScope.NovelChannelPages(
+    initial: NovelChannel = NovelChannel.RECOMMEND,
+    readDefault: (suspend () -> NovelChannel)? = null,
+    onSelect: (NovelChannel) -> Unit,
+    recent: @Composable () -> Unit,
+    content: @Composable (NovelChannel, Boolean) -> Unit,
+) {
+    val pager = rememberPagerState(initialPage = initial.ordinal) { NovelChannel.entries.size }
+    // 首次读盘前不抢载推荐。进程恢复时优先使用 Pager 保存的页签。
+    var ready by rememberSaveable { mutableStateOf(readDefault == null) }
+    LaunchedEffect(Unit) {
+        if (!ready) {
+            readDefault?.let { pager.scrollToPage(it().ordinal) }
+            ready = true
+        }
+    }
+    LaunchedEffect(ready, pager.currentPage) {
+        if (ready) onSelect(NovelChannel.entries[pager.currentPage])
+    }
+    FeedPager(pager, header = { select ->
+        NovelTabs(pager.currentPage, select, Modifier.heroReturnChrome())
+        recent()
+    }) { page, current -> content(NovelChannel.entries[page], ready && current) }
 }

@@ -3,13 +3,14 @@ package com.pixiv.reader.feature.novel.ui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.common.model.toCardData
+import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ranking.ui.RankingDateChipRow
 import com.pixiv.reader.core.ranking.ui.RankingList
@@ -41,7 +42,7 @@ fun NovelRankingRoute(
 ) {
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
-    val languageFilter by viewModel.languageFilter.collectAsStateWithLifecycle()
+    val languageFilter by viewModel.session.languageFilter.collectAsStateWithLifecycle()
     // 日期筛选状态：null = 最新榜
     val currentDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     // 同一 backstack entry 作用域：pane 内部按选中项 switchTo，详情/评论/下载弹窗均由 pane 自管
@@ -56,7 +57,7 @@ fun NovelRankingRoute(
         onOpenWork = onOpenNovel,
         novel = true,
         notifications = { NotificationHost(notificationHostState, modifier = it) },
-        filters = { RankingLanguageMenu(languageFilter, viewModel::setLanguageFilter) },
+        filters = { RankingLanguageMenu(languageFilter, viewModel.session::selectLanguage) },
         detailPane = { selectedId ->
             NovelDetailPane(
                 selectedId = selectedId,
@@ -70,18 +71,17 @@ fun NovelRankingRoute(
             )
         },
     ) { _, open ->
+        val contentFilter = LocalContentFilter.current
         RankingList(
             modes = viewModel.modes,
-            onModeSelect = viewModel::onPageSelected,
-            stateFor = viewModel::stateFor,
-            onRetry = viewModel::retry,
-            onLoadMore = viewModel::loadMore,
+            session = viewModel.session,
+            observe = { it.collectAsStateWithLifecycle().value },
             emptyText = stringResource(R.string.novel_ranking_empty),
-            filter = { novel -> novel.matchesLanguageFilter(languageFilter) },
-            filterKey = { mode -> viewModel.board.request(mode, currentDate).displayKey(languageFilter) },
+            filter = { novel -> contentFilter.accepts(novel) && novel.matchesLanguageFilter(languageFilter) },
+            hasContentFilter = contentFilter.isActive,
+            filterKey = languageFilter to contentFilter,
             filteredEmptyText = stringResource(R.string.novel_ranking_filter_empty),
             skeleton = { NovelFeedSkeleton(showBannerHeader = false) },
-            stateKey = currentDate.orEmpty(),
             listHeader = {
                 // 日期 chip 行：限宽内容块内，pane 让位时随列表移动
                 currentDate?.let { date ->

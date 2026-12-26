@@ -3,6 +3,9 @@ package com.pixiv.reader.core.network.search
 import com.pixiv.api.model.IllustResponse
 import com.pixiv.api.model.NovelResponse
 import com.pixiv.api.network.AppApi
+import com.pixiv.reader.shared.SearchGenreOption
+import com.pixiv.reader.shared.SearchLangOption
+import com.pixiv.reader.shared.SearchOptions
 import com.pixiv.reader.core.network.feed.pageFor
 import com.pixiv.reader.core.network.feed.visibleUsers
 import com.pixiv.reader.feature.discover.state.SearchFilters
@@ -12,6 +15,15 @@ import com.pixiv.reader.feature.discover.state.bodyRange
 import com.pixiv.reader.feature.discover.state.matchesClientFilter
 import com.pixiv.reader.feature.discover.state.needsClientFilter
 import com.pixiv.reader.feature.discover.state.resolutionRange
+
+suspend fun AppApi.searchChoices(): SearchOptions {
+    val data = searchOptions(word = "")
+    return SearchOptions(
+        tools = data.illust?.tool?.options.orEmpty(),
+        genres = data.novel?.genre?.options.orEmpty().map { SearchGenreOption(it.id, it.label) },
+        languages = data.novel?.lang?.options.orEmpty().map { SearchLangOption(it.code, it.name) },
+    )
+}
 
 suspend fun AppApi.fetchUserPage(word: String, cursor: String? = null) = word.trim().let { term ->
     require(term.isNotEmpty())

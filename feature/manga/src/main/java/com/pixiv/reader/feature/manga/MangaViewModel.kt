@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.model.FeedRequests
+import com.pixiv.reader.core.ui.state.pageBatch
 import com.pixiv.reader.core.data.FeedRepository
 import com.pixiv.reader.core.data.accepts
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -38,15 +40,17 @@ class MangaViewModel @Inject constructor(
     private val _tab = MutableStateFlow(MangaContentType.ILLUST)
     val tab: StateFlow<MangaContentType> = _tab.asStateFlow()
 
-    private val refreshing = MutableStateFlow(emptySet<MangaContentType>())
-    val refreshingTabs = refreshing.asStateFlow()
+    private val requests = FeedRequests<MangaContentType>()
+    val refreshingTabs = requests.refreshing
 
     init {
         viewModelScope.launch {
             preferences.feedFilter.map { it.withoutNovelLanguage() }.distinctUntilChanged().collect {
                 rules = it
-                pages.values.forEach { page -> page.reset() }
-                refreshing.value = emptySet()
+                pages.forEach { (key, page) ->
+                    requests.cancel(key)
+                    page.reset()
+                }
                 load(_tab.value)
             }
         }
@@ -64,17 +68,11 @@ class MangaViewModel @Inject constructor(
     internal fun pagedFor(type: MangaContentType) = pages.getValue(type)
 
     fun load(tab: MangaContentType, refresh: Boolean = false) {
-        val filter = rules ?: return
-        val page = pagedFor(tab)
-        viewModelScope.launch {
-            if (filter !== rules || !page.needsInitialLoad(refresh)) return@launch
-            if (refresh) refreshing.value += tab
-            try {
-                page.refreshPreserving({ feeds.artwork(tab) }, { feeds.artwork(tab, it) })
-            } finally {
-                if (filter === rules && refresh) refreshing.value -= tab
-            }
-        }
+        if (rules == null) return
+        requests.submit(
+            viewModelScope, tab, pagedFor(tab).controller, refresh,
+            fetch = { feeds.artwork(tab, it).pageBatch() },
+        )
     }
 
     fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =

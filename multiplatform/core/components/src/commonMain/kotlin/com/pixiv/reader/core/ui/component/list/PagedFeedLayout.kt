@@ -4,8 +4,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import com.pixiv.reader.core.common.model.FeedChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.pixiv.reader.core.common.model.PageSnapshot
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
@@ -23,6 +32,40 @@ data class PagedUiState<T>(
     val hasContent get() = items.isNotEmpty() || hasMore && !isLoading
     val phase get() = feedPhase(isLoading, hasContent, error != null)
 }
+
+fun <T> PageSnapshot<T>.asPage(
+    current: Boolean = true,
+    errorLabel: String? = null,
+    content: List<T> = items,
+) = projectPage(
+    content, hasPage && !loading, appending, hasMore, error?.let { errorLabel ?: it }, current, stale,
+)
+
+class FeedPage<T>(
+    val state: PagedUiState<T>,
+    val retry: () -> Unit,
+    val more: () -> Unit,
+    val refreshing: Boolean = false,
+)
+
+@Composable
+fun <T> FeedChannel<T>.feedPage(
+    scope: CoroutineScope = rememberCoroutineScope(),
+    current: Boolean = true,
+    errorLabel: String? = null,
+    revision: Any? = null,
+    refresh: () -> Boolean = { false },
+): FeedPage<T> = key(this) {
+    val page by pages.state.collectAsState()
+    val pulling by refreshing.collectAsState()
+    LaunchedEffect(current, revision) {
+        if (current) request(scope, refresh())
+    }
+    FeedPage(page.asPage(current, errorLabel), { request(scope, refresh = true) }, { scope.launch { pages.more() } }, pulling)
+}
+
+fun <T, R> PagedUiState<T>.mapRows(transform: (T) -> R) =
+    PagedUiState(items.map(transform), isLoading, isLoadingMore, hasMore, error, isStale)
 
 /** 首载前的占位游标不能触发预取。整页滤空仍保留真实游标，供用户继续。 */
 fun <T> projectPage(

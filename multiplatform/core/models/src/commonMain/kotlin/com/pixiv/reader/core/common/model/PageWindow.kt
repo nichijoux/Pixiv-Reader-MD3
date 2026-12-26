@@ -48,3 +48,8 @@ class PageWindow<T, K : Any>(
         return (accepts != null || rankOffset != null) && items.isEmpty() && cursor != null && pages <= MAX_FILTERED_PAGE_FILLS
     }
 }
+
+/** 本地库多读一条判断是否有下一页。游标按数据库原始行推进，解码失败不改变偏移。 */
+data class ListWindow<T>(val entries: List<T>, val limit: Int, val hasMore: Boolean)
+
+fun <T> List<T>.limitedWindow(limit: Int) = ListWindow(take(limit), limit, size > limit)

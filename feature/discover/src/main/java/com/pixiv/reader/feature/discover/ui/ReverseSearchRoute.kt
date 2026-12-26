@@ -22,7 +22,6 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.feature.discover.state.ReverseSearchViewModel
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -54,22 +53,16 @@ fun ReverseSearchRoute(
     }
 
     ReverseSearchLayout(
-        selected = state.selected != null,
-        isLoading = state.busy,
-        hasSearched = state.result != null,
-        matches = state.result?.matches.orEmpty(),
-        error = state.error,
-        longRemaining = state.result?.remaining,
+        state = state,
         apiKey = apiKey,
         onSaveApiKey = viewModel::saveApiKey,
         onOpenIllust = onOpenIllust,
         onOpenUser = onOpenUser,
         onPickImage = ::launchPicker,
-        onRetry = viewModel::retry,
+        onSubmit = viewModel::searchImage,
         onBack = onBack,
         onOpenExternal = ::openExternal,
         engines = ImageReverseSearch.SAUCENAO_HOME to ImageReverseSearch.ASCII2D_HOME,
-        percentage = { String.format(Locale.US, "%.1f%%", it) },
         image = { url, description, modifier ->
             AsyncImage(
                 model = url ?: state.selected,

@@ -39,10 +39,9 @@ fun ReverseSearchMenuItems(
     onDismiss: () -> Unit,
     enabled: Boolean = true,
 ) {
-    if (imageUrl.isNullOrBlank()) return
     val context = LocalContext.current
     ReverseSearchItems(
-        ImageReverseSearch.saucenaoUrl(imageUrl), ImageReverseSearch.ascii2dUrl(imageUrl), onDismiss, enabled,
+        imageUrl, { ImageReverseSearch.saucenaoUrl(it) to ImageReverseSearch.ascii2dUrl(it) }, onDismiss, enabled,
     ) { targetUrl ->
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))) }
     }

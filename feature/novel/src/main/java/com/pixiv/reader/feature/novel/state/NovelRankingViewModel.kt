@@ -15,9 +15,6 @@ import com.pixiv.reader.core.ranking.state.RankingPagedViewModel
 import com.pixiv.reader.core.ui.state.PagedState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -35,22 +32,8 @@ class NovelRankingViewModel @Inject constructor(
 ) {
 
     // 默认读取「我的 → 小说默认显示语言」；页内临时切换不覆盖全局偏好
-    private var userOverrodeFilter = false
-    private val _languageFilter = MutableStateFlow(NovelLanguageFilter.ALL)
-    val languageFilter: StateFlow<NovelLanguageFilter> = _languageFilter.asStateFlow()
-
     init {
-        viewModelScope.launch {
-            val defaultLang = userPreferences.novelDefaultLanguage.first()
-            if (!userOverrodeFilter) {
-                _languageFilter.value = defaultLang
-            }
-        }
-    }
-
-    fun setLanguageFilter(filter: NovelLanguageFilter) {
-        userOverrodeFilter = true
-        _languageFilter.value = filter
+        viewModelScope.launch { session.defaultLanguage(userPreferences.novelDefaultLanguage.first()) }
     }
 
     override suspend fun loadInitialFor(paged: PagedState<Novel>, query: RankingQuery) {

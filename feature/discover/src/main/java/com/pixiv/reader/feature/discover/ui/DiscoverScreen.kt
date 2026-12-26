@@ -1,22 +1,16 @@
 package com.pixiv.reader.feature.discover.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
-import com.pixiv.reader.core.common.parse.parseNumericId
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.WorkDetailOverlay
@@ -47,24 +41,16 @@ fun DiscoverRoute(
     initialSearchSequence: Int = 0,
     viewModel: DiscoverViewModel = hiltViewModel(),
 ) {
-    val input by viewModel.input.collectAsStateWithLifecycle()
-    val query = input.draft
-    val type by viewModel.type.collectAsStateWithLifecycle()
-    val submittedSearch by viewModel.submittedSearch.collectAsStateWithLifecycle()
+    val session = viewModel.session
+    val type by session.type.collectAsStateWithLifecycle()
+    val submittedSearch by session.submittedSearch.collectAsStateWithLifecycle()
     val detail = rememberWorkDetailState(type, submittedSearch)
-    val filters by viewModel.filters.collectAsStateWithLifecycle()
-    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val hotTags by viewModel.hotTags.collectAsStateWithLifecycle()
     val history by viewModel.searchHistory.collectAsStateWithLifecycle()
-    val toolOptions by viewModel.toolOptions.collectAsStateWithLifecycle()
-    val genreOptions by viewModel.genreOptions.collectAsStateWithLifecycle()
-    val langOptions by viewModel.langOptions.collectAsStateWithLifecycle()
-    val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
+    val options by viewModel.options.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
-
-    var showFilter by remember { mutableStateOf(false) }
 
     fun openLinkOrSearch(input: String, targetType: SearchType? = null) {
         val link = PixivUrlParser.parse(input)
@@ -77,14 +63,12 @@ fun DiscoverRoute(
             PixivLinkType.TAG -> {
                 val tag = link.tag.orEmpty()
                 if (tag.isNotBlank()) {
-                    viewModel.submitSearch(tag, targetType = targetType)
+                    session.submit(tag, target = targetType)
                 }
             }
-            null -> viewModel.submitSearch(input, targetType = targetType)
+            null -> session.submit(input, target = targetType)
         }
     }
-
-    val submitSearch: () -> Unit = { openLinkOrSearch(query) }
 
     LaunchedEffect(viewModel, initialQuery, initialTagType, initialSearchSequence) {
         val targetType = when (initialTagType) {
@@ -92,13 +76,10 @@ fun DiscoverRoute(
             TagType.ILLUST -> SearchType.ILLUST
             null -> null
         }
-        viewModel.launchSearch.take(initialQuery, targetType, initialSearchSequence)?.let {
-            openLinkOrSearch(it, targetType = targetType)
+        session.delivery.take(initialQuery, targetType, initialSearchSequence)?.let {
+            openLinkOrSearch(it, targetType)
         }
     }
-
-    val activeFilterCount = activeSearchFilters(type, filters, genreOptions, langOptions).size
-    val parsedLink = remember(query) { if (query.isBlank()) null else PixivUrlParser.parse(query) }
 
     // 发现页在 MainShell 中隐藏底栏，顶部避开状态栏，底部由各子列表 contentPadding 沉浸直通导航栏
     WorkDetailOverlay(
@@ -108,75 +89,22 @@ fun DiscoverRoute(
         detailPane = { target ->
             detailPane(target) { tag ->
                 detail.close()
-                viewModel.submitSearch(tag, targetType = if (target.isNovel) SearchType.NOVEL else SearchType.ILLUST)
+                session.submit(tag, target = if (target.isNovel) SearchType.NOVEL else SearchType.ILLUST)
             }
         },
         modifier = Modifier.statusBarsPadding(),
     ) { openIllust, openNovel ->
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 外部 modifier 直接挂到药丸输入框本体（而非含筛选按钮的整行），避免 hero 变形末帧按钮跳变
-            SearchField(
-                query = query,
-                onQueryChange = viewModel::onQueryChange,
-                onSearch = submitSearch,
-                onClear = viewModel::clearSearch,
-                onOpenFilter = { showFilter = true },
-                onOpenReverseSearch = onOpenReverseSearch,
-                showFilter = type != SearchType.USER,
-                activeFilterCount = activeFilterCount,
-                fieldModifier = modifier,
-            )
-
-            when {
-                input.submitted != null -> SearchResultPager(
-                    viewModel = viewModel,
-                    submittedSearch = submittedSearch,
-                    detail = detail,
-                    onOpenIllust = openIllust,
-                    onOpenNovel = openNovel,
-                    onOpenUser = onOpenUser,
-                    onOpenSeries = onOpenSeries,
+        DiscoverPage(
+            session, options, PixivUrlParser::parse, { openLinkOrSearch(it) },
+            onOpenReverseSearch, onOpenNovel, onOpenIllust, onOpenUser, onOpenSeries, fieldModifier = modifier,
+            idle = {
+                IdlePanel(
+                    hotTags, history, viewModel, onOpenPixivision, onOpenUserRanking, onOpenAiRanking,
+                    onOpenEraRanking, onOpenWallpaperRanking, onOpenReverseSearch,
                 )
-                query.isNotBlank() -> SuggestionList(
-                    suggestions = suggestions,
-                    parsedLink = parsedLink,
-                    numericId = if (parsedLink == null) parseNumericId(query) else null,
-                    onOpenLink = { openLinkOrSearch(query) },
-                    onOpenNovel = onOpenNovel,
-                    onOpenIllust = onOpenIllust,
-                    onOpenUser = onOpenUser,
-                    onOpenSeries = onOpenSeries,
-                    onPick = { viewModel.submitSearch(it) },
-                )
-                else -> IdlePanel(
-                    hotTags = hotTags,
-                    history = history,
-                    viewModel = viewModel,
-                    onOpenPixivision = onOpenPixivision,
-                    onOpenUserRanking = onOpenUserRanking,
-                    onOpenAiRanking = onOpenAiRanking,
-                    onOpenEraRanking = onOpenEraRanking,
-                    onOpenWallpaperRanking = onOpenWallpaperRanking,
-                    onOpenReverseSearch = onOpenReverseSearch,
-                )
-            }
-        }
-    }
-
-    if (showFilter) {
-        FilterBottomSheet(
-            filters = filters,
-            type = type,
-            hasQuery = query.isNotBlank() || input.submitted != null,
-            toolOptions = toolOptions,
-            genreOptions = genreOptions,
-            langOptions = langOptions,
-            isPremium = isPremium,
-            onDismiss = { showFilter = false },
-            onApply = {
-                viewModel.applyFiltersAndSearch(it)
-                showFilter = false
             },
-        )
+        ) {
+            SearchResultPager(viewModel, submittedSearch, detail, openIllust, openNovel, onOpenUser, onOpenSeries)
+        }
     }
 }

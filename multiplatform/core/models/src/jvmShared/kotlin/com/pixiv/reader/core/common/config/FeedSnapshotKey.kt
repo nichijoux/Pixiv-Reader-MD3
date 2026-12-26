@@ -14,3 +14,11 @@ fun FeedFilter.snapshotKey(): String {
     }
     return MessageDigest.getInstance("SHA-256").digest(rules.toByteArray()).toHexString()
 }
+
+fun FeedFilter?.snapshotName(base: String): String = if (this == null) base else "$base:${snapshotKey()}"
+
+inline fun <T> FeedFilter.snapshotRows(
+    items: List<T>,
+    blockedKey: (T) -> String,
+    accepts: (T) -> Boolean,
+): List<T> = items.filter { accepts(it) && (blockedWorks.isEmpty() || blockedKey(it) !in blockedWorks) }

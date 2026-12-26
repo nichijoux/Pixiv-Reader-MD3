@@ -9,14 +9,8 @@ import com.pixiv.reader.core.ui.state.PagedState
 
 @Composable
 fun <T> PagedState<T>.collectAsPagedUiState(current: Boolean = true): PagedUiState<T> {
-    val items by items.collectAsStateWithLifecycle()
-    val hasPage by hasPage.collectAsStateWithLifecycle()
-    val isLoading by isLoading.collectAsStateWithLifecycle()
-    val isLoadingMore by isLoadingMore.collectAsStateWithLifecycle()
-    val hasMore by hasMore.collectAsStateWithLifecycle()
-    val error by error.collectAsStateWithLifecycle()
-    val isStale by isStale.collectAsStateWithLifecycle()
-    return projectPage(items, hasPage && !isLoading, isLoadingMore, hasMore, error, current, isStale)
+    val page by state.collectAsStateWithLifecycle()
+    return page.asPage(current)
 }
 
 @Composable

@@ -14,7 +14,6 @@ import com.pixiv.reader.shared.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToInt
 
 @Composable
 fun ReverseSearch() {
@@ -39,12 +38,7 @@ fun ReverseSearch() {
     }
     fun submit(image: SearchImage) = session.submit(image) { app.catalog.findSources(it, apiKey) }
     ReverseSearchLayout(
-        selected = state.selected != null,
-        isLoading = state.busy,
-        hasSearched = state.result != null,
-        matches = state.result?.matches.orEmpty(),
-        error = state.error,
-        longRemaining = state.result?.remaining,
+        state = state,
         apiKey = apiKey,
         onSaveApiKey = { key ->
             app.runTask {
@@ -55,14 +49,10 @@ fun ReverseSearch() {
         onOpenIllust = { app.navigate(Destination.Detail(Work(it, Kind.ILLUST, "", Creator(0, "")))) },
         onOpenUser = { app.navigate(Destination.Detail(Work(it, Kind.USER, "", Creator(it, "")))) },
         onPickImage = ::choose,
-        onRetry = { state.selected?.let(::submit) ?: choose() },
+        onSubmit = ::submit,
         onBack = app.back,
         onOpenExternal = { link -> app.runTask { app.actions.openLink(link) } },
         engines = app.actions.imageSearchLinks(""),
-        percentage = { similarity ->
-            val tenths = (similarity * 10).roundToInt()
-            "${tenths / 10}.${tenths % 10}%"
-        },
         image = { url, description, modifier ->
             val artwork = LocalArtwork.current
             val local = state.selected

@@ -81,6 +81,8 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.discover.state.ReverseSearchError
+import com.pixiv.reader.feature.discover.state.ReverseSearchState
+import kotlin.math.roundToInt
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
@@ -88,26 +90,27 @@ private const val SAUCENAO_API_KEY_URL = "https://saucenao.com/user.php?page=sea
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ReverseSearchLayout(
-    selected: Boolean,
-    isLoading: Boolean,
-    hasSearched: Boolean,
-    matches: List<SauceNaoMatch>,
-    error: ReverseSearchError?,
-    longRemaining: Int?,
+fun <I : Any> ReverseSearchLayout(
+    state: ReverseSearchState<I>,
     apiKey: String,
     onSaveApiKey: (String) -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onPickImage: () -> Unit,
-    onRetry: () -> Unit,
+    onSubmit: (I) -> Unit,
     onBack: () -> Unit,
     onOpenExternal: (String) -> Unit,
     engines: Pair<String, String>,
-    percentage: (Double) -> String,
     image: @Composable (String?, String?, Modifier) -> Unit,
     snackbarHost: @Composable () -> Unit = {},
 ) {
+    val selected = state.selected != null
+    val isLoading = state.busy
+    val hasSearched = state.result != null
+    val matches = state.result?.matches.orEmpty()
+    val longRemaining = state.result?.remaining
+    val error = state.error
+    val onRetry = { state.selected?.let(onSubmit) ?: onPickImage() }
     var showApiKeyDialog by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
@@ -252,7 +255,6 @@ fun ReverseSearchLayout(
                             SauceNaoMatchCard(
                                 match = match,
                                 image = image,
-                                percentage = percentage,
                                 onOpenIllust = onOpenIllust,
                                 onOpenUser = onOpenUser,
                                 onOpenExternal = onOpenExternal,
@@ -268,7 +270,7 @@ fun ReverseSearchLayout(
         SauceNaoApiKeyDialog(
             initialKey = apiKey,
             onSave = {
-                onSaveApiKey(it)
+                onSaveApiKey(it.trim())
                 showApiKeyDialog = false
             },
             onOpenGuide = { onOpenExternal(SAUCENAO_API_KEY_URL) },
@@ -455,7 +457,6 @@ private fun ExternalEngineChip(
 private fun SauceNaoMatchCard(
     match: SauceNaoMatch,
     image: @Composable (String?, String?, Modifier) -> Unit,
-    percentage: (Double) -> String,
     onOpenIllust: (Long) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenExternal: (String) -> Unit,
@@ -467,7 +468,8 @@ private fun SauceNaoMatchCard(
     }
     val badgeAlpha = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.18f else 0.12f
     val haptic = rememberHapticCue()
-    val similarityText = percentage(match.similarity)
+    val tenths = (match.similarity * 10).roundToInt()
+    val similarityText = "${tenths / 10}.${tenths % 10}%"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
