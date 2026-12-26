@@ -290,7 +290,10 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             }
         }
     }) {
-        val selected = ViewerSelection(work.id, visible.size, animated, offline != null, index - visible.page)
+        val first = index - visible.page
+        val selected = remember(work.id, visible.size, animated, offline != null, first) {
+            ViewerSelection(work.id, visible.size, animated, offline != null, first)
+        }
         ViewerChrome(
             illustId = work.id,
             title = work.title,
