@@ -55,7 +55,7 @@ class NovelViewModel @Inject constructor(
             val page = series.novel(id)
             currentCoroutineContext().ensureActive()
             directory.rememberFirstPage(id, page)
-            DetailSeries(page.novel_series_detail?.watchlist_added, page.items.map { it.work() })
+            page.seriesWorks { it.work() }.seriesPreview(novel = true)
         },
     )
     val exportState = records.exports(uiState.map { it.work?.id to it.work?.seriesId }.distinctUntilChanged())

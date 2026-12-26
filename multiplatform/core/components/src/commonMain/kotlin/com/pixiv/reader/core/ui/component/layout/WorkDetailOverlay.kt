@@ -45,22 +45,6 @@ open class PaneSelection<T : Any>(
         if (enabled) replace(item) else openFullScreen(item)
     }
 
-    fun openWork(
-        work: Work,
-        dual: Boolean,
-        pages: PageActions,
-        previewSeries: Boolean = false,
-        preview: (Work, WorkPaneKind) -> T,
-    ) {
-        val kind = when {
-            work.isImage -> WorkPaneKind.ILLUST
-            work.isNovel -> WorkPaneKind.NOVEL
-            work.kind == Kind.SERIES && work.novelSeries && previewSeries -> WorkPaneKind.SERIES
-            else -> null
-        }
-        if (dual && kind != null) replace(preview(work, kind)) else pages.openWork(work)
-    }
-
     fun replace(item: T) {
         entries = listOf(item)
     }
@@ -88,14 +72,40 @@ open class PaneSelection<T : Any>(
 }
 
 @Stable
+open class WorkPane<T : Any>(
+    initial: List<T> = emptyList(),
+    same: (T, T) -> Boolean,
+    private val preview: (Work, WorkPaneKind) -> T,
+) : PaneSelection<T>(initial, same) {
+    fun openWork(
+        work: Work,
+        dual: Boolean,
+        pages: PageActions,
+        previewSeries: Boolean = false,
+    ) {
+        if (work.id <= 0L) return
+        val kind = when {
+            work.isImage -> WorkPaneKind.ILLUST
+            work.isNovel -> WorkPaneKind.NOVEL
+            work.kind == Kind.SERIES && work.novelSeries && previewSeries -> WorkPaneKind.SERIES
+            else -> null
+        }
+        if (dual && kind != null) replace(preview(work, kind)) else pages.openWork(work)
+    }
+
+    // 只有系列 ID 的链接缺少完整的桌面预览数据，独立页可按 ID 再取目录。
+    open fun openSeries(id: Long, dual: Boolean, pages: PageActions) = pages.openSeries(id)
+}
+
+@Stable
 class WorkDetailState internal constructor(initial: List<WorkDetailTarget> = emptyList()) :
-    PaneSelection<WorkDetailTarget>(initial, { a, b -> a.id == b.id && a.kind == b.kind }) {
+    WorkPane<WorkDetailTarget>(initial, { a, b -> a.id == b.id && a.kind == b.kind }, ::WorkDetailTarget) {
+    override fun openSeries(id: Long, dual: Boolean, pages: PageActions) =
+        open(id, WorkPaneKind.SERIES, dual, pages::openSeries)
+
     fun open(id: Long, kind: WorkPaneKind, paneEnabled: Boolean, openFullScreen: (Long) -> Unit) {
         if (id > 0) open(WorkDetailTarget(id, kind), paneEnabled) { openFullScreen(it.id) }
     }
-
-    internal fun open(id: Long, isNovel: Boolean, paneEnabled: Boolean, openFullScreen: (Long) -> Unit) =
-        open(id, if (isNovel) WorkPaneKind.NOVEL else WorkPaneKind.ILLUST, paneEnabled, openFullScreen)
 
     fun push(id: Long, kind: WorkPaneKind) {
         if (id > 0) push(WorkDetailTarget(id, kind))
@@ -149,23 +159,6 @@ fun rememberWorkDetailState(vararg listKeys: Any?): WorkDetailState {
     // 只恢复同一导航条目、同一查询的选择。窗口重建沿用原导航作用域，切账号或新搜索不沿用。
     return key(workDetailOwner(), listKeys.asList()) {
         rememberSaveable(saver = WorkDetailState.Saver) { WorkDetailState() }
-    }
-}
-
-@Composable
-fun WorkDetailOverlay(
-    state: WorkDetailState,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    detailPane: @Composable (WorkDetailTarget) -> Unit,
-    modifier: Modifier = Modifier,
-    listContent: @Composable (openIllust: (Long) -> Unit, openNovel: (Long) -> Unit) -> Unit,
-) {
-    state.Overlay(modifier, detailPane) { enabled ->
-        listContent(
-            { state.open(it, false, enabled, onOpenIllust) },
-            { state.open(it, true, enabled, onOpenNovel) },
-        )
     }
 }
 

@@ -46,7 +46,7 @@ fun SettingsScreen(
         }
     }
     if (initial == "blocked") {
-        BlockedSettings(saved)
+        BlockedSettings()
         return
     }
     val editor = remember(app) {
@@ -63,12 +63,12 @@ fun SettingsScreen(
     }
     val exit = onClosePane ?: app.back
     val link: (String) -> Unit = { url -> app.runTask { app.actions.openLink(url) } }
-    val settings = remember(saved) { saved.settings }
+    val settings = LocalDeviceSettings.current.values
     MeSettingsPage(
         initial = MeSettingsCategory.parse(initial),
         allowCategorySwitch = allowSwitch,
         embedded = onClosePane != null,
-        settings = settings,
+        pages = app,
         editor = editor,
         drafts = drafts,
         network = saved.networkForm(),
@@ -78,12 +78,7 @@ fun SettingsScreen(
         translationSettings = translationSettings,
         onBack = exit,
         onOpenAppearanceSetup = { appearanceWizard = true },
-        onOpenBlocked = { app.navigate(Destination.Settings("blocked")) },
-        onReplayTour = if (account.active == null) null else ({
-            app.runTask { app.changePreferences { it.copy(seenTours = Tour.replay(it.seenTours)) } }
-            exit()
-        }),
-        onOpenDisclaimer = { app.navigate(Destination.Disclaimer) },
+        onReplayTour = exit.takeIf { account.active != null },
         version = app.actions.version,
         appIcon = { tabletAppIcon() },
         changelog = {
@@ -94,7 +89,7 @@ fun SettingsScreen(
         onOpenLink = link,
         onCheckUpdate = { link("$OPEN_SOURCE_URL/releases") },
         wallpaper = { WallpaperPreferences(settings, editor) },
-        storage = { StoragePanel(saved, editor, storage) },
+        storage = { StoragePanel(editor, storage) },
         networkPanel = { requestExit, form ->
             NetworkPanel(fromLogin, onOffline?.let { { requestExit(it) } }, form)
         },

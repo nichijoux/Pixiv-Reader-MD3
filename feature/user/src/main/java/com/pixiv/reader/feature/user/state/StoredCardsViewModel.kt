@@ -26,7 +26,7 @@ class StoredCardsViewModel @Inject constructor(
     private val favoriteActions: FavoriteActions,
 ) : MessageViewModel() {
     val history = StoredItems<UserEntry>(
-        viewModelScope, false, local, libraryEdits, UserEntry::work,
+        viewModelScope, false, local, libraryEdits,
         observe = { type ->
             historyDao.observeByType(type, 200).map { rows ->
                 rows.mapNotNull { StoredPayload(it.targetId, it.title, it.coverUrl, it.payloadJson).entry(type, later = false) }
@@ -36,7 +36,7 @@ class StoredCardsViewModel @Inject constructor(
         take = { type -> historyDao.takeByType(type).removal(historyDao::restoreRemoved) },
     )
     val later = StoredItems<UserEntry>(
-        viewModelScope, true, local, libraryEdits, UserEntry::work,
+        viewModelScope, true, local, libraryEdits,
         observe = { type ->
             laterDao.observeByType(type).map { rows ->
                 rows.mapNotNull { StoredPayload(it.targetId, it.title, it.coverUrl, it.payloadJson).entry(type, later = true) }

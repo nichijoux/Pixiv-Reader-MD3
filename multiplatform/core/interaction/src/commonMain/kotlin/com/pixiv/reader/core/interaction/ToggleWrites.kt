@@ -41,7 +41,6 @@ class UndoHistory<K : Any>(private val version: () -> InteractionVersion) {
 /** 一个实例只承载一种关系，漫画系列与小说系列即使同号也使用不同实例。 */
 class ToggleWrites<K : Any>(
     version: () -> InteractionVersion,
-    private val publish: (K, ToggleUiState) -> Unit = { _, _ -> },
 ) {
     private val writes = RelationWrites<K>(version)
     private val mutable = MutableStateFlow<Map<K, ToggleUiState>>(emptyMap())
@@ -64,9 +63,7 @@ class ToggleWrites<K : Any>(
         mutable.update { rows ->
             if (rows[key]?.inFlight == true || !refresh && key in rows) rows else rows + (key to value)
         }
-        val actual = mutable.value[key] ?: value
-        publish(key, actual)
-        return actual
+        return mutable.value[key] ?: value
     }
 
     suspend fun change(
@@ -86,7 +83,6 @@ class ToggleWrites<K : Any>(
                     else -> ToggleUiState.TURNING_OFF
                 }
                 mutable.update { it + (key to state) }
-                publish(key, state)
             },
             send = send,
         )

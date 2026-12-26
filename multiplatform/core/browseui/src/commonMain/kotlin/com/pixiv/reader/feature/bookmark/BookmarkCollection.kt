@@ -1,13 +1,15 @@
 package com.pixiv.reader.feature.bookmark
 
-import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.shared.WorkEntry
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.BrowseCatalog
+import com.pixiv.reader.shared.window
+import com.pixiv.reader.core.interaction.WorkRelations
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.core.interaction.BatchOperation
 import com.pixiv.reader.core.interaction.BatchResult
 import com.pixiv.reader.core.interaction.BookmarkDraft
-import com.pixiv.reader.core.interaction.InteractionVersion
 import com.pixiv.reader.core.interaction.WorkBatch
-import com.pixiv.reader.shared.Work
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -16,14 +18,25 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** 分类、公开范围与标签共同确定窗口。写入只回填原窗口，撤销还要校验账号与连接。 */
-class BookmarkCollection<T : Any>(
+class BookmarkCollection<T : WorkEntry>(
     initial: BookmarkQuery,
-    val work: (T) -> Work,
-    private val fetch: suspend (BookmarkQuery, String?) -> PageBatch<T>,
-    private val version: () -> InteractionVersion,
-    private val save: suspend (T, Boolean, BookmarkDraft) -> Unit,
+    private val base: Query,
+    private val catalog: BrowseCatalog<T>,
+    private val relations: WorkRelations,
     private val accepts: ((T) -> Boolean)? = null,
 ) {
+    private val version = relations::interactionVersion
+
+    suspend fun tags(novel: Boolean, privateOnly: Boolean): List<String> {
+        val current = relations.connectionCheck()
+        val tags = catalog.bookmarkTags(novel, privateOnly)
+        if (!current()) throw CancellationException("Session changed")
+        return tags
+    }
+
+    private suspend fun save(row: T, enabled: Boolean, draft: BookmarkDraft) =
+        relations.save(row.work, enabled, draft).getOrThrow()
+
     private val selected = MutableStateFlow(initial)
     val query = selected.asStateFlow()
     private val changes = MutableStateFlow(0)
@@ -36,7 +49,7 @@ class BookmarkCollection<T : Any>(
         if (cached != null && filter.type != query.value.type) return cached.second
         if (cached?.first == filter) return cached.second
         cached?.second?.invalidate()
-        val page = PageController<T>(keyOf = { work(it).id }, accepts = accepts)
+        val page = PageController<T>(keyOf = { it.work.id }, accepts = accepts)
         pages[filter.type] = filter to page
         return page
     }
@@ -49,10 +62,11 @@ class BookmarkCollection<T : Any>(
         if (filter != query.value) return
         val page = page(filter)
         if (page.state.value.busy && !refresh || !more && !refresh && !page.needsInitialLoad()) return
+        val request = filter.feed(base)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             if (more) page.more()
             else page.first(
-                { fetch(filter, null) }, { fetch(filter, it) },
+                { catalog.fetch(request).window() }, { catalog.fetch(request, it).window() },
                 preserve = refresh && page.state.value.hasPage, showRefreshError = true,
             )
         }
@@ -63,7 +77,7 @@ class BookmarkCollection<T : Any>(
         removed: (() -> Unit) -> Unit, failed: (Throwable) -> Unit,
     ) {
         val filter = query.value
-        val item = work(row)
+        val item = row.work
         if (item.isNovel != filter.novel || !pending.add(item.blockKey)) return
         val origin = version()
         val page = page(filter)
@@ -106,10 +120,10 @@ class BookmarkCollection<T : Any>(
     ) {
         val filter = query.value
         val page = page(filter)
-        val items = page.state.value.items.associateBy { work(it).id }
+        val items = page.state.value.items.associateBy { it.work.id }
         val targets = ids.intersect(items.keys)
         batch.start(
-            targets, action, draft, known = { work(items.getValue(it)).bookmarked },
+            targets, action, draft, known = { items.getValue(it).work.bookmarked },
             apply = { id, enabled, edit ->
                 val item = items.getValue(id)
                 if (enabled == null) requireNotNull(download).invoke(item)

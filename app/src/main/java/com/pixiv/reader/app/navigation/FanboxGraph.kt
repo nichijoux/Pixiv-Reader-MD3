@@ -11,7 +11,7 @@ import com.pixiv.reader.feature.fanbox.ui.FanboxWebRoute
 internal fun NavGraphBuilder.fanboxGraph(navigator: AppNavigator) {
     composable(ROUTE_FANBOX_HOME) {
         FanboxHomeRoute(
-            onBack = navigator::back,
+            onBack = navigator.back,
             onOpenPost = navigator::openFanboxPost,
             onOpenWeb = navigator::openFanboxWeb,
             onOpenImage = navigator::openImage,
@@ -22,7 +22,7 @@ internal fun NavGraphBuilder.fanboxGraph(navigator: AppNavigator) {
         arguments = listOf(navArgument("postId") { type = NavType.StringType }),
     ) {
         FanboxPostRoute(
-            onBack = navigator::back,
+            onBack = navigator.back,
             onOpenWeb = navigator::openFanboxWeb,
             onOpenImage = navigator::openImage,
         )
@@ -34,7 +34,7 @@ internal fun NavGraphBuilder.fanboxGraph(navigator: AppNavigator) {
         FanboxWebRoute(
             url = backStackEntry.arguments?.getString("url"),
             title = backStackEntry.arguments?.getString("title"),
-            onBack = navigator::back,
+            onBack = navigator.back,
         )
     }
 }

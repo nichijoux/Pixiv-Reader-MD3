@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.shared.Trend
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.shared.Destination
@@ -87,7 +88,7 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DiscoverIdleLayout(
-    hotTags: List<Pair<String?, String>>,
+    hotTags: List<Trend>,
     records: SearchRecords,
     history: List<RecentSearch>,
     savedSearches: List<SavedSearch>,
@@ -244,8 +245,8 @@ fun DiscoverIdleLayout(
                         hotTags.take(6).forEachIndexed { index, tag ->
                             HotTagChip(
                                 rank = index + 1,
-                                label = tag.second,
-                                onClick = { tag.first?.let(onSearch) },
+                                label = tag.label,
+                                onClick = { onSearch(tag.term) },
                             )
                         }
                     }

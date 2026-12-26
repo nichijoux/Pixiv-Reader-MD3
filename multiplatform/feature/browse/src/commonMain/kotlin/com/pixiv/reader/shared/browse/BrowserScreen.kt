@@ -1,5 +1,7 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
+import com.pixiv.reader.shared.design.LocalDeviceSettings
 import com.pixiv.reader.core.common.model.HomeSession
 import com.pixiv.reader.core.common.config.MangaContentType
 import com.pixiv.reader.core.common.model.ChannelFeeds
@@ -79,14 +81,9 @@ fun BrowserScreen(
     }
     if (follow) return FollowingFeed(state, detail)
     if (home || manga || novel) {
-        val prefs by app.library.preferences.collectAsState()
-        val filter = remember(prefs, rootTab) { prefs.feedFilter(state.initial) }
+        val filter = state.initial.channelRules(LocalFeedFilter.current)
         val error = stringResource(Res.string.load_more_failed_retry)
-        @Composable
-        fun ChannelCard(work: Work, dual: Boolean) {
-            FeedCard(work, prefs, state.selection?.key == work.key, null,
-                open = { item -> state.pane.openWork(item, dual, app) { entry, _ -> entry } })
-        }
+        val cards = desktopCards(state.selection)
         when {
             home -> {
                 val tab = if (q.feed == Feed.FOLLOWING) HomeFeed.FOLLOW else HomeFeed.RECOMMEND
@@ -98,10 +95,10 @@ fun BrowserScreen(
                 LaunchedEffect(session) { session.loadTags() }
                 LaunchedEffect(session, filter) { session.channels.bind(filter) }
                 HomeChannels(
-                    state.selection, state.pane::close, session, tab, { state.choose(it.query) },
-                    state.trending, { it.term }, { it.label }, { app.search() }, app::searchIllustTag, app,
-                    error = error, id = Work::id, grid = { state.results(it.query).grid },
-                    card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
+                    state.pane, session, tab, { state.choose(it.query) },
+                    state.trending, { it.term }, { it.label }, { app.search() }, app::searchIllustTag, cards,
+                    error = error, grid = { state.results(it.query).grid },
+                    detail = detail,
                 )
             }
             manga -> {
@@ -113,13 +110,13 @@ fun BrowserScreen(
                 }
                 LaunchedEffect(channels, filter) { channels.bind(filter) }
                 MangaChannels(
-                    state.selection, state.pane::close, q.artworkType, channels, { state.choose(it.query()) }, app,
-                    error = error, id = Work::id, grid = { results.grid },
-                    card = { work, _, dual -> ChannelCard(work, dual) }, detail = detail,
+                    state.pane, q.artworkType, channels, { state.choose(it.query()) }, cards,
+                    error = error, grid = { results.grid },
+                    detail = detail,
                 )
             }
             else -> {
-                val initial = if (!state.novelTabApplied) NovelChannel.initial(prefs.novelDefaultTab)
+                val initial = if (!state.novelTabApplied) NovelChannel.initial(LocalDeviceSettings.current.values.novelTab.value)
                     else NovelChannel.entries.firstOrNull { it.query() == q } ?: NovelChannel.RECOMMEND
                 val channels = remember(state, app) {
                     ChannelFeeds.novels(scope, initial) { tab, rules ->
@@ -129,17 +126,16 @@ fun BrowserScreen(
                 }
                 LaunchedEffect(channels, filter) { channels.bind(filter) }
                 NovelChannels(
-                    selected = state.selection, onClose = state.pane::close,
+                    pane = state.pane,
                     onOpenDocument = { app.runTask { app.actions.chooseDocument()?.let(app.navigate) } },
-                    pages = app, initial = initial, channels = channels,
+                    cards = cards, initial = initial, channels = channels,
                     onSelect = {
                         state.novelTabApplied = true
                         state.choose(it.query())
                     },
-                    id = Work::id, list = { state.results(it.query()).list },
+                    list = { state.results(it.query()).list },
                     watches = rememberWatches(state, embedded = true), watchError = error,
-                    characters = app.actions::novelCount, onOpenSeries = { item, _ -> app.openSeries(item.id) },
-                    recent = { ContinueReading() }, card = { work, dual -> ChannelCard(work, dual) }, detail = detail,
+                    recent = { ContinueReading() }, detail = detail,
                 )
             }
         }
@@ -165,7 +161,7 @@ fun BrowserScreen(
         },
         listContent = { pane ->
             val onOpen: (Work) -> Unit = { selection ->
-                state.pane.openWork(selection, pane, app) { item, _ -> item }
+                state.pane.openWork(selection, pane, app)
             }
             Column(Modifier.fillMaxSize()) {
                 if (discover) {

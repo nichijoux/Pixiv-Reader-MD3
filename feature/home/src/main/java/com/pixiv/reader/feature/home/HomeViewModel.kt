@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.home
 
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.common.model.HomeSession
 import com.pixiv.reader.core.common.model.FeedChannel
 import com.pixiv.reader.core.common.model.PageController
@@ -32,10 +33,10 @@ typealias HomeTab = HomeFeed
 class HomeViewModel internal constructor(
     private val feeds: HomeFeedSource,
     filters: Flow<FeedFilter>,
-    private val toggleFavorite: (CoroutineScope, Long, Boolean) -> Unit,
+    private val toggle: (CoroutineScope, Work, Boolean) -> Unit,
 ) : MessageViewModel() {
     @Inject constructor(feeds: FeedRepository, preferences: UserPreferences, favoriteActions: FavoriteActions) :
-        this(feeds, preferences.feedFilter, favoriteActions::toggleIllustFavoriteSilent)
+        this(feeds, preferences.feedFilter, favoriteActions::toggleFavoriteSilent)
 
     val home = HomeSession<Illust, TrendingTag>(
         viewModelScope, feeds::trendingTags, feeds::restoreTags,
@@ -57,6 +58,5 @@ class HomeViewModel internal constructor(
         home.loadTags()
     }
 
-    fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
-        toggleFavorite(viewModelScope, illustId, nowFavorite)
+    fun toggleFavorite(work: Work, enabled: Boolean) = toggle(viewModelScope, work, enabled)
 }

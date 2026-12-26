@@ -23,7 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FollowFeedMergerTest {
-    private val rows = FollowRows<Work> { it }
+    private val rows = FollowRows<Work>()
 
     private fun illust(id: Long, date: String?, userId: Long = 1L) = Illust(
         id = id,

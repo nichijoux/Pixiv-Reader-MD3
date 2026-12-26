@@ -1,9 +1,8 @@
 package com.pixiv.reader.core.detail.state
 
+import com.pixiv.reader.shared.Page
 import com.pixiv.reader.core.network.novel.novelDirectory
-import com.pixiv.reader.core.network.novel.SeriesChapterPage
 import com.pixiv.api.model.Novel
-import com.pixiv.api.model.NovelSeriesResp
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.network.novel.SeriesSelection
 import kotlinx.coroutines.CoroutineScope
@@ -24,11 +23,7 @@ class NovelDirectory(
 
     fun reset(id: Long?) = chapters.reset(id)
 
-    fun rememberFirstPage(id: Long, page: NovelSeriesResp) {
-        chapters.rememberFirstPage(id, SeriesChapterPage(
-            page.items, page.next_url, page.novel_series_detail?.content_count ?: 0,
-        ))
-    }
+    fun rememberFirstPage(id: Long, page: Page<Novel>) = chapters.rememberFirstPage(id, page.chapterPage())
 
     fun anchorFor(selected: SeriesSelection<Novel>): Novel? =
         rules.value?.let { chapters.anchorFor(selected, it) }

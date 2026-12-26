@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.watchlist
 
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -11,19 +12,17 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 
 @Composable
 fun WatchlistRoute(
-    onBack: () -> Unit,
+    pages: PageActions,
     initialType: WatchlistSegment = WatchlistSegment.NOVEL,
-    onOpenSeries: (Long) -> Unit,
-    onOpenIllust: (Long) -> Unit = {},
     viewModel: WatchlistViewModel = hiltViewModel(),
 ) {
     val host = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, host)
     WatchlistPage(
-        viewModel.session, initialType == WatchlistSegment.MANGA, onBack,
+        viewModel.session, initialType == WatchlistSegment.MANGA, pages.back,
         mangaCoverOnly = true,
         characters = { formatCountForNovel(it) },
-        onOpenSeries = onOpenSeries, onOpenIllust = onOpenIllust,
+        onOpenSeries = pages::openSeries, onOpenIllust = pages::openIllust,
         controls = viewModel.controls,
         messages = { NotificationHost(host, modifier = Modifier.navigationBarsPadding()) },
     )

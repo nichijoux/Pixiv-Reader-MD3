@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.app
 
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.Kind
 import com.pixiv.reader.shared.Work
@@ -19,12 +20,17 @@ class ReaderNavigationTest {
         val listing = Destination.Listing(Query(Feed.SERIES, id = 7))
         nav.push(listing)
         val origin = nav.stack.single()
-        nav.push(Destination.Reader(3))
+        var released: Long? = null
+        val pages = PageActions { released = nav.push(it) }
+        pages.openReader(3)
         val first = nav.stack.last().position
-        assertEquals(first, nav.push(Destination.Reader(4)))
+        pages.replaceReader(4, toEnd = false, title = "chapter four")
+        assertEquals(first, released)
+        assertEquals(Destination.Reader(4, title = "chapter four"), nav.stack.last().target)
         val second = nav.stack.last().position
         val previous = Destination.Reader(3, toEnd = true)
-        assertEquals(second, nav.push(previous))
+        pages.replaceReader(3, toEnd = true)
+        assertEquals(second, released)
         assertNull(nav.push(previous))
         assertEquals(previous, nav.stack.last().target)
         nav.pop()

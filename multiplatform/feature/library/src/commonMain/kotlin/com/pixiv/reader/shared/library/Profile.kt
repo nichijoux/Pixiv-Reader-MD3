@@ -16,7 +16,6 @@ import org.jetbrains.compose.resources.stringResource
 fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
-    val prefs by app.library.preferences.collectAsState()
     val user = session.active
     val storage = rememberStorageSession()
     MeContent(
@@ -47,12 +46,12 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
         },
         settingsSummary = { category ->
             settingsSummary(
-                category, remember(prefs) { prefs.settings }, app.actions.version,
+                category, app.actions.version,
                 translation = { app.translations.settings.collectAsState().value },
                 storage = storage,
-                directory = {
+                directory = { directory ->
                     LaunchedEffect(storage) { storage.refreshPreview() }
-                    prefs.outputFolder.ifBlank { app.actions.defaultOutput }.replace('\\', '/').substringAfterLast('/')
+                    directory.ifBlank { app.actions.defaultOutput }.replace('\\', '/').substringAfterLast('/')
                 },
                 wallpaperOff = { stringResource(Res.string.desktop_wallpaper_disabled) },
             )

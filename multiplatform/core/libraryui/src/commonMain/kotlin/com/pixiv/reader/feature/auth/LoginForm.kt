@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.auth
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -19,20 +20,19 @@ import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
 @Composable
-fun LoginForm(
+fun <E : Any> LoginSession<E>.LoginForm(
     appIcon: Painter?,
-    isLoading: Boolean,
-    errorText: String?,
+    errorText: @Composable (E) -> String,
     savedAccounts: List<Pair<Long, String>>,
     onNetwork: () -> Unit,
     onClose: (() -> Unit)?,
     onSwitch: (Long) -> Unit,
-    onToken: (String) -> Unit,
-    onLogin: () -> Unit,
-    onRegister: () -> Unit,
-    onDismissError: () -> Unit,
+    onToken: suspend (String) -> E?,
+    onAuthorize: suspend (create: Boolean) -> E?,
+    uiState: AuthUiState<E> = state.collectAsState().value,
     warning: String? = null,
 ) {
+    val isLoading = uiState.busy
     var showToken by remember { mutableStateOf(false) }
     if (showToken) {
         LoginInputDialog(
@@ -40,7 +40,7 @@ fun LoginForm(
             label = "Refresh Token",
             hint = stringResource(Res.string.auth_token_hint),
             isLoading = isLoading,
-            onSubmit = onToken,
+            onSubmit = { token -> submit { onToken(token) } },
             onDismiss = { showToken = false },
         )
     }
@@ -58,7 +58,7 @@ fun LoginForm(
         ),
         appIcon = appIcon,
         isLoading = isLoading,
-        errorText = errorText,
+        errorText = uiState.error?.let { errorText(it) },
         savedAccounts = savedAccounts.map { (id, name) ->
             id to stringResource(Res.string.auth_resume, name, id.toString())
         },
@@ -66,9 +66,9 @@ fun LoginForm(
         onClose = onClose,
         onSwitch = onSwitch,
         onOpenToken = { showToken = true },
-        onLogin = onLogin,
-        onRegister = onRegister,
-        onDismissError = onDismissError,
+        onLogin = { submit { onAuthorize(false) } },
+        onRegister = { submit { onAuthorize(true) } },
+        onDismissError = ::dismissError,
         warning = warning,
     )
 }

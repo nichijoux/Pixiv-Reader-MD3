@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.design.LocalDeviceSettings
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.design.LocalReaderTours
 import com.pixiv.reader.feature.user.state.StorageSession
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
@@ -26,7 +29,7 @@ fun MeSettingsPage(
     initial: MeSettingsCategory,
     allowCategorySwitch: Boolean,
     embedded: Boolean,
-    settings: SettingsSnapshot,
+    pages: PageActions,
     editor: SettingsEditor,
     drafts: SettingsDrafts,
     network: NetworkForm,
@@ -36,9 +39,7 @@ fun MeSettingsPage(
     translationSettings: TranslationSettings,
     onBack: () -> Unit,
     onOpenAppearanceSetup: () -> Unit,
-    onOpenBlocked: (() -> Unit)?,
     onReplayTour: (() -> Unit)?,
-    onOpenDisclaimer: () -> Unit,
     version: String,
     appIcon: @Composable () -> Painter?,
     changelog: @Composable () -> ReleaseArchive?,
@@ -49,8 +50,6 @@ fun MeSettingsPage(
     onLanguageApplied: () -> Unit = {},
     supportsDynamicColor: Boolean = false,
     supportsVolumePaging: Boolean = false,
-    appLock: Boolean = false,
-    privacyScreen: Boolean = false,
     setAppLock: ((Boolean) -> Unit)? = null,
     setPrivacyScreen: ((Boolean) -> Unit)? = null,
     updateSettings: @Composable () -> Unit = {},
@@ -60,6 +59,9 @@ fun MeSettingsPage(
 ) {
     var selected by rememberSaveable(initial.routeValue) { mutableStateOf(initial.routeValue) }
     var showChangelog by rememberSaveable { mutableStateOf(false) }
+    val device = LocalDeviceSettings.current
+    val settings = device.values
+    val tours = LocalReaderTours.current
     val display = settings.display
     SettingsPage(
         activeCategory = if (allowCategorySwitch) MeSettingsCategory.parse(selected) else initial,
@@ -127,13 +129,13 @@ fun MeSettingsPage(
                 MePrivacySection(
                     hideR18 = settings.hideAdult,
                     hideAi = settings.hideAi,
-                    appLockEnabled = appLock,
-                    privacyScreenEnabled = privacyScreen,
+                    appLockEnabled = device.appLockEnabled,
+                    privacyScreenEnabled = device.privacyScreenEnabled,
                     onSetHideR18 = { editor.save(SettingsChange(hideR18 = it)) },
                     onSetHideAi = { editor.save(SettingsChange(hideAi = it)) },
                     onSetAppLockEnabled = setAppLock,
                     onSetPrivacyScreenEnabled = setPrivacyScreen,
-                    onOpenBlocked = onOpenBlocked,
+                    onOpenBlocked = pages::openBlocked,
                 )
                 privacyExtras()
             }
@@ -142,10 +144,17 @@ fun MeSettingsPage(
             MeSettingsCategory.ABOUT -> AboutLayout(
                 versionName = version,
                 appIcon = appIcon(),
-                onReplayTour = onReplayTour?.let { replay -> { requestExit(replay) } },
+                onReplayTour = onReplayTour?.let { finish ->
+                    {
+                        requestExit {
+                            tours.replay()
+                            finish()
+                        }
+                    }
+                },
                 onOpenChangelog = { showChangelog = true },
                 onCheckUpdate = onCheckUpdate,
-                onOpenDisclaimer = onOpenDisclaimer,
+                onOpenDisclaimer = pages::openDisclaimer,
                 onOpenLink = onOpenLink,
                 updateSettings = updateSettings,
             )
@@ -158,22 +167,23 @@ fun MeSettingsPage(
 @Composable
 fun settingsSummary(
     category: MeSettingsCategory,
-    settings: SettingsSnapshot,
     version: String,
     translation: @Composable () -> TranslationSettings,
     storage: StorageSession,
-    directory: @Composable () -> String,
-    wallpaperOff: @Composable () -> String,
-    appLock: Boolean = false,
-    privacyScreen: Boolean = false,
-): String = when (category) {
-    MeSettingsCategory.APPEARANCE -> appearanceSummary(settings.theme, settings.language)
-    MeSettingsCategory.BROWSE -> browseSummary(settings.orientation, settings.followSort)
-    MeSettingsCategory.NETWORK -> stringResource(Res.string.network_summary)
-    MeSettingsCategory.TRANSLATION -> translationSettingsSummary(translation())
-    MeSettingsCategory.PRIVACY -> privacySummary(settings.hideAdult, settings.hideAi, appLock, privacyScreen)
-    MeSettingsCategory.DESKTOP_WALLPAPER ->
-        if (settings.wallpaperEnabled) wallpaperSummary(settings.wallpaperInterval) else wallpaperOff()
-    MeSettingsCategory.STORAGE -> storageSummary(storage.cacheBytes.collectAsState().value, directory())
-    MeSettingsCategory.ABOUT -> stringResource(Res.string.me_settings_about_summary, version)
+    directory: @Composable (String) -> String,
+    wallpaperOff: @Composable (SettingsSnapshot) -> String,
+): String {
+    val device = LocalDeviceSettings.current
+    val settings = device.values
+    return when (category) {
+        MeSettingsCategory.APPEARANCE -> appearanceSummary(settings.theme, settings.language)
+        MeSettingsCategory.BROWSE -> browseSummary(settings.orientation, settings.followSort)
+        MeSettingsCategory.NETWORK -> stringResource(Res.string.network_summary)
+        MeSettingsCategory.TRANSLATION -> translationSettingsSummary(translation())
+        MeSettingsCategory.PRIVACY -> privacySummary(settings.hideAdult, settings.hideAi, device.appLockEnabled, device.privacyScreenEnabled)
+        MeSettingsCategory.DESKTOP_WALLPAPER ->
+            if (settings.wallpaperEnabled) wallpaperSummary(settings.wallpaperInterval) else wallpaperOff(settings)
+        MeSettingsCategory.STORAGE -> storageSummary(storage.cacheBytes.collectAsState().value, directory(device.novelExportDir))
+        MeSettingsCategory.ABOUT -> stringResource(Res.string.me_settings_about_summary, version)
+    }
 }

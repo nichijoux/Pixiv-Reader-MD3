@@ -1,10 +1,10 @@
 package com.pixiv.reader.feature.home
 
+import com.pixiv.reader.core.ui.component.card.illustCards
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.ui.component.grid.HomeChannels
-import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.core.ui.component.grid.GridIllustCard
 import com.pixiv.api.model.Illust
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +18,6 @@ import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 
 /**
@@ -30,7 +29,6 @@ fun HomeRoute(
     pages: PageActions,
     onOpenSearch: () -> Unit,
     onSearchTag: (String) -> Unit,
-    onOpenViewer: (Long, Int) -> Unit,
     modifier: Modifier = Modifier,
     // 主壳「再次点击当前 Tab」回顶信号（计数 key，变化即滚回顶部）
     reselectKey: Int = 0,
@@ -49,28 +47,24 @@ fun HomeRoute(
     LaunchedEffect(tourActive) {
         if (tourActive) pane.close()
     }
-    val filter = LocalContentFilter.current
+    val filter = LocalFeedFilter.current.content
     HomeChannels<Illust, TrendingTag>(
-        selected = pane.selected, onClose = pane::close,
+        pane = pane,
         session = viewModel.home, tab = tab,
         tags = trendingTags, tagKey = { it.tag.orEmpty() + it.translated_name.orEmpty() },
         tagLabel = { it.translated_name ?: it.tag.orEmpty() }, search = onOpenSearch,
-        searchTag = onSearchTag, pages = pages,
-        observe = { it.collectAsStateWithLifecycle().value }, id = Illust::id,
+        searchTag = onSearchTag, cards = illustCards(pages),
+        observe = { it.collectAsStateWithLifecycle().value },
         filterKey = filter, visible = if (filter.isActive) filter::accepts else null,
         searchModifier = modifier, searchVisible = searchBarVisible, searchHero = searchBarHeroEnabled,
         reselect = reselectKey, messages = { NotificationHost(notificationHost) },
-        card = { item, items, dual ->
-            GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, pages::openIllust) },
-                viewModel::toggleIllustFavorite, pages::openUser, onSearchTag)
-        },
+        favorite = viewModel::toggleFavorite,
         detail = {
             pane.Content { target ->
                 IllustDetailWithCommentsPane(
                     selectedId = target.id,
                     placeholder = stringResource(R.string.home_pane_placeholder),
-                    onOpenUser = pages::openUser,
-                    onOpenViewer = onOpenViewer,
+                    pages = pages,
                 )
             }
         },

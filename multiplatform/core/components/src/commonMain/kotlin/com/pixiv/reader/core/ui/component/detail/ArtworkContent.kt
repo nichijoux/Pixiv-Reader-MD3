@@ -42,7 +42,7 @@ fun <T : Any> ArtworkContent(
     inline: Boolean,
     paging: IllustDetailPagingState,
     padding: Dp,
-    image: @Composable (String?, (Int, Int) -> Unit, () -> Unit) -> Unit,
+    imageDescription: String?,
     animation: (@Composable (Dp) -> Unit)?,
     work: Work? = state.work,
     placeholder: String? = work?.cover,
@@ -96,7 +96,7 @@ fun <T : Any> ArtworkContent(
                     pages = state.pages, pagerState = paging.pagerState, illustId = id,
                     onOpenViewer = onOpenViewer, strings = strings, placeholderUrl = placeholder, seed = seed,
                     fallbackRatio = work?.let { coverAspectRatio(it.width, it.height) },
-                    gestures = gestures, image = image,
+                    gestures = gestures, imageDescription = imageDescription,
                     animation = if (animated && loaded) animation else null,
                     onDoubleTapFavorite = if (!enabled) null else ({
                         if (!controls.bookmarked && !controls.bookmarking) controls.bookmark()

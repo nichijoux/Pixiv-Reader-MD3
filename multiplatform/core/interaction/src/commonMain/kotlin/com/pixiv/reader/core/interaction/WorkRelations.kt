@@ -15,19 +15,27 @@ import kotlinx.coroutines.flow.update
 
 data class BookmarkStatus(val enabled: Boolean?, val busy: Boolean = false, val privateOnly: Boolean? = null)
 
-/** 列表、详情与编辑器共用同一组覆盖值。桌面按键通知 Compose，Android 在根宿主收集快照。 */
+fun Work.withRelations(mark: BookmarkStatus?, follow: ToggleUiState?): Work {
+    val checked = if (isImage || isNovel) mark?.enabled ?: bookmarked else bookmarked
+    val followed = follow?.isOn ?: creator.followed
+    if (checked == bookmarked && followed == creator.followed) return this
+    return copy(
+        creator = if (followed == creator.followed) creator else creator.copy(followed = followed),
+        bookmarked = checked,
+    )
+}
+
+/** 列表、详情和编辑器共用覆盖值。UI 按键观察，点击时再读取当前账号的最新状态。 */
 open class WorkRelations(
     private val version: () -> InteractionVersion,
     private val source: RelationSource,
     private val current: () -> Boolean = { true },
     private val limit: Int = Int.MAX_VALUE,
-    private val changed: (String, BookmarkStatus?) -> Unit = { _, _ -> },
-    followChanged: (Long, ToggleUiState) -> Unit = { _, _ -> },
 ) {
     private val overrides = MutableStateFlow<Map<String, BookmarkStatus>>(emptyMap())
     val marks = overrides.asStateFlow()
     val bookmarks = BookmarkWrites(version)
-    val follows = ToggleWrites(version, followChanged)
+    val follows = ToggleWrites<Long>(version)
     private val manga = ToggleWrites<Long>(version)
     private val novels = ToggleWrites<Long>(version)
     private val lookups = MutableStateFlow<Map<String, Any>>(emptyMap())
@@ -35,8 +43,7 @@ open class WorkRelations(
     fun watchlist(novel: Boolean) = if (novel) novels else manga
 
     val followStates = follows.states
-    val mangaWatchlist = manga.states
-    val novelWatchlist = novels.states
+    fun watchStates(novel: Boolean) = watchlist(novel).states
     fun watchUndo(seriesId: Long, novel: Boolean) = watchlist(novel).undoRemoval(seriesId)
     fun resetWatchUndo(novel: Boolean) = watchlist(novel).undo.clear()
 
@@ -56,7 +63,22 @@ open class WorkRelations(
         manga.clear()
     }
 
+    fun shown(work: Work) = work.withRelations(marks.value[work.blockKey], followStates.value[work.creator.id])
     fun known(work: Work) = marks.value[work.blockKey]?.enabled
+    fun busy(work: Work) = marks.value[work.blockKey]?.busy == true
+
+    fun launchBookmark(
+        scope: CoroutineScope,
+        work: Work,
+        enabled: Boolean,
+        draft: BookmarkDraft,
+        failure: (Throwable) -> Unit,
+        queued: Boolean = false,
+    ) {
+        if (queued || !busy(work)) launchWrite(scope, failure) {
+            save(work, enabled, draft).getOrThrow()
+        }
+    }
 
     fun initial(work: Work, enabled: Boolean) {
         val key = work.blockKey
@@ -64,15 +86,11 @@ open class WorkRelations(
     }
 
     private fun publish(key: String, status: BookmarkStatus?) {
-        val before = overrides.getAndUpdate { values ->
-            if (status == null) return@getAndUpdate values - key
+        overrides.update { values ->
+            if (status == null) return@update values - key
             val evict = if (values.size >= limit && key !in values) values.entries.firstOrNull { !it.value.busy }?.key else null
             (if (evict == null) values else values - evict) + (key to status)
         }
-        if (before.size >= limit && key !in before) {
-            before.keys.firstOrNull { it !in overrides.value }?.let { changed(it, null) }
-        }
-        changed(key, status)
     }
 
     suspend fun save(work: Work, enabled: Boolean, draft: BookmarkDraft, previous: Boolean = work.bookmarked): Result<Unit> {

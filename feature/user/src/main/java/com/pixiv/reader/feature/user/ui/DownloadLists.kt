@@ -1,5 +1,12 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.ui.component.card.illustCards
+import com.pixiv.reader.core.ui.component.card.userCards
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.cardWork
+import com.pixiv.reader.core.network.feed.UserEntry
+import com.pixiv.reader.core.ui.component.card.pixivCardResources
+import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.common.model.StoredPayload
 import com.pixiv.reader.core.network.model.image
@@ -17,8 +24,6 @@ import androidx.compose.ui.res.stringResource
 import com.pixiv.reader.core.ui.component.card.DownloadBadge
 import com.pixiv.reader.core.database.dao.DownloadTaskKey
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.ui.component.card.IllustCard
-import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.localIllustPages
 import com.pixiv.reader.feature.user.data.useLocalImages
@@ -38,6 +43,7 @@ internal fun DownloadEntryEntity.itemKey() = "${targetType}_${targetId}_${format
 
 @Composable
 internal fun DownloadCard(
+    pages: PageActions,
     entry: DownloadEntryEntity,
     badge: DownloadBadge,
     formatBadge: (@Composable () -> Unit)?,
@@ -56,28 +62,19 @@ internal fun DownloadCard(
                 fallback = fallback, includeAccountState = true,
             )
         }
-        NovelCard(
-            novel = card,
-            onClick = onOpen,
-            onOpenAuthor = {},
-            onToggleFavorite = null,
-            localOnly = true,
-            onTagClick = {},
-            // 下载卡片不展示收藏数（字数保留），封面右上角改挂下载类型胶囊
-            showFavoriteCount = false,
-            coverBadge = formatBadge,
-        )
+        val row = remember(card) { UserEntry(card.cardWork(), null) }
+        userCards(pages).Card(row, localOnly = true, badge = formatBadge, open = { onOpen() })
     } else {
-        IllustCard(
-            coverPreview = if (entry.useLocalImages()) { { localIllustCover(entry) } } else null,
-            illust = remember(entry) {
-                StoredPayload(entry.targetId, entry.title, entry.coverUrl, entry.payloadJson).image(
-                    width = entry.width, height = entry.height, includeAccountState = true,
-                )
+        val image = remember(entry) {
+            StoredPayload(entry.targetId, entry.title, entry.coverUrl, entry.payloadJson).image(
+                width = entry.width, height = entry.height, includeAccountState = true,
+            )
+        }
+        illustCards(pages).Card(
+            image, height = 150.dp, localOnly = true, download = badge, open = { onOpen() },
+            cover = if (!entry.useLocalImages()) null else { modifier ->
+                pixivCardResources.image(localIllustCover(entry), image.title.orEmpty(), modifier)
             },
-            onClick = onOpen,
-            download = badge,
-            localOnly = true,
         )
     }
 }

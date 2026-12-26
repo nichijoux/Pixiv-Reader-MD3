@@ -3,7 +3,6 @@ package com.pixiv.reader.feature.user.state
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.detail.state.DetailController
-import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.common.model.UserPages
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.interaction.LocalActions
@@ -56,7 +55,7 @@ class UserViewModel @Inject constructor(
         records.activeBatch(userId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val pages = UserPages(
-        viewModelScope, userId, authors.accountId, UserEntry::work,
+        viewModelScope, userId, authors.accountId,
         fetch = authors::entries,
         enrich = { ids, target -> series.fillSeries(ids, target) },
         initialFilter = null,
@@ -67,7 +66,7 @@ class UserViewModel @Inject constructor(
     val profile = DetailController<Work>(
         viewModelScope, userId, "user", fetch = authors::profile, project = { it },
         rememberVisit = { authors.recordVisit(it) },
-        bind = { work -> if (work != null) favoriteActions.setUserFollowState(userId, work.creator.followed) },
+        bind = { work -> if (work != null) favoriteActions.follows.initial(userId, work.creator.followed) },
     )
 
     init {

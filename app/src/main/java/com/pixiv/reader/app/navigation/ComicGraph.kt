@@ -10,21 +10,21 @@ import com.pixiv.reader.feature.comic.ui.ComicWorkDetailRoute
 internal fun NavGraphBuilder.comicGraph(navigator: AppNavigator) {
     composable(ROUTE_COMIC_HOME) {
         ComicHomeRoute(
-            onBack = navigator::back,
+            onBack = navigator.back,
             onOpenWork = navigator::openComicWork,
             onOpenSearch = navigator::openComicSearch,
         )
     }
     composable(ROUTE_COMIC_WORK, arguments = listOf(longArg("workId"))) {
         ComicWorkDetailRoute(
-            onBack = navigator::back,
+            onBack = navigator.back,
             onOpenReader = { navigator.open("comic_reader/$it") },
         )
     }
     // 下一话用 popUpTo 替换栈，避免阅读器无限压栈
     composable(ROUTE_COMIC_READER, arguments = listOf(longArg("episodeId"))) {
         ComicReaderRoute(
-            onBack = navigator::back,
+            onBack = navigator.back,
             onOpenNext = { episodeId ->
                 navigator.nav.navigate("comic_reader/$episodeId") {
                     popUpTo(ROUTE_COMIC_READER) { inclusive = true }
@@ -33,6 +33,6 @@ internal fun NavGraphBuilder.comicGraph(navigator: AppNavigator) {
         )
     }
     composable(ROUTE_COMIC_SEARCH) {
-        ComicSearchRoute(onBack = navigator::back, onOpenWork = navigator::openComicWork)
+        ComicSearchRoute(onBack = navigator.back, onOpenWork = navigator::openComicWork)
     }
 }

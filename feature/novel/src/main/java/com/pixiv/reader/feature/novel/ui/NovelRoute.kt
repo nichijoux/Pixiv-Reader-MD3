@@ -1,16 +1,12 @@
 package com.pixiv.reader.feature.novel.ui
 
-import androidx.compose.runtime.remember
-import com.pixiv.reader.shared.cardWork
+import com.pixiv.reader.core.ui.component.card.novelCards
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.api.model.Novel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxWidth
-import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.core.ui.component.card.NovelCard
-import com.pixiv.reader.core.common.model.toCardData
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,7 +17,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.state.CommentListViewModel
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
-import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.detail.state.NovelViewModel
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -55,38 +50,25 @@ fun NovelRoute(
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
 
-    val language by viewModel.novelDefaultLanguage.collectAsStateWithLifecycle()
-    val filter = LocalContentFilter.current
+    val language = LocalFeedFilter.current.language
+    val filter = LocalFeedFilter.current.content
     NovelChannels<Novel>(
-        selected = pane.selected, onClose = pane::close, onBack = pane::back,
+        pane = pane, onBack = pane::back,
         messages = { NotificationHost(notificationHostState, Modifier.navigationBarsPadding()) },
         onOpenDocument = {
             openDocument.launch(arrayOf(
                 "text/plain", "text/markdown", "text/x-markdown", "application/epub+zip", "application/octet-stream",
             ))
         },
-        pages = pages, reselect = reselectKey,
+        cards = novelCards(pages), searchTag = onSearchTag, reselect = reselectKey,
         readDefault = viewModel::loadDefaultTab, channels = viewModel.channels,
         observe = { it.collectAsStateWithLifecycle().value },
-        id = Novel::id, filterKey = filter to language,
+        filterKey = filter to language,
         filter = if (filter.isActive || language != NovelLanguageFilter.ALL) ({ tab, book ->
             filter.accepts(book) && (tab != NovelChannel.RECOMMEND || book.matchesLanguageFilter(language))
         }) else null,
         watches = viewModel.watches, maskedTitle = stringResource(R.string.novel_watchlist_masked),
-        characters = { formatCountForNovel(it) },
-        onOpenSeries = { item, dual -> pane.open(item.id, WorkPaneKind.SERIES, dual, pages::openSeries) },
-        card = { novel, dual ->
-            val card = remember(novel) { novel.toCardData() }
-            NovelCard(
-                novel = card, onClick = { pane.open(novel.id, WorkPaneKind.NOVEL, dual, pages::openNovel) },
-                onOpenAuthor = { novel.user?.id?.let(pages::openUser) },
-                onToggleFavorite = { enabled ->
-                    viewModel.controls.bookmark(card.cardWork(), enabled, viewModel.defaultPrivate)
-                },
-                onTagClick = onSearchTag,
-                onSeriesClick = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) }, modifier = Modifier.fillMaxWidth(),
-            )
-        },
+        favorite = { work, enabled -> viewModel.controls.bookmark(work, enabled, viewModel.defaultPrivate) },
         recent = {
             ContinueReadingLayout(
                 shelf = viewModel.reading,
@@ -106,8 +88,7 @@ fun NovelRoute(
                     NovelDetailPane(
                         selectedId = target.id,
                         placeholder = stringResource(R.string.novel_ranking_preview_placeholder),
-                        onOpenReader = pages::openReader,
-                        onOpenUser = pages::openUser,
+                        pages = pages,
                         onSearchTag = onSearchTag,
                         onOpenSeries = { pane.push(it, WorkPaneKind.SERIES) },
                         commentVm = commentVm,
@@ -119,7 +100,7 @@ fun NovelRoute(
                         placeholder = stringResource(R.string.novel_series_pane_placeholder),
                         onOpenNovel = { pane.push(it, WorkPaneKind.NOVEL) },
                         onOpenSeries = { pane.push(it, WorkPaneKind.SERIES) },
-                        onOpenUser = pages::openUser,
+                        pages = pages,
                         onOpenCover = onOpenCover,
                         onSearchTag = onSearchTag,
                         viewModel = hiltViewModel(),

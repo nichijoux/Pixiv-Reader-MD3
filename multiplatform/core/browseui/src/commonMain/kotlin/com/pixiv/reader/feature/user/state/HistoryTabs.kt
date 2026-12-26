@@ -1,6 +1,6 @@
 package com.pixiv.reader.feature.user.state
 
-import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.WorkEntry
 import com.pixiv.reader.core.common.model.StoredCategory
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.interaction.LocalResult
@@ -23,12 +23,11 @@ enum class HistoryFilter(val targetType: String, val labelRes: UiStringId) {
     }
 }
 
-class StoredItems<T>(
+class StoredItems<T : WorkEntry>(
     scope: CoroutineScope,
     val later: Boolean,
     private val actions: LocalActions,
     private val edits: LibraryEdits,
-    val work: (T) -> Work,
     observe: (String) -> Flow<List<T>>,
     private val take: suspend (String) -> LocalResult?,
 ) {

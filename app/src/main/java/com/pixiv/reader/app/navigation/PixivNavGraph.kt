@@ -1,5 +1,6 @@
 package com.pixiv.reader.app.navigation
 
+import com.pixiv.reader.feature.onboarding.ui.WorkTour
 import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.feature.user.ui.UserChildRoute
 import com.pixiv.reader.feature.discover.ui.ArtworkRankingRoute
@@ -33,12 +34,10 @@ import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.pixiv.reader.app.wallpaper.AutoWallpaperScheduler
@@ -72,8 +71,6 @@ import com.pixiv.reader.feature.onboarding.ui.AndroidAppearance
 import com.pixiv.reader.feature.onboarding.ui.AppearanceWizard
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerMode
 import com.pixiv.reader.feature.onboarding.ui.DisclaimerScreen
-import com.pixiv.reader.feature.onboarding.ui.IllustDetailTourHost
-import com.pixiv.reader.feature.onboarding.ui.NovelDetailTourHost
 import com.pixiv.reader.feature.reader.ui.ReaderRoute
 import com.pixiv.reader.feature.user.ui.BlockedRoute
 import com.pixiv.reader.feature.user.ui.DownloadsRoute
@@ -162,25 +159,18 @@ internal fun shouldResetNavigation(
  * 深链 scheme 为 `pixiv://`（illust/novel/reader/user/downloads）；OAuth 回调 `pixiv://account/login` 由 MainActivity 拦截。
  */
 @Composable
-fun PixivNavGraph(
-    activeUid: Long,
-    generation: Long,
-    onboardingComplete: Boolean,
-    onCompleteOnboarding: () -> Unit,
+internal fun PixivNavGraph(
+    owner: NavigationOwner,
+    navigator: AppNavigator,
     onLogout: () -> Unit,
-    navController: NavHostController = rememberNavController(),
     pendingDeepLink: Intent? = null,
     onDeepLinkHandled: (Intent) -> Unit = {},
-    illustDetailTourComplete: Boolean = true,
-    onCompleteIllustDetailTour: () -> Unit = {},
-    novelDetailTourComplete: Boolean = true,
-    onCompleteNovelDetailTour: () -> Unit = {},
-    onResetDetailTours: () -> Unit = {},
     appearanceDraft: AppearanceSetupDraft = AppearanceSetupDraft(),
     onApplyAppearanceSetup: suspend (AppearanceSetupDraft) -> Unit = {},
 ) {
     // startDestination 只在首次装配确定，后续登录态变化通过替换返回栈切换；实景引导在登录进入主壳后展示
-    val owner = NavigationOwner(activeUid, generation)
+    val (activeUid, generation) = owner
+    val navController = navigator.nav
     val rootRoute = if (owner.loginRequired()) ROUTE_AUTH else ROUTE_MAIN
     var previousUid by rememberSaveable { mutableLongStateOf(activeUid) }
     // 代次仅在当前进程内有意义，恢复已保存的路由时沿用 UID 判断。
@@ -199,10 +189,8 @@ fun PixivNavGraph(
 
     // transition lambda 非组合上下文，须在组合期提前捕获 motionScheme
     val motionScheme = MaterialTheme.motionScheme
-    val navigator = androidx.compose.runtime.remember(navController) { AppNavigator(navController) }
     val settingsContext = LocalContext.current
     fun replayTour() {
-        onResetDetailTours()
         tourReplayKey++
     }
     fun applyWallpaperNow() {
@@ -236,7 +224,7 @@ fun PixivNavGraph(
         composable(ROUTE_ADD_ACCOUNT) {
             AuthRoute(
                 onNetwork = navigator::openNetwork,
-                onClose = navigator::back,
+                onClose = navigator.back,
             )
         }
         heroComposable(
@@ -254,8 +242,6 @@ fun PixivNavGraph(
                 onReplayTour = ::replayTour,
                 onApplyWallpaperNow = ::applyWallpaperNow,
                 tourReplayKey = tourReplayKey,
-                onboardingComplete = onboardingComplete,
-                onCompleteOnboarding = onCompleteOnboarding,
                 initialSearch = initialSearch,
                 initialSearchTagType = initialTagType,
                 onContentWidthChanged = { homeContentWidth.value = Configuration(config) to it },
@@ -264,32 +250,21 @@ fun PixivNavGraph(
         heroComposable<IllustDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://illust/{illustId}" }),
         ) {
-            IllustDetailTourHost(
-                active = !illustDetailTourComplete,
-                onFinish = onCompleteIllustDetailTour,
-            ) {
-                IllustDetailRoute(
-                    onBack = navigator::back,
-                    onOpenIllust = navigator::openIllust,
-                    onOpenViewer = navigator::openViewer,
-                    onOpenUser = navigator::openUser,
-                    onOpenComments = navigator::openIllustComments,
-                    onOpenBookmarkUsers = navigator::openBookmarkUsers,
-                    onSearchTag = navigator::searchIllustTag,
-                )
+            WorkTour(novel = false) {
+                IllustDetailRoute(navigator, navigator::openIllustComments)
             }
         }
         composable<BookmarkUsersDestination> {
-            UserChildRoute(UserList.BOOKMARK_USERS, navigator::back, navigator)
+            UserChildRoute(UserList.BOOKMARK_USERS, navigator)
         }
         composable<ViewerDestination> {
-            ViewerRoute(onBack = navigator::back)
+            ViewerRoute(onBack = navigator.back)
         }
         composable<LocalIllustDestination> {
-            LocalIllustRoute(onBack = navigator::back, onOpenIllust = navigator::openIllust)
+            LocalIllustRoute(onBack = navigator.back, onOpenIllust = navigator::openIllust)
         }
         composable<LocalIllustPageDestination> {
-            LocalIllustRoute(onBack = navigator::back, onOpenIllust = navigator::openIllust)
+            LocalIllustRoute(onBack = navigator.back, onOpenIllust = navigator::openIllust)
         }
         composable(
             route = ROUTE_IMAGE_PREVIEW,
@@ -298,7 +273,7 @@ fun PixivNavGraph(
             FullscreenImageRoute(
                 url = backStackEntry.arguments?.getString("url"),
                 title = backStackEntry.arguments?.getString("title").orEmpty(),
-                onBack = navigator::back,
+                onBack = navigator.back,
             ) { url, title, modifier ->
                 ZoomableImage(model = url, contentDescription = title, modifier = modifier)
             }
@@ -307,20 +282,8 @@ fun PixivNavGraph(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://novel/{novelId}" }),
         ) { backStackEntry ->
             val novelId = backStackEntry.toRoute<NovelDestination>().novelId
-            NovelDetailTourHost(
-                active = !novelDetailTourComplete,
-                onFinish = onCompleteNovelDetailTour,
-            ) {
-                NovelDetailRoute(
-                    novelId = novelId,
-                    onBack = navigator::back,
-                    onOpenNovel = navigator::openNovel,
-                    onOpenReader = navigator::openReaderFromNovel,
-                    onOpenUser = navigator::openUser,
-                    onOpenSeries = navigator::openSeries,
-                    onOpenComments = navigator::openNovelComments,
-                    onSearchTag = navigator::searchNovelTag,
-                )
+            WorkTour(novel = true) {
+                NovelDetailRoute(novelId, navigator, navigator::openReaderFromNovel, navigator::openNovelComments)
             }
         }
         composable(
@@ -330,7 +293,7 @@ fun PixivNavGraph(
                 longArg("targetId"),
             ),
         ) {
-            CommentListRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
+            CommentListRoute(onBack = navigator.back, onOpenUser = navigator::openUser)
         }
         // 显式方向过渡，覆盖全局默认以适配章节 replace 切换方向
         composable<ReaderDestination>(
@@ -340,24 +303,13 @@ fun PixivNavGraph(
             popEnterTransition = { slideInHorizontally(tween(220)) { -it } + fadeIn(tween(220)) },
             popExitTransition = { slideOutHorizontally(tween(220)) { it } + fadeOut(tween(220)) },
         ) { backStackEntry ->
-            val (novelId, toEnd) = backStackEntry.toRoute<ReaderDestination>()
-            ReaderRoute(
-                novelId = novelId,
-                toEnd = toEnd,
-                onBack = navigator::back,
-                onOpenNovel = { navigator.replaceReader(it, toEnd = false) },
-                onOpenNovelDetail = navigator::openNovelFromReader,
-                onOpenNovelToEnd = { navigator.replaceReader(it, toEnd = true) },
-                onOpenImage = navigator::openCover,
-            )
+            ReaderRoute(navigator, navigator::openCover, toEnd = backStackEntry.toRoute<ReaderDestination>().toEnd)
         }
         heroComposable<UserDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://user/{userId}" }),
         ) {
             UserRoute(
-                onBack = navigator::back,
                 pages = navigator,
-                onOpenViewer = navigator::openViewer,
                 onOpenCover = navigator::openCover,
                 novelDetailPane = { id, novel, comments, series ->
                     navigator.NovelDetailPaneSlot(id, novel, comments, series)
@@ -368,37 +320,25 @@ fun PixivNavGraph(
             )
         }
         heroComposable<UserBookmarksDestination> {
-            UserChildRoute(UserList.BOOKMARKS, navigator::back, navigator)
+            UserChildRoute(UserList.BOOKMARKS, navigator)
         }
         composable<UserFollowingDestination> {
-            UserChildRoute(UserList.FOLLOWING, navigator::back, navigator)
+            UserChildRoute(UserList.FOLLOWING, navigator)
         }
         heroComposable<NovelSeriesDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://series/{seriesId}" }),
         ) {
-            NovelSeriesRoute(
-                onBack = navigator::back,
-                onOpenNovel = navigator::openNovel,
-                onOpenCover = navigator::openCover,
-                onOpenUser = navigator::openUser,
-                onSearchTag = navigator::searchNovelTag,
-                onOpenSeries = navigator::openSeries,
-            )
+            NovelSeriesRoute(navigator, navigator::openCover)
         }
         heroComposable<MangaSeriesDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://manga_series/{seriesId}" }),
         ) {
-            MangaSeriesRoute(
-                onBack = navigator::back,
-                onOpenIllust = navigator::openIllust,
-                onOpenUser = navigator::openUser,
-            )
+            MangaSeriesRoute(navigator)
         }
         for (route in listOf(ROUTE_HISTORY, ROUTE_READ_LATER)) {
             heroComposable(route) {
                 StoredCardsRoute(
                     later = route == ROUTE_READ_LATER,
-                    onBack = navigator::back,
                     pages = navigator,
                     detailPane = { WorkDetailPaneSlot(it, navigator) },
                 )
@@ -409,7 +349,6 @@ fun PixivNavGraph(
             arguments = listOf(nullableStringArg("type"), nullableStringArg("tag")),
         ) {
             BookmarkRoute(
-                onBack = navigator::back,
                 pages = navigator,
                 detailPane = { WorkDetailPaneSlot(it, navigator) },
             )
@@ -420,91 +359,61 @@ fun PixivNavGraph(
         ) { backStackEntry ->
             WatchlistRoute(
                 initialType = WatchlistSegment.parse(backStackEntry.arguments?.getString("type")),
-                onBack = navigator::back,
-                onOpenSeries = navigator::openSeries,
-                onOpenIllust = navigator::openIllust,
+                pages = navigator,
             )
         }
         composable(ROUTE_NOTIFICATION) {
-            NotificationRoute(navigator::back, navigator, allowGroups = true)
+            NotificationRoute(navigator, allowGroups = true)
         }
         composable(
             route = ROUTE_NOTIFICATION_GROUP,
             arguments = listOf(longArg("groupId"), nullableStringArg("title")),
         ) {
-            NotificationRoute(navigator::back, navigator, allowGroups = false)
+            NotificationRoute(navigator, allowGroups = false)
         }
         composable(ROUTE_BLOCKED) {
-            BlockedRoute(
-                onBack = navigator::back,
-                onOpenUser = navigator::openUser,
-                onOpenIllust = navigator::openIllust,
-                onOpenNovel = navigator::openNovel,
-            )
+            BlockedRoute(navigator)
         }
         heroComposable(
             route = ROUTE_DOWNLOADS,
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://downloads" }),
         ) {
             DownloadsRoute(
-                onBack = navigator::back,
-                onOpenIllust = navigator::openIllust,
+                pages = navigator,
                 onOpenLocalIllust = { entry ->
                     if (entry.scopeKey.isEmpty()) navController.navigate(LocalIllustDestination(entry.targetId))
                     else navController.navigate(LocalIllustPageDestination(entry.targetId, entry.scopeKey))
                 },
-                onOpenNovel = navigator::openNovel,
                 onOpenLocalReader = { entry ->
                     navController.navigate(LocalReaderDestination(entry.targetId, entry.format, entry.scopeKey))
                 },
             )
         }
-        composable<LocalReaderDestination> { backStackEntry ->
-            ReaderRoute(
-                novelId = backStackEntry.toRoute<LocalReaderDestination>().novelId,
-                onBack = navigator::back,
-                onOpenNovel = {},
-                onOpenNovelDetail = navigator::openNovelFromReader,
-                onOpenImage = navigator::openCover,
-            )
+        composable<LocalReaderDestination> {
+            ReaderRoute(navigator, navigator::openCover, localDetail = true)
         }
         composable<LocalDocumentDestination> {
-            ReaderRoute(
-                onBack = navigator::back,
-                onOpenNovel = {},
-                onOpenImage = navigator::openCover,
-            )
+            ReaderRoute(navigator, navigator::openCover)
         }
-        composable(ROUTE_PIXIVISION) { PixivisionRoute(onBack = navigator::back) }
+        composable(ROUTE_PIXIVISION) { PixivisionRoute(onBack = navigator.back) }
         composable(
             route = ROUTE_REVERSE_SEARCH,
             arguments = listOf(nullableStringArg("uri")),
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://reverse_search?uri={uri}" }),
         ) {
-            ReverseSearchRoute(
-                onBack = navigator::back,
-                onOpenIllust = navigator::openIllust,
-                onOpenUser = navigator::openUser,
-            )
+            ReverseSearchRoute(navigator)
         }
         rankingBoards.forEach { (feed, board) ->
             val route = rankingRoutes.getValue(feed)
             when (board) {
                 RankingBoard.USERS -> composable(route) {
-                    UserRankingRoute(onBack = navigator::back, onOpenUser = navigator::openUser)
+                    UserRankingRoute(navigator)
                 }
                 RankingBoard.NOVEL -> heroComposable(route) {
-                    NovelRankingRoute(
-                        onBack = navigator::back,
-                        onOpenNovel = navigator::openNovel,
-                        onOpenUser = navigator::openUser,
-                        onSearchTag = navigator::searchNovelTag,
-                        onOpenSeries = navigator::openSeries,
-                        onOpenReader = navigator::openReader,
-                    )
+                    NovelRankingRoute(navigator)
                 }
                 else -> heroComposable(route) {
-                    ArtworkRankingRoute(board, navigator, navigator::back, navigator::openViewer)
+                    ArtworkRankingRoute(board, navigator)
                 }
             }
         }
@@ -520,22 +429,20 @@ fun PixivNavGraph(
             }
             MeSettingsRoute(
                 category = MeSettingsCategory.parse(backStackEntry.arguments?.getString("category")),
+                pages = navigator,
                 allowCategorySwitch = loggedIn && fromMain,
-                onBack = navigator::back,
                 onReplayTour = {
                     replayTour()
                     navigator.back()
                 },
                 onApplyWallpaperNow = ::applyWallpaperNow,
-                onOpenBlocked = navigator::openBlocked,
-                onOpenDisclaimer = navigator::openDisclaimer,
                 onOpenAppearanceSetup = { navigator.open(ROUTE_APPEARANCE_SETUP) },
             )
         }
         composable(ROUTE_DISCLAIMER) {
             DisclaimerScreen(
                 mode = DisclaimerMode.READ_ONLY,
-                onBack = navigator::back,
+                onBack = navigator.back,
             )
         }
         composable(ROUTE_APPEARANCE_SETUP) {
@@ -546,7 +453,7 @@ fun PixivNavGraph(
                 mode = AppearanceSetupMode.SETTINGS,
                 homeContentWidthPx = homeContentWidth.value?.takeIf { it.first == config }?.second ?: 0,
                 initialDraft = appearanceDraft,
-                onExit = navigator::back,
+                onExit = navigator.back,
             ) { draft ->
                 if (draft != null) onApplyAppearanceSetup(draft)
                 navigator.back()

@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.core.ui.component.layout.WorkPane
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.pixiv.reader.core.common.model.ChannelFeeds
 import com.pixiv.reader.core.common.model.PageSnapshot
 import com.pixiv.reader.core.ui.component.list.channelPage
@@ -17,7 +20,6 @@ import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.design.localizedString
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.Feed
-import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
@@ -31,21 +33,18 @@ import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 
 @Composable
 fun <N> NovelChannels(
-    selected: Any?,
-    onClose: () -> Unit,
+    pane: WorkPane<*>,
     onOpenDocument: () -> Unit,
-    pages: PageActions,
+    cards: WorkCards<N, *>,
     channels: ChannelFeeds<NovelChannel, N>,
     onSelect: (NovelChannel) -> Unit = {},
     observe: @Composable (StateFlow<PageSnapshot<N>>) -> PageSnapshot<N> = { it.collectAsState().value },
-    id: (N) -> Long,
     watches: WatchlistSession,
     maskedTitle: String = localizedString(Res.string.watchlist_masked_series),
     watchError: String? = null,
-    characters: (Int) -> String,
-    onOpenSeries: (Work, Boolean) -> Unit,
     recent: @Composable () -> Unit,
-    card: @Composable (N, Boolean) -> Unit,
+    favorite: ((Work, Boolean) -> Unit)? = null,
+    searchTag: (String) -> Unit = cards.pages::searchNovelTag,
     onBack: (() -> Unit)? = null,
     messages: @Composable () -> Unit = {},
     initial: NovelChannel = NovelChannel.RECOMMEND,
@@ -56,11 +55,12 @@ fun <N> NovelChannels(
     filter: ((NovelChannel, N) -> Boolean)? = null,
     detail: @Composable () -> Unit,
 ) {
+    val pages = cards.pages
     val onOpenRanking = { pages.openList(Feed.NOVEL_RANK) }
     ListDetailScaffold(
-        selected, onClose, onBack, snackbarHost = messages,
+        pane.selected, pane::close, onBack, snackbarHost = messages,
         topBar = { NovelTopBar(onOpenDocument, onOpenRanking, Modifier.heroReturnChrome()) },
-        listContent = { pane ->
+        listContent = { dual ->
             Column(Modifier.fillMaxSize()) {
                 NovelChannelPages(initial, readDefault, { tab ->
                     channels.select(tab.takeUnless { it == NovelChannel.WATCHLIST })
@@ -76,10 +76,10 @@ fun <N> NovelChannels(
                         LaunchedEffect(watches, current) { if (current) watches.loadNovels() }
                         NovelWatchlistFeed(
                             page = page.asPage(current, watchError, visible), key = Work::id,
-                            data = { it.watchCard(details[it.id], maskedTitle) }, formatCharacters = characters,
+                            data = { it.watchCard(details[it.id], maskedTitle) }, formatCharacters = cards.characters,
                             isRefreshing = type in pulls, onRefresh = { watches.loadNovels(refresh = true) },
                             onRetry = { watches.loadNovels(refresh = true) }, onLoadMore = { watches.more(type) },
-                            onOpen = { if (!it.muted) onOpenSeries(it, pane) },
+                            onOpen = { if (!it.muted) pane.openSeries(it.id, dual, pages) },
                             onOpenAuthor = { if (!it.muted) pages.openUser(it.creator.id) },
                             scrollToTopKey = reselect, listState = list(tab),
                         )
@@ -88,9 +88,11 @@ fun <N> NovelChannels(
                             feed = channels.channelPage(tab, current, watchError, observe),
                             onRefresh = { channels.load(tab, refresh = true) },
                             onRanking = onOpenRanking.takeIf { tab == NovelChannel.RECOMMEND },
-                            key = id, scrollToTopKey = reselect, listState = list(tab), filterKey = filterKey to tab,
+                            key = cards.id, scrollToTopKey = reselect, listState = list(tab), filterKey = filterKey to tab,
                             visible = filter?.let { accepts -> { item -> accepts(tab, item) } },
-                        ) { card(it, pane) }
+                        ) {
+                            cards.PaneCard(it, pane, dual, Modifier.fillMaxWidth(), favorite = favorite, tag = searchTag)
+                        }
                     }
                 }
             }

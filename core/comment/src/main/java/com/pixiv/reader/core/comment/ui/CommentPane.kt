@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.comment.ui
 
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.runtime.Composable
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pixiv.reader.core.comment.state.CommentListViewModel
@@ -33,8 +34,7 @@ fun CommentPane(
 fun IllustDetailWithCommentsPane(
     selectedId: Long?,
     placeholder: String,
-    onOpenUser: (Long) -> Unit,
-    onOpenViewer: (Long, Int) -> Unit,
+    pages: PageActions,
     onSearchTag: (String) -> Unit = {},
     onOpenBookmarkUsers: ((Long) -> Unit)? = null,
     strings: IllustDetailStrings = defaultIllustDetailStrings(),
@@ -45,10 +45,9 @@ fun IllustDetailWithCommentsPane(
         selectedId = selectedId,
         strings = strings,
         placeholder = placeholder,
-        onOpenUser = onOpenUser,
-        onOpenViewer = onOpenViewer,
+        pages = pages,
         comments = { onBackToDetail ->
-            CommentPane(commentVm = commentVm, onOpenUser = onOpenUser, onBackToDetail = onBackToDetail)
+            CommentPane(commentVm, pages::openUser, onBackToDetail)
         },
         onOpenComments = { commentVm.switchTo(CommentTarget.ILLUST, it) },
         viewModel = detailVm,
@@ -65,8 +64,7 @@ typealias SeriesPaneSlot = @Composable (Long?, (Long) -> Unit, (Long) -> Unit) -
 fun MixedWorkDetailPane(
     pane: WorkDetailState,
     placeholder: String,
-    onOpenUser: (Long) -> Unit,
-    onOpenViewer: (Long, Int) -> Unit,
+    pages: PageActions,
     onSearchTag: (String) -> Unit,
     novel: NovelPaneSlot,
     series: SeriesPaneSlot,
@@ -80,7 +78,7 @@ fun MixedWorkDetailPane(
                 target.id, { pane.push(it, WorkPaneKind.NOVEL) }, { pane.push(it, WorkPaneKind.SERIES) },
             )
             WorkPaneKind.ILLUST -> IllustDetailWithCommentsPane(
-                target.id, placeholder, onOpenUser, onOpenViewer, onSearchTag,
+                target.id, placeholder, pages, onSearchTag,
             )
         }
     }

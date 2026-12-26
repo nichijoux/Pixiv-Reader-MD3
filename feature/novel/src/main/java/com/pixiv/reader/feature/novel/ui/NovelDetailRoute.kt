@@ -1,17 +1,13 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.detail.state.DetailSnapshot
 import com.pixiv.reader.core.detail.ui.controls
 import com.pixiv.reader.core.detail.ui.detailMessages
 import com.pixiv.reader.core.detail.ui.errorText
 import com.pixiv.reader.core.ui.component.detail.rememberDetailSeed
-import com.pixiv.reader.core.ui.component.image.PixivImage
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.api.model.Novel
@@ -24,20 +20,16 @@ import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 @Composable
 fun NovelDetailRoute(
     novelId: Long,
-    onBack: () -> Unit,
-    onOpenNovel: (Long) -> Unit,
+    pages: PageActions,
     onOpenReader: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
     onOpenComments: (Long) -> Unit,
-    onSearchTag: (String) -> Unit = {},
     viewModel: NovelViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val seed = rememberDetailSeed(novelCoverKey(novelId))
     val messages = viewModel.detailMessages()
     BoundNovelDetail(
-        viewModel, state, seed, onBack, onOpenNovel, onOpenReader, onOpenUser, onOpenSeries, onSearchTag,
+        viewModel, state, seed, pages, onBack = pages.back, onOpenReader = onOpenReader,
         onComments = { onOpenComments(novelId) }, messages = { NotificationHost(messages) },
     )
 }
@@ -47,12 +39,12 @@ internal fun BoundNovelDetail(
     viewModel: NovelViewModel,
     state: DetailSnapshot<Novel>,
     seed: HeroSeed?,
-    onBack: (() -> Unit)?,
-    onOpenNovel: (Long) -> Unit,
-    onOpenReader: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onSearchTag: (String) -> Unit,
+    pages: PageActions,
+    onBack: (() -> Unit)? = null,
+    onOpenNovel: (Long) -> Unit = pages::openNovel,
+    onOpenReader: (Long) -> Unit = pages::openReader,
+    onOpenSeries: (Long) -> Unit = pages::openSeries,
+    onSearchTag: (String) -> Unit = pages::searchNovelTag,
     onComments: () -> Unit,
     messages: @Composable () -> Unit = {},
 ) {
@@ -61,7 +53,7 @@ internal fun BoundNovelDetail(
     val current = exports.forSelection(state.work?.id, state.work?.seriesId)
     NovelDetailPage(
         state, seed, viewModel.controls(), rules, current, viewModel.errorText(state.error),
-        viewModel::load, onBack, onOpenNovel, onOpenReader, onOpenUser, onOpenSeries, onSearchTag,
+        viewModel::load, onBack, pages, onOpenNovel, onOpenReader, onOpenSeries, onSearchTag,
         download = { dismiss ->
             DownloadSheet(
                 directory = viewModel.directory, exports = current, isSeriesPage = false,
@@ -69,10 +61,6 @@ internal fun BoundNovelDetail(
             )
         },
         onComments = onComments, count = { formatCountForNovel(it) },
-        image = { url, title, transparent ->
-            PixivImage(url = url, contentDescription = title, modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop, placeholderColor = if (transparent) Color.Transparent else null)
-        },
         messages = messages,
     )
 }

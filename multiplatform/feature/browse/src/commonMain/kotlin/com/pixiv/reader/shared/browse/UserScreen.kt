@@ -1,9 +1,9 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.detail.state.DetailSnapshot
 import com.pixiv.reader.core.common.model.UserPages
 import androidx.compose.runtime.*
-import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.feature.user.ui.*
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
@@ -13,26 +13,19 @@ import com.pixiv.reader.shared.resources.*
 internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> Unit, close: () -> Unit) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
-    val prefs by app.library.preferences.collectAsState()
+
     val id = work.id
-    val user = profile.work?.authorInfo?.takeIf { it.id == id && !work.muted }
     val self = id == session.active?.uid
-    val localBlocked = id in prefs.blockedUsers
+    val localBlocked = id in LocalFeedFilter.current.blockedUsers
     val pages = rememberUserPages(id)
-    val detail = remember(id) { PaneSelection<Work> { left, right -> left.key == right.key } }
-    val selected = detail.selected?.takeIf { user != null }
+    val detail = remember(id) { workPane() }
     UserProfilePage(
         profile, pages, self, localBlocked, app.controls, app.localActions, app.remoteBlocks, app.catalog, close, retry,
         webVersion = session.connectionVersion to session.webVersion,
         onOpenCover = { app.navigate(Destination.Viewer(work.copy(cover = it))) },
-        navigation = app,
+        cards = desktopCards(detail.selected),
         formatCount = { app.actions.count(it.toInt()) },
-        formatCharacters = app.actions::novelCount,
         pane = detail,
-        preview = { item, _ -> item },
-        card = { row, _, _, modifier, open ->
-            FeedCard(row, prefs, selected?.key == row.key, null, open, modifier)
-        },
         detailPane = {
             detail.Content { current ->
                 if (current.kind == Kind.SERIES) {
@@ -43,7 +36,7 @@ internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> 
         activeBatch = {
             app.downloads.batches.collectAsState().value.any { it.targetUserId == id && it.isActive }
         },
-        excludeAdult = prefs.hideAdult,
+        excludeAdult = LocalFeedFilter.current.content.hideR18,
         startBatch = { author, options -> app.runTask { app.downloads.startBatch(author, options) } },
     )
 }
@@ -52,13 +45,13 @@ internal fun UserScreen(work: Work, profile: DetailSnapshot<Work>, retry: () -> 
 internal fun rememberUserPages(id: Long, initialPrivate: Boolean = false): UserPages<Work> {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
-    val prefs by app.library.preferences.collectAsState()
-    val filter = remember(prefs) { prefs.feedFilter(Query(Feed.USER_WORKS)) }
+
+    val filter = LocalFeedFilter.current.withoutNovelLanguage()
     return key(id, app.catalog, session.generation, session.connectionVersion) {
         val scope = rememberCoroutineScope()
         val pages = remember {
             UserPages<Work>(
-                scope, id, session.active?.uid ?: 0L, { it },
+                scope, id, session.active?.uid ?: 0L,
                 fetch = app.catalog::userPage,
                 enrich = { ids, target -> app.catalog.fillSeries(target, ids, true) },
                 initialFilter = filter, filterAll = true, initialPrivate = initialPrivate,

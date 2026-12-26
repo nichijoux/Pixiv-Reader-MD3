@@ -5,8 +5,6 @@ import org.jetbrains.compose.resources.stringResource
 import com.pixiv.reader.core.ui.component.list.feedPage
 import com.pixiv.reader.core.common.model.userRequest
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import com.pixiv.reader.feature.discover.ui.PixivisionLayout
 import com.pixiv.reader.feature.user.ui.UserChildPage
 import com.pixiv.reader.shared.*
@@ -36,9 +34,7 @@ internal fun UserListing(state: BrowseState) {
     val app = LocalApp.current
     val q = state.query
     val pages = rememberUserPages(q.id, q.privateOnly)
-    val prefs by app.library.preferences.collectAsState()
+
     val list = requireNotNull(q.userRequest(app.accounts.state.value.active?.uid ?: 0L)).list
-    UserChildPage(pages, list, app.back) { row, _ ->
-        FeedCard(row, prefs, false, null, app::openWork)
-    }
+    UserChildPage(pages, list, desktopCards())
 }

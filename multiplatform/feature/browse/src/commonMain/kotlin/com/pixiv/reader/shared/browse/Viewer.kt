@@ -1,7 +1,9 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
+import com.pixiv.reader.feature.viewer.currentViewerSettings
+import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
-import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -29,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.image.AnimationPlayer
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.detail.browseWindow
-import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.image.UgoiraLoading
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.viewer.ViewerPage
@@ -43,12 +44,12 @@ import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
 
-private fun viewerPages(selected: Work, listing: BrowseState?, prefs: Preferences): List<ViewerPage> {
+private fun viewerPages(selected: Work, listing: BrowseState?, rules: FeedFilter): List<ViewerPage> {
     val loaded = listing?.takeIf { it.selection?.key == selected.key }
         ?.loaded()
         .orEmpty()
     val works = loaded.browseWindow(selected.key, loaded.size) { work ->
-        work.key.takeIf { work.isImage && work.id > 0 && work.allowedBy(prefs) }
+        work.key.takeIf { work.isImage && work.id > 0 && rules.allows(work) }
     }.ifEmpty { listOf(selected) }
     return works.flatMap { (if (it.key == selected.key) selected else it).viewerPages() }
 }
@@ -56,19 +57,19 @@ private fun viewerPages(selected: Work, listing: BrowseState?, prefs: Preference
 @Composable
 fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
+    val rules = LocalFeedFilter.current.withoutNovelLanguage()
     val offline = route.downloaded
     val local = offline?.pages
     val key = remember(route) { offline?.let { DownloadKey("illust", route.work.id, "original", it.scope) } }
     fun downloaded(page: ViewerPage) = offline?.let {
         DownloadPage(requireNotNull(key), requireNotNull(page.localSlot), it.owner)
     }
-    if (offline == null && !route.work.allowedBy(prefs)) {
+    if (offline == null && !rules.allows(route.work)) {
         Feedback(Res.string.content_filtered_empty)
         return
     }
-    val pages = remember(route, listing, prefs.hideAdult, prefs.hideAi, prefs.mutedTags, prefs.blockedUsers, prefs.blockedWorks) {
-        if (local == null) viewerPages(route.work, listing, prefs) else route.work.viewerPages(local)
+    val pages = remember(route, listing, rules) {
+        if (local == null) viewerPages(route.work, listing, rules) else route.work.viewerPages(local)
     }
     if (pages.isEmpty()) {
         Feedback(if (offline != null) Res.string.offline_image_missing else Res.string.content_filtered_empty)
@@ -78,8 +79,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         val first = pages.indexOfFirst { it.work.key == route.work.key }
         first + route.page.coerceIn(0, pages[first].size - 1)
     }
-    val unmetered = LocalIllustDisplayConfig.current.isUnmeteredNetwork
-    val settings = remember(prefs, unmetered) { prefs.settings.viewer(unmetered) }
+    val settings = currentViewerSettings()
     val artwork = LocalArtwork.current
     val scope = rememberCoroutineScope()
     val bookmarks = remember(app, route) {
@@ -99,11 +99,8 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         pages = pages,
         start = start,
         settings = settings,
-        saveSettings = { change -> app.runTask { app.changePreferences { it.withSettings(change) } } },
         local = local,
         bookmarks = bookmarks, bookmarkFailed = { app.failure(it) },
-        showHints = Tour.VIEWER.visible(prefs.seenTours),
-        onDismissHint = { app.completeTour(Tour.VIEWER) },
         onBack = app.back,
         shown = app::shown,
         onDownload = app::downloadImage,

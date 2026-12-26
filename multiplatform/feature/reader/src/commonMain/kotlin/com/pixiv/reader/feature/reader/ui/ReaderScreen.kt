@@ -2,7 +2,6 @@ package com.pixiv.reader.feature.reader.ui
 
 import com.pixiv.reader.core.datastore.ReaderUpdate
 import com.pixiv.reader.core.common.config.ReaderEdit
-import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -69,14 +68,7 @@ fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFon
             persist = { edit -> app.runTask { app.changePreferences { it.editReader(edit) } } },
         )
     }
-    DisposableEffect(session) {
-        session.load(route.toEnd)
-        onDispose {
-            session.flush()
-            session.close()
-        }
-    }
-    val state by session.state.collectAsState()
+    val state = session.readingState(route.toEnd, closeOnExit = true)
     val book = (state as? ReaderLoadState.Ready)?.book
     val error = if (route.source.isEmpty()) Res.string.reader_error_load_failed else Res.string.reader_error_local_file
     if (book == null) {
@@ -107,30 +99,20 @@ fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFon
     }
     val family = if (prefs.fontFamily == "custom" && font != null) rememberReaderFontFamily("custom", font)
         else LocalCjkFallback.current ?: rememberReaderFontFamily(prefs.fontFamily)
-    val initialWatch by session.watched.collectAsState()
-    val work = session.onlineWork(book)?.let(app::shown)
-    val actions = app.controls.reading(
-        work, initialWatch, { app.library.preferences.value.privateFavorites }, session::online, requireWatchLookup = true,
-    )
     val fontResult: suspend (Result<Unit>) -> Unit = { result -> result.onFailure { app.failure(it) } }
     Box(Modifier.fillMaxSize()) {
         key(session) {
             ReaderSurface(
-                session = session,
+                session = session, loadState = state, pages = app,
                 prefs = prefs,
                 family = family,
                 systemLanguage = androidx.compose.ui.text.intl.Locale.current.language,
-                bookmarked = actions.bookmarked, watched = actions.watching,
-                showHints = Tour.READER.visible(saved.seenTours),
-                onDismissHint = { app.completeTour(Tour.READER) },
-                onBack = app.back,
-                onOpenChapter = { item, end -> app.navigate(Destination.Reader(item.novelId, title = item.title, toEnd = end)) },
+                controls = app.controls, shown = app::shown, requireWatchLookup = true,
+                defaultPrivate = { app.library.preferences.value.privateFavorites },
                 onOpenImage = { url ->
                     val image = Work(0, Kind.ILLUST, book.title, Creator(0, book.author), url, pages = listOf(url))
                     app.navigate(Destination.Viewer(image))
                 },
-                onOpenDetail = work?.let { { app.openWork(it) } },
-                onBookmark = actions.bookmark, onWatch = actions.watch,
                 onImportFont = {
                     session.editFont(fontResult) {
                         font = fonts?.importFont() ?: return@editFont

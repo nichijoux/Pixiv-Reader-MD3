@@ -42,13 +42,6 @@ internal val KEY_IMAGE_CACHE_LIMIT = intPreferencesKey("image_cache_limit")
 internal fun Preferences.appFontFollowsSystem(): Boolean =
     this[KEY_APP_FONT_FOLLOW_SYSTEM] ?: !contains(KEY_APP_FONT_SCALE)
 
-data class DeviceSettings(
-    val values: SettingsSnapshot = SettingsSnapshot(),
-    val appLockEnabled: Boolean = false,
-    val privacyScreenEnabled: Boolean = false,
-    val novelExportDir: String = "",
-)
-
 data class StartupPrefs(
     val device: DeviceSettings,
     val disclaimerAcceptedVersion: Int,

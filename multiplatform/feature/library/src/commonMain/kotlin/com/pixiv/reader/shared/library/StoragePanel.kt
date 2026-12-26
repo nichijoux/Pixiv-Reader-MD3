@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.library
 
+import com.pixiv.reader.shared.design.LocalDeviceSettings
 import androidx.compose.runtime.*
 import com.pixiv.reader.feature.user.state.SettingsEditor
 import com.pixiv.reader.feature.user.state.StorageSession
@@ -7,7 +8,6 @@ import com.pixiv.reader.shared.design.rememberLibraryEdits
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.feature.user.ui.rememberBackupImport
 import com.pixiv.reader.feature.user.ui.MeSystemLayout
-import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.shared.design.LocalApp
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -28,19 +28,20 @@ internal fun rememberStorageSession(): StorageSession {
 }
 
 @Composable
-internal fun StoragePanel(saved: Preferences, editor: SettingsEditor, storage: StorageSession) {
+internal fun StoragePanel(editor: SettingsEditor, storage: StorageSession) {
     val app = LocalApp.current
     val confirmImport = rememberBackupImport<suspend () -> Unit>(storage, stringResource(Res.string.desktop_backup_hint)) {
         storage.backup(importing = true, action = it) { app.message(Res.string.desktop_import_done) }
     }
-    val output = saved.outputFolder.ifBlank { app.actions.defaultOutput }
+    val device = LocalDeviceSettings.current
+    val output = device.novelExportDir.ifBlank { app.actions.defaultOutput }
 
-    LaunchedEffect(storage, saved.imageCacheLimit) { storage.refresh() }
+    LaunchedEffect(storage, device.values.cacheLimit) { storage.refresh() }
     MeSystemLayout(
         exportDirName = output,
-        hasCustomDir = saved.outputFolder.isNotBlank(),
+        hasCustomDir = device.novelExportDir.isNotBlank(),
         storage = storage,
-        settings = saved.settings,
+        settings = device.values,
         editor = editor,
         imageFolder = output.replace('\\', '/').trimEnd('/'),
         onPickExportDir = {

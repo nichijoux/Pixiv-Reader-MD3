@@ -1,8 +1,6 @@
 package com.pixiv.reader.feature.manga
 
 import com.pixiv.reader.core.common.model.SeriesSession
-import com.pixiv.reader.core.common.model.SeriesBatch
-import com.pixiv.reader.core.network.model.seriesWork
 import com.pixiv.reader.core.ui.component.actions.accepts
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -27,8 +25,6 @@ class MangaSeriesViewModel @Inject constructor(
         viewModelScope, seriesId, novel = false, idOf = Illust::id,
         accepts = { rules, item -> rules.content.accepts(item) },
         cover = { it.image_urls?.let { urls -> urls.medium ?: urls.square_medium } },
-    ) { id, cursor ->
-        val page = series.manga(id, cursor)
-        SeriesBatch(page.illust_series_detail?.seriesWork(id, novel = false), page.items, page.next_url)
-    }
+        fetch = series::manga,
+    )
 }

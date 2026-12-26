@@ -1,7 +1,5 @@
 package com.pixiv.reader.feature.viewer
 
-import com.pixiv.reader.core.datastore.SettingsSnapshot
-import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import com.pixiv.reader.core.common.MessageType
 import android.content.Context
@@ -16,15 +14,12 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.network.download.imageActions
 import com.pixiv.reader.shared.Work
-import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.network.model.toPages
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.MessageViewModel
-import com.pixiv.reader.core.network.monitor.NetworkMonitor
 import com.pixiv.reader.core.data.IllustRepository
 import com.pixiv.reader.core.data.withPageSizes
 import com.pixiv.api.auth.SessionManager
@@ -40,13 +35,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -62,9 +51,7 @@ class ViewerViewModel @Inject constructor(
     private val session: SessionManager,
     downloads: IllustDownloadLauncher,
     internal val ugoiraLoader: UgoiraLoader,
-    private val userPreferences: UserPreferences,
     private val favoriteActions: FavoriteActions,
-    private val networkMonitor: NetworkMonitor,
 ) : MessageViewModel() {
 
     private val illustId: Long = savedStateHandle.get<Long>("illustId") ?: 0L
@@ -74,17 +61,7 @@ class ViewerViewModel @Inject constructor(
     private val _content = MutableStateFlow<LoadState<List<ViewerPage>>>(LoadState.Loading)
     val content = _content.asStateFlow()
 
-    val settings = combine(
-        userPreferences.settings.catch { emit(SettingsSnapshot()) }, networkMonitor.isUnmetered,
-    ) { saved, unmetered -> saved.viewer(unmetered) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsSnapshot().viewer(false))
-
     private val ownerGeneration = session.snapshot().generation
-    private val tourOwner = session.loggedInUid
-    val gestureHintComplete: StateFlow<Boolean> = userPreferences.tours(tourOwner)
-        .map { !Tour.VIEWER.visible(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
     val bookmarks = QuickBookmarks(viewModelScope, favoriteActions, { favoriteActions.defaultPrivate }, favoriteActions::tags)
 
     fun bookmarkFailed(error: Throwable) {
@@ -154,16 +131,6 @@ class ViewerViewModel @Inject constructor(
     fun originalChanged(next: Boolean) {
         viewModelScope.launch {
             sendMessage(UiMessage(if (next) R.string.viewer_msg_loaded_original else R.string.viewer_msg_switched_preview))
-        }
-    }
-
-    fun saveSettings(change: SettingsChange) {
-        viewModelScope.launch { userPreferences.saveSettings(change) }
-    }
-
-    fun dismissGestureHint() {
-        viewModelScope.launch {
-            userPreferences.updateTours(tourOwner, Tour.VIEWER::complete)
         }
     }
 

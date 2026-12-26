@@ -55,7 +55,7 @@ class SeriesRepositoryTest {
         repository.fillSeries(ids, covers, novel = false)
         assertEquals("novel-1", infos.value[1]?.coverUrl)
         assertEquals("manga-1", covers.value[1]?.coverUrl)
-        assertEquals("novel-2", repository.novel(1).firstNovelCover)
+        assertEquals("novel-2", repository.novel(1).firstInSeries?.seriesCover())
         repository.manga(1)
         repository.fillSeries(ids, infos)
         repository.fillSeries(ids, covers, novel = false)

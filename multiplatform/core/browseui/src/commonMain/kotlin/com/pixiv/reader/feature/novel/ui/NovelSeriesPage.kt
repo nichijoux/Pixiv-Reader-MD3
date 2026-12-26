@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.interaction.RelationControls
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -22,12 +24,15 @@ fun <T : Any> NovelSeriesPage(
     session: SeriesSession<T>,
     onBack: (() -> Unit)?,
     controls: RelationControls,
-    onOpenUser: (Long) -> Unit,
+    cards: WorkCards<T, *>,
     onOpenCover: (T?, String) -> Unit,
-    characters: (Int) -> String,
+    characters: (Int) -> String = cards.characters,
     exports: NovelExports,
     download: @Composable (first: T?, title: String, dismiss: () -> Unit) -> Unit,
-    content: @Composable (T, Modifier) -> Unit,
+    open: (Work) -> Unit = cards.pages::openWork,
+    favorite: ((Work, Boolean) -> Unit)? = null,
+    tag: (String) -> Unit = cards.pages::searchNovelTag,
+    series: (Long) -> Unit = cards.pages::openSeries,
 ) {
     val target by session.target.collectAsState()
     val detail by session.detail.collectAsState()
@@ -67,7 +72,7 @@ fun <T : Any> NovelSeriesPage(
                         concluded = series.concluded == true,
                         totalWords = series.wordCount.takeIf { it > 0 }?.let(characters),
                         author = author.takeIf { it.id > 0 }?.let { CardAuthor(it.name, it.avatar) },
-                        onOpenAuthor = { if (author.id > 0) onOpenUser(author.id) },
+                        onOpenAuthor = { cards.pages.openUser(author.id) },
                         coverUrl = series.cover,
                         onOpenCover = { series.cover?.let { onOpenCover(first, it) } },
                         isAuthorFollowed = follow.isOn,
@@ -87,7 +92,12 @@ fun <T : Any> NovelSeriesPage(
                     )
                 }
             },
-            content = content,
+            content = { row, modifier ->
+                cards.Card(
+                    row, modifier, tag = tag, series = series, open = open,
+                    favorite = favorite,
+                )
+            },
         )
     }
     key(target) {

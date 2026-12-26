@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.detail.state
 
+import com.pixiv.reader.core.data.asSeries
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesDetail
 import com.pixiv.api.model.NovelSeriesResp
@@ -33,7 +34,7 @@ class NovelDirectoryTest {
     @Test fun terminalPreviewIsReusableAndFiltersCanChangeOffline() = runBlocking {
         val directory = NovelDirectory(scope, filters) { error("应复用已验证的首屏") }
         directory.reset(7L)
-        directory.rememberFirstPage(7L, page)
+        directory.rememberFirstPage(7L, page.asSeries(7L))
         val complete = directory.load()
         assertTrue(complete.canExportWhole)
         val partial = complete.select(listOf(9L), Novel::id)!!
@@ -56,9 +57,9 @@ class NovelDirectoryTest {
             listOf(second)
         }
         directory.reset(7L)
-        directory.rememberFirstPage(7L, page.copy(novels = listOf(first)))
+        directory.rememberFirstPage(7L, page.copy(novels = listOf(first)).asSeries(7L))
         assertTrue(runCatching { directory.load() }.isFailure)
-        directory.rememberFirstPage(7L, page.copy(next_url = "next"))
+        directory.rememberFirstPage(7L, page.copy(next_url = "next").asSeries(7L))
         assertEquals(listOf(second), directory.load().chapters)
         assertEquals(2, attempts)
     }
@@ -70,7 +71,7 @@ class NovelDirectoryTest {
         val old = async(start = CoroutineStart.UNDISPATCHED) { directory.load() }
         directory.reset(8L)
         directory.reset(7L)
-        directory.rememberFirstPage(7L, page)
+        directory.rememberFirstPage(7L, page.asSeries(7L))
         response.complete(listOf(first))
         assertTrue(runCatching { old.await() }.exceptionOrNull() is CancellationException)
         assertEquals(listOf(first, second), directory.load().chapters)

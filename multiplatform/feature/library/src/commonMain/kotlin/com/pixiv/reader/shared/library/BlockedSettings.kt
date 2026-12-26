@@ -7,7 +7,7 @@ import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 
 @Composable
-internal fun BlockedSettings(saved: Preferences) {
+internal fun BlockedSettings() {
     val app = LocalApp.current
     val account by app.accounts.state.collectAsState()
     val edits = app.rememberLibraryEdits()
@@ -20,11 +20,5 @@ internal fun BlockedSettings(saved: Preferences) {
             )
         }
     }
-    BlockedLayout(
-        session = session,
-        local = remember(saved) { saved.localFilters() },
-        filterSpamComments = saved.settings.spamFilter,
-        onBack = app.back,
-        onOpenUser = app::openUser, onOpenIllust = app::openIllust, onOpenNovel = app::openNovel,
-    )
+    BlockedLayout(session = session, pages = app)
 }

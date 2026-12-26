@@ -28,20 +28,16 @@ class AuthViewModel @Inject constructor(
 
     val savedAccounts = if (initialUid == 0L) sessionRepository.otherAccounts() else emptyList()
 
-    private val login = LoginSession(viewModelScope, ::current) {
+    val login = LoginSession(viewModelScope, ::current) {
         UiMessage(R.string.auth_error_network)
     }
-    val uiState = login.state
 
     fun switchAccount(uid: Long) {
-        if (!uiState.value.busy && current()) sessionRepository.switchAccount(uid)
+        if (!login.state.value.busy && current()) sessionRepository.switchAccount(uid)
     }
 
-    fun loginWithToken(token: String) {
-        if (token.isNotBlank()) login.submit {
-            handleResult(sessionRepository.loginWithRefreshToken(token), tokenLogin = true)
-        }
-    }
+    suspend fun loginWithToken(token: String) =
+        handleResult(sessionRepository.loginWithRefreshToken(token), tokenLogin = true)
 
     private val _events = Channel<AuthEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -54,18 +50,11 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun startLogin() = openLoginPage(sessionRepository::buildLoginUrl)
-
-    fun startProvisionalAccount() = openLoginPage(sessionRepository::buildProvisionalAccountUrl)
-
-    private fun openLoginPage(buildUrl: () -> String) {
-        login.submit {
-            _events.send(AuthEvent.OpenLoginPage(buildUrl()))
-            null
-        }
+    suspend fun openLoginPage(create: Boolean): UiMessage? {
+        val url = if (create) sessionRepository.buildProvisionalAccountUrl() else sessionRepository.buildLoginUrl()
+        _events.send(AuthEvent.OpenLoginPage(url))
+        return null
     }
-
-    fun dismissError() = login.dismissError()
 
     fun browserUnavailable() {
         sessionRepository.cancelLogin()

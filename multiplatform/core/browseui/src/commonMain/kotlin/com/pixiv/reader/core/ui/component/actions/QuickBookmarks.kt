@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** 快捷编辑独立于详情。切换目标后旧请求只能完成自己的写入，不能关闭后来打开的草稿。 */
 class QuickBookmarks(
     private val scope: CoroutineScope,
-    private val relations: WorkRelations,
-    private val defaultPrivate: () -> Boolean,
-    private val tags: suspend (Boolean, Boolean) -> List<String>,
+    internal val relations: WorkRelations,
+    internal val defaultPrivate: () -> Boolean,
+    internal val tags: suspend (Boolean, Boolean) -> List<String>,
     private val loadFailed: ((Throwable) -> Unit)? = null,
 ) {
     private val active = MutableStateFlow<BookmarkSession?>(null)
@@ -29,11 +29,8 @@ class QuickBookmarks(
     }
 
     fun toggle(work: Work, failed: (Throwable) -> Unit) {
-        if (relations.marks.value[work.blockKey]?.busy == true) return
         val checked = relations.known(work) ?: work.bookmarked
-        relations.launchWrite(scope, failed) {
-            relations.save(work, !checked, BookmarkDraft(defaultPrivate())).getOrThrow()
-        }
+        relations.launchBookmark(scope, work, !checked, BookmarkDraft(defaultPrivate()), failed)
     }
 
     fun open(work: Work, initial: Boolean) {

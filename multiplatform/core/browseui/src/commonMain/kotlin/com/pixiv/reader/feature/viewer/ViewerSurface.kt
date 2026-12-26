@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.viewer
 
+import com.pixiv.reader.shared.design.LocalReaderTours
+import com.pixiv.reader.shared.design.LocalSaveSettings
+import com.pixiv.reader.core.common.config.Tour
+import com.pixiv.reader.shared.design.LocalDeviceSettings
+import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.datastore.ViewerSettings
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
@@ -17,16 +22,20 @@ import com.pixiv.reader.core.ui.component.input.VolumeKeyPaging
 import com.pixiv.reader.shared.Work
 
 @Composable
+fun currentViewerSettings(): ViewerSettings {
+    val settings = LocalDeviceSettings.current.values
+    val unmetered = LocalIllustDisplayConfig.current.isUnmeteredNetwork
+    return remember(settings, unmetered) { settings.viewer(unmetered) }
+}
+
+@Composable
 fun ViewerSurface(
     contentKey: Any,
     pages: List<ViewerPage>,
     start: Int,
     settings: ViewerSettings,
-    saveSettings: (SettingsChange) -> Unit,
     bookmarks: QuickBookmarks,
     bookmarkFailed: (Throwable) -> Unit,
-    showHints: Boolean,
-    onDismissHint: () -> Unit,
     onBack: () -> Unit,
     onDownload: (Work, Int?, UgoiraExportFormat?) -> Unit,
     onWallpaper: ((String) -> Unit)?,
@@ -47,6 +56,8 @@ fun ViewerSurface(
     overlay: @Composable BoxScope.(ViewerSession, Boolean) -> Unit = { _, _ -> },
 ) {
     val (orientation, tapPaging, volumePaging, display) = settings
+    val tours = LocalReaderTours.current
+    val saveSettings = LocalSaveSettings.current
     val window = rememberViewerSession(contentKey, start, pages.size, orientation)
     val position = window.position
     val measurements = remember(contentKey) { PageMeasurements() }
@@ -161,8 +172,8 @@ fun ViewerSurface(
             },
             menuExtras = { menuExtras(window, visible) },
         )
-        val hints = showHints && free && !pull.dragging
-        ViewerGestureHints(hints, animated, visible.size, orientation, window.scrubber, onDismissHint)
+        val hints = tours.visible(Tour.VIEWER) && free && !pull.dragging
+        ViewerGestureHints(hints, animated, visible.size, orientation, window.scrubber) { tours.finish(Tour.VIEWER) }
         overlay(window, hints)
     }
 

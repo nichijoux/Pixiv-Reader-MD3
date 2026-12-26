@@ -1,6 +1,6 @@
-
 package com.pixiv.reader.core.ui.component.image
 
+import androidx.compose.runtime.LaunchedEffect
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -31,9 +31,12 @@ fun PixivImage(
     contentScale: ContentScale = ContentScale.Crop,
     placeholderColor: Color? = null,
     showProgress: Boolean = false,
+    onLoaded: ((Int, Int) -> Unit)? = null,
+    onFailed: (() -> Unit)? = null,
 ) {
     val placeholder = placeholderColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
     if (url.isNullOrBlank()) {
+        if (onFailed != null) LaunchedEffect(url) { onFailed() }
         Box(modifier = modifier.background(placeholder))
         return
     }
@@ -45,6 +48,14 @@ fun PixivImage(
             .precision(Precision.INEXACT)
             .build()
     }
+    fun success(state: AsyncImagePainter.State.Success) {
+        val image = state.result.drawable
+        onLoaded?.invoke(image.intrinsicWidth, image.intrinsicHeight)
+    }
+    fun failure(state: AsyncImagePainter.State.Error) {
+        if (onFailed != null) onFailed()
+        else Log.w(LOG_TAG, "图片加载失败 ${state.result.throwable.javaClass.simpleName}")
+    }
     if (showProgress) {
         SubcomposeAsyncImage(
             model = model,
@@ -52,8 +63,10 @@ fun PixivImage(
             modifier = modifier,
             contentScale = contentScale,
             onState = { state ->
-                if (state is AsyncImagePainter.State.Error) {
-                    Log.w(LOG_TAG, "图片加载失败 ${state.result.throwable.javaClass.simpleName}")
+                when (state) {
+                    is AsyncImagePainter.State.Success -> success(state)
+                    is AsyncImagePainter.State.Error -> failure(state)
+                    else -> Unit
                 }
             },
         ) {
@@ -71,9 +84,8 @@ fun PixivImage(
             contentScale = contentScale,
             placeholder = placeholderPainter,
             error = placeholderPainter,
-            onError = { state ->
-                Log.w(LOG_TAG, "图片加载失败 ${state.result.throwable.javaClass.simpleName}")
-            },
+            onSuccess = ::success,
+            onError = ::failure,
         )
     }
 }

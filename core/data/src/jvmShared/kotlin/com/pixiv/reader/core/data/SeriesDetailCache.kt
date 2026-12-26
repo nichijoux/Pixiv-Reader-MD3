@@ -1,5 +1,8 @@
 package com.pixiv.reader.core.data
 
+import com.pixiv.reader.shared.Page
+import com.pixiv.api.model.Novel
+import com.pixiv.reader.core.network.model.seriesWork
 import com.pixiv.reader.core.network.AppRequests
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.network.feed.mangaSeriesPage
@@ -42,10 +45,13 @@ internal class SeriesCaches(
 
     suspend fun novel(id: Long, cursor: String?) = request { novelSeriesPage(id, cursor) }.also {
         if (cursor == null) novelCache.put(id, it.toDetailInfo())
-    }
+    }.asSeries(id)
 
     suspend fun manga(id: Long, cursor: String?) = request { mangaSeriesPage(id, cursor) }.also {
         if (cursor == null) mangaCache.put(id, it.toDetailInfo())
+    }.let { page ->
+        val detail = page.illust_series_detail
+        Page(page.items, page.next_url, detail?.watchlist_added, detail?.seriesWork(id, novel = false))
     }
 
     suspend fun info(id: Long, novel: Boolean) = request {
@@ -64,13 +70,18 @@ internal class SeriesCaches(
     }
 }
 
+fun NovelSeriesResp.asSeries(id: Long) = Page(
+    items, next_url, novel_series_detail?.watchlist_added, novel_series_detail?.seriesWork(id, novel = true),
+    firstInSeries = novel_series_first_novel,
+)
+
 val NovelSeriesResp.firstNovelCover: String?
-    get() {
-        val first = novel_series_first_novel ?: novels?.firstOrNull()
-        if (first?.visible == false || first?.is_muted == true) return null
-        val urls = first?.image_urls
-        return urls?.medium?.takeIf(String::isNotBlank) ?: urls?.squareCover()
-    }
+    get() = (novel_series_first_novel ?: novels?.firstOrNull())?.seriesCover()
+
+internal fun Novel.seriesCover(): String? {
+    if (visible == false || is_muted == true) return null
+    return image_urls?.medium?.takeIf(String::isNotBlank) ?: image_urls?.squareCover()
+}
 
 internal fun NovelSeriesResp.toDetailInfo(): SeriesDetailInfo = SeriesDetailInfo(
     coverUrl = firstNovelCover,

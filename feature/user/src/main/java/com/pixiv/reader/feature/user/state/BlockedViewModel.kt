@@ -1,9 +1,7 @@
 package com.pixiv.reader.feature.user.state
 
-import kotlinx.coroutines.flow.map
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.data.muteList
-import com.pixiv.reader.core.common.config.LocalFilters
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.datastore.UserPreferences
@@ -11,8 +9,6 @@ import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
 class BlockedViewModel @Inject constructor(
@@ -22,10 +18,6 @@ class BlockedViewModel @Inject constructor(
     favorites: FavoriteActions,
 ) : MessageViewModel() {
 
-    val localFilters = userPreferences.localFilters
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalFilters())
-    val spamFilter = userPreferences.settings.map { it.spamFilter }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val session = BlockedSession(
         viewModelScope, libraryEdits, local, userPreferences::saveSettings, favorites::connectionCheck,
     ) { pixivRepository.request { getMutedHistory() }.muteList() }

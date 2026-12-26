@@ -63,7 +63,7 @@ private sealed interface PageImageState {
 fun ArtworkPager(
     pages: List<IllustPageInfo>,
     onOpenViewer: (Int) -> Unit,
-    image: @Composable (String?, (Int, Int) -> Unit, () -> Unit) -> Unit,
+    imageDescription: String?,
     animation: (@Composable (Dp) -> Unit)?,
     gestures: Modifier = Modifier,
     strings: IllustDetailStrings,
@@ -111,8 +111,16 @@ fun ArtworkPager(
     }
 
     @Composable
+    fun PageImage(url: String?, loaded: (Int, Int) -> Unit, failed: () -> Unit) {
+        PixivImage(
+            url, imageDescription, Modifier.fillMaxSize(), ContentScale.Fit,
+            transparent = true, onLoaded = loaded, onFailed = failed,
+        )
+    }
+
+    @Composable
     fun PreviewUnderlay() {
-        if (page0PreviewUrl != null) image(page0PreviewUrl, { _, _ -> page0PreviewLoaded = true }, {})
+        if (page0PreviewUrl != null) PageImage(page0PreviewUrl, { _, _ -> page0PreviewLoaded = true }, {})
     }
 
     IllustPagerFrame(
@@ -138,7 +146,7 @@ fun ArtworkPager(
                 // 仅第 1 页用已缓存的 medium 封面垫底，大图就绪前无空窗且避免多 P 后续页闪出封面图
                 if (index == 0) PreviewUnderlay()
                 key(identity, retryKey) {
-                    image(targetUrl, { width, height ->
+                    PageImage(targetUrl, { width, height ->
                         measurements.record(identity, width, height)
                         imageState = PageImageState.Loaded
                     }, { imageState = PageImageState.Failed })

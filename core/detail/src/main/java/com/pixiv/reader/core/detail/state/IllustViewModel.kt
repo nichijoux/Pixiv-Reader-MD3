@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.detail.state
 
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.network.model.detailWork
 import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.ui.state.pageBatch
@@ -43,7 +44,7 @@ class IllustViewModel @Inject constructor(
         scope = viewModelScope, initialId = illustId, initialType = "illust",
         fetch = illustrations::detail, project = Illust::detailWork,
         rememberVisit = { illustrations.recordVisit(it) }, related = related,
-        loadSeries = { _, id -> DetailSeries(series.manga(id).illust_series_detail?.watchlist_added) },
+        loadSeries = { _, id -> DetailSeries(series.manga(id).watched) },
         sizes = illustrations::detailSizes, cacheLimit = 12,
         bind = ::bind,
         extras = { work, cached -> if (!cached) launch { refreshAuthor(work) } },
@@ -51,9 +52,8 @@ class IllustViewModel @Inject constructor(
 
     init { load() }
 
-    fun toggleRelatedFavorite(targetId: Long, nowFavorite: Boolean) {
-        favorites.toggleIllustFavoriteSilent(viewModelScope, targetId, nowFavorite)
-    }
+    fun toggleRelatedFavorite(work: Work, enabled: Boolean) =
+        favorites.toggleFavoriteSilent(viewModelScope, work, enabled)
 
     private val images = downloads.imageActions(viewModelScope, session, ::sendMessage)
 

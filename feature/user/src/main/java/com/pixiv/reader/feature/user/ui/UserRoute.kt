@@ -1,9 +1,8 @@
 package com.pixiv.reader.feature.user.ui
 
-import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
-import com.pixiv.reader.core.ui.component.card.UserEntryCard
+import com.pixiv.reader.core.ui.component.card.userCards
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.shared.PageActions
-import com.pixiv.reader.core.common.format.formatCountForNovel
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,17 +17,13 @@ import com.pixiv.reader.core.comment.ui.SeriesPaneSlot
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
-import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
-import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.state.UserViewModel
 
 @Composable
 fun UserRoute(
-    onBack: () -> Unit,
     pages: PageActions,
-    onOpenViewer: (Long, Int) -> Unit,
     onOpenCover: (String) -> Unit,
     novelDetailPane: NovelPaneSlot,
     seriesDetailPane: SeriesPaneSlot,
@@ -42,27 +37,19 @@ fun UserRoute(
 
     UserProfilePage(
         profile, viewModel.pages, viewModel.isSelf, localBlocked,
-        viewModel.controls, viewModel.local, viewModel.blocks, viewModel.authors, onBack, viewModel.profile::reload,
+        viewModel.controls, viewModel.local, viewModel.blocks, viewModel.authors, pages.back, viewModel.profile::reload,
         onOpenCover = onOpenCover,
-        navigation = pages,
+        cards = userCards(pages),
         formatCount = { formatCount(it) },
-        formatCharacters = { formatCountForNovel(it) },
         pane = pane,
-        preview = ::WorkDetailTarget,
-        card = { entry, visible, dual, modifier, open ->
-            UserEntryCard(
-                entry, visible, pages, { open(entry.work) }, modifier,
-                series = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) },
-            )
-        },
         detailPane = {
             MixedWorkDetailPane(
-                pane, stringResource(R.string.user_pane_placeholder), pages::openUser, onOpenViewer,
+                pane, stringResource(R.string.user_pane_placeholder), pages,
                 pages::searchIllustTag, novelDetailPane, seriesDetailPane,
             )
         },
         activeBatch = { viewModel.activeBatch.collectAsStateWithLifecycle().value != null },
-        excludeAdult = LocalContentFilter.current.hideR18,
+        excludeAdult = LocalFeedFilter.current.content.hideR18,
         startBatch = viewModel::startBatchDownload,
         messages = { NotificationHost(host, modifier = Modifier.navigationBarsPadding()) },
     )

@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.bookmark
 
-import com.pixiv.reader.shared.window
 import com.pixiv.reader.shared.Query
 import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.core.network.feed.UserEntry
@@ -18,18 +17,15 @@ import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class BookmarkViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val pixivRepository: PixivRepository,
-    private val favoriteActions: FavoriteActions,
+    pixivRepository: PixivRepository,
+    favoriteActions: FavoriteActions,
     private val illustDownloadEnqueuer: IllustDownloadEnqueuer,
 ) : MessageViewModel() {
-
-    private val base = Query(Feed.BOOKMARKS, id = pixivRepository.pixivApi.session.loggedInUid)
 
     val scope get() = viewModelScope
     val batch = WorkBatch(viewModelScope, favoriteActions::interactionVersion)
@@ -38,20 +34,9 @@ class BookmarkViewModel @Inject constructor(
             type = if (savedStateHandle.get<String>("type") == "novel") BookmarkType.NOVEL else BookmarkType.ILLUST,
             tag = savedStateHandle["tag"],
         ),
-        work = UserEntry::work,
-        version = favoriteActions::interactionVersion,
-        fetch = { query, cursor -> pixivRepository.catalog.fetch(query.feed(base), cursor).window() },
-        save = { row, enabled, draft ->
-            favoriteActions.save(row.work, enabled, draft).getOrThrow()
-        },
+        base = Query(Feed.BOOKMARKS, id = pixivRepository.pixivApi.session.loggedInUid),
+        catalog = pixivRepository.catalog, relations = favoriteActions,
     )
-
-    suspend fun tagsFor(novel: Boolean, privateOnly: Boolean): List<String> {
-        val current = favoriteActions.connectionCheck()
-        val tags = pixivRepository.catalog.bookmarkTags(novel, privateOnly)
-        if (!current()) throw CancellationException("Session changed")
-        return tags
-    }
 
     fun removed(undo: () -> Unit) {
         trySendMessage(UiMessage(

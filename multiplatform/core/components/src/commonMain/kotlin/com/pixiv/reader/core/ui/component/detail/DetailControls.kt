@@ -1,8 +1,27 @@
 package com.pixiv.reader.core.ui.component.detail
 
+import com.pixiv.reader.shared.Work
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.ui.component.layout.DetailCommentsTransition
+
+interface ReadingControls {
+    @Composable
+    fun reading(
+        work: Work?,
+        initialWatch: Boolean?,
+        defaultPrivate: () -> Boolean,
+        current: () -> Boolean,
+        requireWatchLookup: Boolean,
+    ): ReadingActions
+}
+
+class ReadingActions(
+    val bookmarked: Boolean,
+    val watching: Boolean?,
+    val bookmark: () -> Unit,
+    val watch: () -> Unit,
+)
 
 class DetailControls(
     val bookmarked: Boolean,

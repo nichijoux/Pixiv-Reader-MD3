@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.feature.novel.ui.ChapterPicker
 import com.pixiv.reader.feature.novel.ui.PartialChapter
@@ -21,7 +22,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun DownloadDialog(work: Work, close: () -> Unit) {
     val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
+    val rules = LocalFeedFilter.current.withoutNovelLanguage()
     val series = work.seriesId?.takeIf { work.isNovel && it > 0 }
     val formats = when {
         work.isNovel -> listOf("pixiv")
@@ -29,10 +30,10 @@ internal fun DownloadDialog(work: Work, close: () -> Unit) {
         else -> listOf("original")
     }
     var selected by remember(work.key) { mutableStateOf(formats.first()) }
-    key(work.key, series, prefs.feedFilter(Query(Feed.SERIES)), app.catalog) {
+    key(work.key, series, rules, app.catalog) {
         ChapterPicker(
             isSeriesPage = false, hasSeries = series != null, initialChapter = work.id,
-            loadDirectory = { app.catalog.seriesDirectory(requireNotNull(series), prefs) },
+            loadDirectory = { app.catalog.seriesDirectory(requireNotNull(series), rules) },
             chapterId = Chapter::id, chapterLabel = { PartialChapter(it.id, it.title, null) },
             summary = { count, total, filtered ->
                 Text(stringResource(Res.string.novel_download_select_hint, count, total))

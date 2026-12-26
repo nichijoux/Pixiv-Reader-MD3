@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import androidx.compose.runtime.compositionLocalOf
 import com.pixiv.reader.core.common.config.FeedFilter
 import androidx.compose.runtime.getValue
 import com.pixiv.reader.core.common.config.matchesBlock
@@ -137,6 +138,9 @@ internal fun BlockedRevealBadge(resources: CardResources) {
         )
     }
 }
+
+val LocalFeedFilter = compositionLocalOf { FeedFilter() }
+val LocalCardBlockRules = compositionLocalOf { CardBlockRules.Empty }
 
 class CardBlockRules(
     private val blockedIds: Set<String> = emptySet(),

@@ -33,7 +33,7 @@ abstract class WorkDetailViewModel<T : Any>(
         val connected = favorites.connectionCheck()
         val followed = optional { authors.followed(id) } ?: return
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        if (connected() && uiState.value.work?.creator?.id == id) favorites.setUserFollowState(id, followed)
+        if (connected() && uiState.value.work?.creator?.id == id) favorites.follows.initial(id, followed)
     }
 
     fun failure(error: Exception) = if (novel) {

@@ -13,15 +13,14 @@ import androidx.navigation.toRoute
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
 import com.pixiv.reader.shared.*
 
-internal class AppNavigator(val nav: NavHostController) : PageActions({ nav.showPage(it) }) {
-    fun back() = nav.safeBack()
+internal class AppNavigator(val nav: NavHostController) : PageActions(nav::safeBack, { nav.showPage(it) }) {
     fun open(route: String) = nav.navigate(route)
-    fun openViewer(id: Long, page: Int) = nav.navigate(ViewerDestination(id, page))
     fun command(target: Destination) = nav.showPage(target, fromCommand = true)
 
-    fun openNovelFromReader(id: Long) {
-        val current = nav.currentBackStackEntry?.book() as? OpenTarget.Reader ?: return
-        follow(current, detailPage(id, Kind.NOVEL))
+    override fun fromReader(target: Destination) {
+        val current = nav.currentBackStackEntry?.book(onlineOnly = target is Destination.Reader) as? OpenTarget.Reader
+            ?: return
+        follow(current, target)
     }
 
     fun openReaderFromNovel(id: Long) {
@@ -29,13 +28,8 @@ internal class AppNavigator(val nav: NavHostController) : PageActions({ nav.show
         follow(current, Destination.Reader(id))
     }
 
-    fun replaceReader(id: Long, toEnd: Boolean) {
-        val current = nav.currentBackStackEntry?.book(onlineOnly = true) as? OpenTarget.Reader ?: return
-        follow(current, Destination.Reader(id, toEnd = toEnd))
-    }
-
     private fun follow(current: OpenTarget, target: Destination) {
-        target.followBook(current, nav.previousBackStackEntry?.book(onlineOnly = true), ::back) { replace ->
+        target.followBook(current, nav.previousBackStackEntry?.book(onlineOnly = true), back) { replace ->
             if (replace && target is Destination.Reader) {
                 nav.navigate(ReaderDestination(target.id, target.toEnd)) { popUpTo<ReaderDestination> { inclusive = true } }
             } else navigate(target)

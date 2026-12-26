@@ -1,13 +1,12 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.detail.state.DetailSnapshot
 import com.pixiv.reader.core.ui.component.detail.DetailControls
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.feature.novel.ui.*
 import com.pixiv.reader.shared.*
@@ -30,14 +29,13 @@ internal fun NovelDetail(
     onRetry: () -> Unit,
 ) {
     val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
-    val menu = LocalCards.current.menu
+    val menu = requireNotNull(LocalCards.current).menu
     var download by remember(work.key) { mutableStateOf(false) }
     if (download) DownloadDialog(work) { download = false }
     val preview = seed.cardCover ?: seed.cover
     NovelDetailPage(
         state = state, seed = preview?.let { HeroSeed(it, 0.75f, seed.title, seed.creator.name) },
-        controls = controls, rules = remember(prefs) { prefs.feedFilter(Query(Feed.SERIES)) }, exports = exports,
+        controls = controls, rules = LocalFeedFilter.current.withoutNovelLanguage(), exports = exports,
         error = if (state.error == null) null else stringResource(Res.string.detail_load_retry),
         onRetry = onRetry, onBack = onClose.takeIf { onRelated == null },
         onOpenNovel = { id ->
@@ -46,18 +44,14 @@ internal fun NovelDetail(
             else if (id != work.id) onRelated?.invoke(chapter) ?: app.openWork(chapter)
         },
         onOpenReader = { app.navigate(Destination.Reader(it, title = work.title)) },
-        onOpenUser = app::openUser,
+        pages = app,
         onOpenSeries = { id ->
             if (onSeries == null) app.openSeries(id)
             else onSeries(Work(id, Kind.SERIES, work.seriesTitle.orEmpty(), work.creator, novelSeries = true))
         },
-        onOpenIllust = app::openIllust, onOpenUrl = app::openCaptionLink,
-        onSearchTag = app::searchNovelTag,
+        onOpenUrl = app::openCaptionLink,
         download = { dismiss -> NovelExportSheet(work, exports, seriesPage = false, close = dismiss) },
         onDownloadLongClick = { download = true }, onComments = onComments,
         count = app.actions::count, list = list, menu = Modifier.contextMenu(state.work != null) { menu.show(work, work, work.bookmarked) },
-        image = { url, title, transparent ->
-            PixivImage(url, Modifier.fillMaxSize(), title, ContentScale.Crop, transparent = transparent)
-        },
     )
 }

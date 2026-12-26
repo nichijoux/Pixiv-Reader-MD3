@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.PageActions
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class DownloadListUiTest {
+    private val pages = PageActions { error("下载卡片不应跳转到在线页面") }
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun exportDialogKeepsBothScopesWhenTheListEmptiesAndRejectsAStaleLogin() {
@@ -83,7 +85,7 @@ class DownloadListUiTest {
                     tab = DownloadFilter.NOVEL,
                     itemKey = DownloadEntryEntity::itemKey,
                     row = DownloadEntryEntity::downloadRow,
-                    card = { entry, badge, format, open -> DownloadCard(entry, badge, format, open) },
+                    card = { entry, badge, format, open -> DownloadCard(pages, entry, badge, format, open) },
                     page = DownloadWindow(listOf(row), 60, false), progress = { it.liveProgress(progress) }, loadingMore = false,
                     onLoadMore = {}, onOpen = {}, onRetry = { actions += DownloadTaskKey(it) }, onDelete = {},
                 )
@@ -127,7 +129,7 @@ class DownloadListUiTest {
                     tab = DownloadFilter.NOVEL,
                     itemKey = DownloadEntryEntity::itemKey,
                     row = DownloadEntryEntity::downloadRow,
-                    card = { entry, badge, format, open -> DownloadCard(entry, badge, format, open) },
+                    card = { entry, badge, format, open -> DownloadCard(pages, entry, badge, format, open) },
                     page = DownloadWindow(entries.take(limit), limit, limit < entries.size),
                     progress = { it.liveProgress(progress) },
                     loadingMore = false,

@@ -71,7 +71,6 @@ import com.pixiv.reader.shared.resources.*
 @Composable
 fun NotificationFeed(
     inbox: InboxController,
-    onBack: () -> Unit,
     pages: PageActions,
     allowGroups: Boolean,
     onOpenMessages: (String) -> Unit,
@@ -81,7 +80,7 @@ fun NotificationFeed(
     val frame by key(inbox) { inbox.state.collectAsState() }
     LaunchedEffect(inbox) { inbox.load(scope) }
     NotificationPage(
-        state = frame.asPage(), item = { it }, onBack = onBack,
+        state = frame.asPage(), item = { it }, onBack = pages.back,
         onRetry = { inbox.load(scope) }, onLoadMore = { inbox.load(scope, more = true) },
         groupTitle = inbox.groupTitle, signedIn = inbox.signedIn(),
         onOpenMessages = { onOpenMessages(PIXIV_MESSAGES_URL) },

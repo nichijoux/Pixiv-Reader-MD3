@@ -1,45 +1,43 @@
 package com.pixiv.reader.app
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.pixiv.reader.core.common.parse.NavigationOwner
+import com.pixiv.reader.shared.design.ClipboardPrompt
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.runtime.saveable.listSaver
-import com.pixiv.reader.core.common.parse.ClipboardLinks
 import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.app.navigation.AppNavigator
 import com.pixiv.reader.app.navigation.currentPage
 import com.pixiv.reader.shared.design.androidResourceId
-import com.pixiv.reader.shared.design.offerLink
-import com.pixiv.reader.core.common.parse.PixivLinkType
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.ui.component.feedback.NotificationHostState
 
-internal val clipboardLinksSaver = listSaver<ClipboardLinks, Any>(
-    save = { prompts -> prompts.last?.let { listOf(it.type.name, it.id, it.tag.orEmpty()) }.orEmpty() },
-    restore = { values ->
-        val type = PixivLinkType.entries.find { it.name == values.getOrNull(0) }
-        val id = values.getOrNull(1) as? Long
-        ClipboardLinks(if (type == null || id == null) null else
-            PixivLink(type, id, (values.getOrNull(2) as? String)?.takeIf(String::isNotBlank)))
-    },
-)
-
-internal suspend fun checkClipboardLink(
-    context: Context,
+@Composable
+internal fun AndroidClipboard(
+    owner: NavigationOwner,
+    enabled: Boolean,
     navigator: AppNavigator,
-    notificationState: NotificationHostState,
-    history: ClipboardLinks,
-    enabled: () -> Boolean,
+    notices: NotificationHostState,
+    sameSession: () -> Boolean,
 ) {
-    history.offerLink(
-        notices = notificationState,
-        enabled = enabled,
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    ClipboardPrompt(
+        owner, enabled, notices,
+        current = { sameSession() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },
         read = { readClipboardLink(context) },
-        current = { navigator.nav.currentBackStackEntry?.currentPage() },
+        screen = { navigator.nav.currentBackStackEntry?.currentPage() },
         open = navigator::command,
-    ) { id, args ->
-        if (args.isEmpty()) context.getString(id.androidResourceId())
-        else context.getString(id.androidResourceId(), *args.toTypedArray())
-    }
+        resolve = { id, args ->
+            if (args.isEmpty()) context.getString(id.androidResourceId())
+            else context.getString(id.androidResourceId(), *args.toTypedArray())
+        },
+        whenActive = { offer -> lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { offer() } },
+    )
 }
 
 private fun readClipboardLink(context: Context): PixivLink? {

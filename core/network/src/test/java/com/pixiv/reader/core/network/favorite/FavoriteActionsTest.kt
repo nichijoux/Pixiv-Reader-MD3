@@ -38,13 +38,13 @@ class FavoriteActionsTest {
                 error("remove failed")
             },
         ))
-        actions.setUserFollowState(1L, true)
-        val remove = async { actions.toggleFollowUser(1L, false) }
+        actions.follows.initial(1L, true)
+        val remove = async { actions.follow(1L, false) }
         runCurrent()
-        val add = async { actions.toggleFollowUser(1L, true, restrict = "private") }
+        val add = async { actions.follow(1L, true, privateOnly = true) }
         runCurrent()
         assertEquals(listOf("remove:1"), calls)
-        assertEquals(false, actions.followedUsers.value[1L])
+        assertEquals(false, actions.followStates.value[1L]?.isOn)
 
         removeGate.complete(Unit)
         runCurrent()
@@ -52,7 +52,7 @@ class FavoriteActionsTest {
         assertEquals(listOf("remove:1", "add:1:private"), calls)
         addGate.complete(Unit)
         assertTrue(add.await().isFailure)
-        assertEquals(true, actions.followedUsers.value[1L])
+        assertEquals(true, actions.followStates.value[1L]?.isOn)
     }
 
     @Test
@@ -63,19 +63,19 @@ class FavoriteActionsTest {
             follow = { _, _ -> addGate.await() },
             unfollow = { _ -> removeGate.await(); error("failed") },
         ))
-        actions.setUserFollowState(1L, false)
-        val add = async { actions.toggleFollowUser(1L, true) }
+        actions.follows.initial(1L, false)
+        val add = async { actions.follow(1L, true) }
         runCurrent()
-        val remove = async { actions.toggleFollowUser(1L, false) }
+        val remove = async { actions.follow(1L, false) }
         runCurrent()
-        assertEquals(true, actions.followedUsers.value[1L])
+        assertEquals(true, actions.followStates.value[1L]?.isOn)
         addGate.complete(Unit)
         runCurrent()
         assertTrue(add.await().isSuccess)
-        assertEquals(false, actions.followedUsers.value[1L])
+        assertEquals(false, actions.followStates.value[1L]?.isOn)
         removeGate.complete(Unit)
         assertTrue(remove.await().isFailure)
-        assertEquals(true, actions.followedUsers.value[1L])
+        assertEquals(true, actions.followStates.value[1L]?.isOn)
     }
 
     @Test
@@ -83,14 +83,14 @@ class FavoriteActionsTest {
         val gate = CompletableDeferred<Unit>()
         val started = mutableSetOf<Long>()
         val actions = FavoriteActions(followApi(follow = { id, _ -> started += id; gate.await() }))
-        actions.setUserFollowState(1L, false)
-        actions.setUserFollowState(2L, false)
-        val first = async { actions.toggleFollowUser(1L, true) }
-        val second = async { actions.toggleFollowUser(2L, true) }
+        actions.follows.initial(1L, false)
+        actions.follows.initial(2L, false)
+        val first = async { actions.follow(1L, true) }
+        val second = async { actions.follow(2L, true) }
         runCurrent()
 
         assertEquals(setOf(1L, 2L), started)
-        assertEquals(mapOf(1L to true, 2L to true), actions.followedUsers.value)
+        assertEquals(mapOf(1L to true, 2L to true), actions.followStates.value.mapValues { it.value.isOn })
         gate.complete(Unit)
         assertTrue(first.await().isSuccess)
         assertTrue(second.await().isSuccess)
@@ -104,10 +104,10 @@ class FavoriteActionsTest {
             follow = { _, _ -> calls += "add"; gate.await() },
             unfollow = { _ -> calls += "remove" },
         ))
-        actions.setUserFollowState(1L, false)
-        val first = async { actions.toggleFollowUser(1L, true) }
+        actions.follows.initial(1L, false)
+        val first = async { actions.follow(1L, true) }
         runCurrent()
-        val second = async { actions.toggleFollowUser(1L, false) }
+        val second = async { actions.follow(1L, false) }
         runCurrent()
         assertEquals(listOf("add"), calls)
         first.cancelAndJoin()
@@ -115,7 +115,7 @@ class FavoriteActionsTest {
         assertTrue(first.isCancelled)
         assertTrue(second.await().isSuccess)
         assertEquals(listOf("add", "remove"), calls)
-        assertEquals(false, actions.followedUsers.value[1L])
+        assertEquals(false, actions.followStates.value[1L]?.isOn)
     }
 
     @Test
@@ -126,18 +126,18 @@ class FavoriteActionsTest {
             follow = { _, _ -> calls += "add"; gate.await() },
             unfollow = { _ -> calls += "remove" },
         ))
-        actions.setUserFollowState(1L, false)
-        val first = async { actions.toggleFollowUser(1L, true) }
+        actions.follows.initial(1L, false)
+        val first = async { actions.follow(1L, true) }
         runCurrent()
-        val second = async { actions.toggleFollowUser(1L, false) }
+        val second = async { actions.follow(1L, false) }
         runCurrent()
         second.cancelAndJoin()
         assertEquals(listOf("add"), calls)
-        assertEquals(true, actions.followedUsers.value[1L])
+        assertEquals(true, actions.followStates.value[1L]?.isOn)
         gate.complete(Unit)
         assertTrue(first.await().isSuccess)
-        assertEquals(true, actions.followedUsers.value[1L])
-        assertTrue(actions.toggleFollowUser(1L, false).isSuccess)
+        assertEquals(true, actions.followStates.value[1L]?.isOn)
+        assertTrue(actions.follow(1L, false).isSuccess)
         assertEquals(listOf("add", "remove"), calls)
     }
 
@@ -162,21 +162,21 @@ class FavoriteActionsTest {
                 return NullResponse()
             }
         })
-        val add = async { actions.toggleIllustFavorite(1L, true) }
+        val add = async { actions.toggleFavorite(bookmarkWork(1L, false), true) }
         runCurrent()
-        val remove = async { actions.toggleIllustFavorite(1L, false) }
-        val novel = async { actions.toggleNovelFavorite(1L, true) }
+        val remove = async { actions.toggleFavorite(bookmarkWork(1L, false), false) }
+        val novel = async { actions.toggleFavorite(bookmarkWork(1L, true), true) }
         runCurrent()
         assertEquals(listOf("illust:add", "novel:add"), calls)
-        assertEquals(true, actions.illustBookmarks.value[1L])
+        assertEquals(true, actions.known(bookmarkWork(1L, false)))
         assertTrue(novel.await().isSuccess)
 
         gate.complete(Unit)
         assertTrue(add.await().isFailure)
         assertTrue(remove.await().isFailure)
         assertEquals(listOf("illust:add", "novel:add", "illust:remove"), calls)
-        assertEquals(false, actions.illustBookmarks.value[1L])
-        assertEquals(true, actions.novelBookmarks.value[1L])
+        assertEquals(false, actions.known(bookmarkWork(1L, false)))
+        assertEquals(true, actions.known(bookmarkWork(1L, true)))
     }
 
     @Test
@@ -188,18 +188,18 @@ class FavoriteActionsTest {
                 error("old session")
             }
         })
-        val old = async { actions.toggleNovelFavorite(1L, true) }
+        val old = async { actions.toggleFavorite(bookmarkWork(1L, true), true) }
         runCurrent()
-        val queued = async { actions.toggleNovelFavorite(1L, false) }
+        val queued = async { actions.toggleFavorite(bookmarkWork(1L, true), false) }
         runCurrent()
         actions.clearSessionOverrides()
-        actions.setNovelBookmarkState(1L, true)
+        actions.initial(bookmarkWork(1L, true), true)
         gate.complete(Unit)
 
         assertTrue(old.await().isFailure)
         queued.join()
         assertTrue(queued.isCancelled)
-        assertEquals(true, actions.novelBookmarks.value[1L])
+        assertEquals(true, actions.known(bookmarkWork(1L, true)))
     }
 
     @Test
@@ -216,12 +216,12 @@ class FavoriteActionsTest {
         }
         val actions = FavoriteActions(api)
         for ((id, restrict) in listOf(1L to "public", 2L to "private")) {
-            actions.setIllustBookmarkState(id, true)
-            assertTrue(actions.toggleIllustFavorite(id, false, restrict, listOf("tag")).isSuccess)
-            assertEquals(false, actions.illustBookmarks.value[id])
+            actions.initial(bookmarkWork(id, false), true)
+            assertTrue(actions.toggleFavorite(bookmarkWork(id, false), false, restrict, listOf("tag")).isSuccess)
+            assertEquals(false, actions.known(bookmarkWork(id, false)))
         }
         assertEquals(listOf(1L, 2L), deleted)
-        assertFalse(actions.illustBookmarks.value.values.any { it })
+        assertFalse(actions.marks.value.any { (key, mark) -> key.startsWith("illust:") && mark.enabled == true })
     }
 
     @Test
@@ -240,9 +240,9 @@ class FavoriteActionsTest {
         }
         val actions = FavoriteActions(api)
         actions.defaultBookmarkRestrict = "private"
-        assertTrue(actions.toggleIllustFavorite(10L, true).isSuccess)
-        assertTrue(actions.toggleNovelFavorite(20L, true).isSuccess)
-        assertTrue(actions.toggleIllustFavorite(30L, true, restrict = "public").isSuccess)
+        assertTrue(actions.toggleFavorite(bookmarkWork(10L, false), true).isSuccess)
+        assertTrue(actions.toggleFavorite(bookmarkWork(20L, true), true).isSuccess)
+        assertTrue(actions.toggleFavorite(bookmarkWork(30L, false), true, restrict = "public").isSuccess)
         assertEquals(listOf("illust:10:private", "novel:20:private", "illust:30:public"), recorded)
     }
 
@@ -261,8 +261,8 @@ class FavoriteActionsTest {
             }
         }
         val actions = FavoriteActions(api)
-        assertTrue(actions.toggleMangaWatchlist(1L, true).isSuccess)
-        assertTrue(actions.toggleNovelWatchlist(2L, false).isFailure)
+        assertTrue(actions.watch(1L, false, true).isSuccess)
+        assertTrue(actions.watch(2L, true, false).isFailure)
         assertEquals(listOf(1L, 2L), calls)
     }
 
@@ -282,8 +282,8 @@ class FavoriteActionsTest {
         assertEquals(BookmarkDetail(true, "private"), actions.bookmarkDetail(42, illust = true))
         assertEquals(null, actions.bookmarkDetail(42, illust = false))
         assertEquals(listOf("illust:42", "novel:42"), calls)
-        assertTrue(actions.illustBookmarks.value.isEmpty())
-        assertTrue(actions.novelBookmarks.value.isEmpty())
+        assertTrue(actions.marks.value.keys.none { it.startsWith("illust:") })
+        assertTrue(actions.marks.value.keys.none { it.startsWith("novel:") })
     }
 
     @Test fun repeatedIllustrationWriteSharesOneRequestAndResult() = runTest {
@@ -296,9 +296,9 @@ class FavoriteActionsTest {
                 return NullResponse()
             }
         })
-        val submissions = List(2) { async { actions.toggleIllustFavorite(42, true, "private", listOf("海")) } }
+        val submissions = List(2) { async { actions.toggleFavorite(bookmarkWork(42, false), true, "private", listOf("海")) } }
         runCurrent()
-        assertEquals(true, actions.illustBookmarks.value[42L])
+        assertEquals(true, actions.known(bookmarkWork(42L, false)))
         gate.complete(Unit)
         submissions.forEach { assertTrue(it.await().isSuccess) }
         assertEquals(listOf(Triple(42L, "private", listOf("海"))), requests)
@@ -326,7 +326,7 @@ class FavoriteActionsTest {
         editor.open()
         editor.createTag(" 夜 ")
         assertTrue(editor.save().isFailure)
-        assertEquals(true, actions.novelBookmarks.value[42L])
+        assertEquals(true, actions.known(bookmarkWork(42L, true)))
         assertEquals(listOf("海", "夜"), editor.state.value.draft.tags)
         val old = async { editor.save() }
         runCurrent()
@@ -341,7 +341,7 @@ class FavoriteActionsTest {
         assertTrue(editor.isOpen.value)
         assertEquals(listOf("新"), editor.state.value.draft.tags)
         assertEquals("public", editor.committedPrivate.value.restrict)
-        assertFalse(7L in actions.novelBookmarks.value)
+        assertFalse("novel:7" in actions.marks.value)
         assertEquals(List(2) { Triple(42L, "private", listOf("海", "夜")) }, requests)
     }
 
@@ -357,13 +357,13 @@ class FavoriteActionsTest {
         val detail = actions.editor(backgroundScope, { bookmarkWork(5L, false) }, { false }, { actions.tags(false, it) })
         detail.observeConfirmedEdits()
         detail.bind(false)
-        actions.toggleIllustFavorite(5, true, "private", listOf("星"))
+        actions.toggleFavorite(bookmarkWork(5, false), true, "private", listOf("星"))
         runCurrent()
         assertEquals("private", detail.committedPrivate.value.restrict)
         assertEquals(listOf("星"), detail.state.value.draft.tags)
         detail.open()
         detail.createTag("光")
-        actions.toggleIllustFavorite(5, true, "public", listOf("月"))
+        actions.toggleFavorite(bookmarkWork(5, false), true, "public", listOf("月"))
         runCurrent()
         assertEquals("public", detail.committedPrivate.value.restrict)
         assertEquals(listOf("星", "光"), detail.state.value.draft.tags)
@@ -396,21 +396,21 @@ class FavoriteActionsTest {
         })
         val submissions = List(2) {
             listOf(
-                async { actions.toggleFollowUser(7, true, "private") },
-                async { actions.toggleMangaWatchlist(7, true) },
-                async { actions.toggleNovelWatchlist(7, true) },
+                async { actions.follow(7, true, privateOnly = true) },
+                async { actions.watch(7, false, true) },
+                async { actions.watch(7, true, true) },
             )
         }.flatten()
         runCurrent()
         gate.complete(Unit)
         submissions.forEach { assertTrue(it.await().isSuccess) }
         assertEquals(listOf("follow:7:private", "manga:7", "novel:7"), requests)
-        assertEquals(ToggleUiState.ON, actions.mangaWatchlist.value[7L])
-        assertEquals(ToggleUiState.ON, actions.novelWatchlist.value[7L])
-        assertEquals(ToggleUiState.ON, actions.setUserFollowState(7L, false))
+        assertEquals(ToggleUiState.ON, actions.watchStates(false).value[7L])
+        assertEquals(ToggleUiState.ON, actions.watchStates(true).value[7L])
+        assertEquals(ToggleUiState.ON, actions.follows.initial(7L, false))
         actions.clearSessionOverrides()
-        assertTrue(actions.mangaWatchlist.value.isEmpty())
-        assertTrue(actions.novelWatchlist.value.isEmpty())
+        assertTrue(actions.watchStates(false).value.isEmpty())
+        assertTrue(actions.watchStates(true).value.isEmpty())
         assertTrue(actions.followStates.value.isEmpty())
     }
 

@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.onboarding.ui
 
+import com.pixiv.reader.shared.design.LocalReaderTours
+import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.shared.design.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -342,35 +344,18 @@ fun AppTourHost(
     )
 }
 
-/** 作品详情页首次进入实景引导宿主。 */
 @Composable
-fun IllustDetailTourHost(
-    active: Boolean,
-    onFinish: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) = DetailTourHost(
-    steps = remember { illustDetailTourSteps() },
-    active = active,
-    onFinish = onFinish,
-    modifier = modifier,
-    content = content,
-)
-
-/** 小说详情页首次进入实景引导宿主。 */
-@Composable
-fun NovelDetailTourHost(
-    active: Boolean,
-    onFinish: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) = DetailTourHost(
-    steps = remember { novelDetailTourSteps() },
-    active = active,
-    onFinish = onFinish,
-    modifier = modifier,
-    content = content,
-)
+fun WorkTour(novel: Boolean, allowed: Boolean = true, content: @Composable () -> Unit) {
+    val tours = LocalReaderTours.current
+    val tour = if (novel) Tour.NOVEL else Tour.ILLUST
+    DetailTourHost(
+        steps = remember(novel) { if (novel) novelDetailTourSteps() else illustDetailTourSteps() },
+        active = allowed && tours.visible(tour),
+        onFinish = { tours.finish(tour) },
+        modifier = Modifier,
+        content = content,
+    )
+}
 
 @Composable
 private fun DetailTourHost(

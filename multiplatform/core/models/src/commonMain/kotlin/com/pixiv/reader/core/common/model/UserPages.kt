@@ -1,7 +1,7 @@
 package com.pixiv.reader.core.common.model
 
+import com.pixiv.reader.shared.WorkEntry
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.shared.Work
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -11,11 +11,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** 一个作者或一部作品持有自己的分页缓存。公开范围切换必须重建游标，普通分区切换保留已加载内容。 */
-class UserPages<T : Any>(
+class UserPages<T : WorkEntry>(
     private val scope: CoroutineScope,
     val target: Long,
     private val viewer: Long,
-    val work: (T) -> Work,
     private val fetch: suspend (UserListRequest, String?) -> PageBatch<T>,
     private val enrich: (suspend (List<Long>, MutableStateFlow<Map<Long, SeriesDetailInfo>>) -> Unit)? = null,
     initialFilter: FeedFilter? = FeedFilter(),
@@ -34,8 +33,8 @@ class UserPages<T : Any>(
     fun request(list: UserList) = UserListRequest(list, target, viewer, restrict.value == "private")
 
     private fun page(list: UserList) = pages.getOrPut(list) {
-        PageController(keyOf = { work(it).id }, accepts = { item ->
-            val row = work(item)
+        PageController(keyOf = { it.work.id }, accepts = { item ->
+            val row = item.work
             val rules = filter
             when {
                 row.id <= 0L || rules == null -> false
@@ -86,7 +85,7 @@ class UserPages<T : Any>(
             else controller.first({ fetch(request, null) }, { fetch(request, it) }, preserve = refresh && controller.state.value.hasPage, showRefreshError = true)
             ensureActive()
             if (list == UserList.NOVEL_SERIES && enrich != null) {
-                val ids = controller.state.value.items.map { work(it).id }
+                val ids = controller.state.value.items.map { it.work.id }
                 optional { enrich.invoke(ids, summaries) }
             }
         }

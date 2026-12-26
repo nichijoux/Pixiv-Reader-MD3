@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.design.LocalDeviceSettings
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -47,7 +49,6 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import com.pixiv.reader.core.common.config.LocalFilters
 import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.feature.user.state.BlockedSession
 import androidx.compose.runtime.LaunchedEffect
@@ -94,14 +95,12 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 @Composable
 fun BlockedLayout(
     session: BlockedSession,
-    local: LocalFilters,
-    filterSpamComments: Boolean,
-    onBack: () -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
+    pages: PageActions,
     snackbarHost: @Composable () -> Unit = {},
 ) {
+    val device = LocalDeviceSettings.current
+    val local = device.local
+    val filterSpamComments = device.values.spamFilter
     val server by session.server.collectAsState()
     val mutedTags = server.history.tags
     val mutedUsers = server.history.users
@@ -120,7 +119,7 @@ fun BlockedLayout(
 
     Scaffold(
         topBar = {
-            BackTopAppBar(title = stringResource(Res.string.blocked_title), onBack = onBack)
+            BackTopAppBar(title = stringResource(Res.string.blocked_title), onBack = pages.back)
         },
         snackbarHost = snackbarHost,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -237,7 +236,7 @@ fun BlockedLayout(
                                                         indication = LocalIndication.current,
                                                     ) {
                                                         haptic(PixivHaptics.HapticCue.SELECT)
-                                                        if (type == "novel") onOpenNovel(numericId) else onOpenIllust(numericId)
+                                                        if (type == "novel") pages.openNovel(numericId) else pages.openIllust(numericId)
                                                     }
                                                 } else {
                                                     Modifier
@@ -304,7 +303,7 @@ fun BlockedLayout(
                                                 enabled = uid > 0L,
                                             ) {
                                                 haptic(PixivHaptics.HapticCue.SELECT)
-                                                onOpenUser(uid)
+                                                pages.openUser(uid)
                                             }
                                             .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -458,7 +457,7 @@ fun BlockedLayout(
                                                         enabled = canOpen,
                                                     ) {
                                                         haptic(PixivHaptics.HapticCue.SELECT)
-                                                        u?.id?.let(onOpenUser)
+                                                        u?.id?.let(pages::openUser)
                                                     }
                                                     .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                                                 verticalAlignment = Alignment.CenterVertically,

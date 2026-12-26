@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,7 +14,7 @@ fun NovelSeriesPane(
     placeholder: String,
     onOpenNovel: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
+    pages: PageActions,
     onOpenCover: (String) -> Unit,
     onSearchTag: (String) -> Unit,
     viewModel: NovelSeriesViewModel,
@@ -21,5 +22,5 @@ fun NovelSeriesPane(
     LaunchedEffect(selectedId) { selectedId?.let(viewModel::switchTo) }
     val target by viewModel.session.target.collectAsStateWithLifecycle()
     if (selectedId == null || selectedId != target) PanePlaceholder(text = placeholder)
-    else NovelSeriesBody(viewModel, null, onOpenNovel, onOpenCover, onOpenUser, onSearchTag, onOpenSeries)
+    else NovelSeriesBody(viewModel, pages, null, onOpenCover, onOpenNovel, onOpenSeries, onSearchTag)
 }

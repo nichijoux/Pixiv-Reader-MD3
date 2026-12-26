@@ -1,7 +1,11 @@
 package com.pixiv.reader.feature.follow.ui
 
+import com.pixiv.reader.shared.design.LocalDeviceSettings
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.shared.WorkEntry
+import com.pixiv.reader.core.ui.component.layout.WorkPane
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.pixiv.reader.feature.follow.data.Following
-import com.pixiv.reader.core.common.config.FollowSortMode
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -9,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
-import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.feature.follow.data.query
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.Query
@@ -39,10 +42,9 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
 @Composable
-fun <T : Any> FollowScreen(
-    pane: PaneSelection<*>,
+fun <T : WorkEntry> FollowScreen(
+    pane: WorkPane<*>,
     following: Following<T>,
-    sort: FollowSortMode,
     compareNames: (String, String) -> Int,
     filterKey: Any?,
     visible: ((T) -> Boolean)? = null,
@@ -50,9 +52,11 @@ fun <T : Any> FollowScreen(
     initial: Query? = null,
     onSection: (Query) -> Unit = {},
     grid: @Composable (Query) -> LazyStaggeredGridState = { rememberLazyStaggeredGridState() },
-    item: @Composable (T, List<T>, Boolean) -> Unit,
+    cards: WorkCards<T, *>,
+    tag: ((String) -> Unit)? = null,
     detail: @Composable () -> Unit,
 ) {
+    val sort = LocalDeviceSettings.current.values.followSort
     val session = following.session
     val authors = following.authors
     val rows = following.rows
@@ -84,7 +88,9 @@ fun <T : Any> FollowScreen(
             FollowTimelinePages(
                 pager, snapshot, author, filterKey, rows::filter, rows::key, session::request,
                 scrollToTopKey = reselect, grid = { grid(it.query(author)) }, visible = visible,
-            ) { row, list -> item(row, list, dual) }
+            ) { row, list ->
+                cards.PaneCard(row, pane, dual, Modifier.fillMaxWidth(), { list }, tag = tag, following = true)
+            }
         },
         detailPane = detail,
     )

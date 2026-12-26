@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.core.common.ToggleUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,9 @@ import java.io.IOException
 class InteractionTest {
     @get:Rule val temporary = TemporaryFolder()
     private val work = Work(42, Kind.ILLUST, "sample", Creator(66, "Studio"))
+
+    private fun AppUi.addBookmark(draft: BookmarkDraft) =
+        relations.launchBookmark(controls.scope, shown(work), true, draft, { failure(it) })
 
     private suspend fun CoroutineScope.withApp(
         catalog: (Catalog) -> Catalog,
@@ -95,18 +99,18 @@ class InteractionTest {
                 }
             }
         }) { app, session, _ ->
-            repeat(2) { app.follow(work.creator, privateOnly = true) }
+            repeat(2) { app.controls.follow(work.creator, privateOnly = true) }
             assertTrue(app.shown(work.copy(id = 17, kind = Kind.NOVEL)).creator.followed)
             assertTrue(app.busy("follow:66"))
-            app.watch(66, novel = true, enabled = true)
-            app.watch(66, novel = false, enabled = true)
-            assertEquals(ToggleUiState.OFF, app.watchStates(true).value[66L])
-            assertEquals(ToggleUiState.ON, app.watchStates(false).value[66L])
+            app.controls.watch(66, novel = true, enabled = true)
+            app.controls.watch(66, novel = false, enabled = true)
+            assertEquals(ToggleUiState.OFF, app.relations.watchStates(true).value[66L])
+            assertEquals(ToggleUiState.ON, app.relations.watchStates(false).value[66L])
             session.value = SessionState(Identity(2, "B"), generation = 2)
             gate.complete(Unit)
             yield()
-            app.follow(work.creator)
-            app.watch(66, novel = true, enabled = true)
+            app.controls.follow(work.creator)
+            app.controls.watch(66, novel = true, enabled = true)
             assertFalse(app.shown(work).creator.followed)
             assertFalse(app.busy("follow:66"))
             assertEquals(listOf("follow:66:true:true", "watch:66:true:true", "watch:66:false:true"), calls)
@@ -130,7 +134,7 @@ class InteractionTest {
             app.bookmarkStored(work, false)
             assertEquals(1, lookups)
             assertEquals(0, calls)
-            assertTrue(app.privateBookmark(app.shown(work)))
+            assertTrue(app.shown(work).let { it.bookmarked && app.relations.marks.value[it.blockKey]?.privateOnly == true })
         }
     }
 
@@ -205,18 +209,18 @@ class InteractionTest {
                 val queue = DesktopQueue(1, db, db, fake, connection.books, connection.media, root) { true }
                 try {
                     val app = AppUi(accounts, db, fake, queue, HostActions(db, null), {}, {}, {}, this)
-                    repeat(2) { app.bookmark(work, true, true, listOf("海")) }
+                    repeat(2) { app.addBookmark(BookmarkDraft(true, listOf("海"))) }
                     assertTrue(app.shown(work.copy(title = "详情")).bookmarked)
-                    assertTrue(app.busy(work.copy(kind = Kind.MANGA)))
+                    assertTrue(app.relations.busy(work.copy(kind = Kind.MANGA)))
                     assertFalse(app.shown(work.copy(kind = Kind.NOVEL)).bookmarked)
                     assertFalse(app.shown(work.copy(id = 43)).bookmarked)
                     gate.complete(Unit)
                     yield()
-                    assertTrue(app.privateBookmark(app.shown(work)))
+                    assertTrue(app.shown(work).let { it.bookmarked && app.relations.marks.value[it.blockKey]?.privateOnly == true })
                     app.update(work.copy(title = "迟到的详情"))
                     assertEquals("迟到的详情", app.shown(work).title)
                     assertTrue(app.shown(work).bookmarked)
-                    assertTrue(app.privateBookmark(app.shown(work.copy(notificationId = 3L))))
+                    assertTrue(app.shown(work.copy(notificationId = 3L)).let { it.bookmarked && app.relations.marks.value[it.blockKey]?.privateOnly == true })
                     assertEquals(listOf(Triple(42L, "private", listOf("海"))), requests)
                 } finally {
                     gate.complete(Unit)
@@ -252,14 +256,14 @@ class InteractionTest {
                 val key = "comment:${work.key}:0"
                 app.comments.drafts.edit(key, "draft")
                 app.comments.post(work, 0, null) { success++ }
-                app.bookmark(work, true, privateOnly = true)
+                app.addBookmark(BookmarkDraft(privateOnly = true))
                 yield()
                 assertEquals(1, posts)
                 assertEquals(1, bookmarks)
                 network.applyNetwork(Preferences(mirror = "a.example.org"))
                 network.applyNetwork(Preferences())
                 app.comments.post(work, 0, null) { success++ }
-                app.bookmark(work, true)
+                app.addBookmark(BookmarkDraft(false))
                 gate.complete(Unit)
                 yield()
                 assertEquals("draft", app.comments.drafts.read(key))
@@ -269,7 +273,7 @@ class InteractionTest {
                 assertEquals(1, posts)
                 assertEquals(1, bookmarks)
                 app.comments.post(work, 0, null) { success++ }
-                app.bookmark(work, true)
+                app.addBookmark(BookmarkDraft(false))
                 yield()
                 assertEquals("", app.comments.drafts.read(key))
                 assertEquals(1, success)
@@ -309,8 +313,8 @@ class InteractionTest {
         DesktopLibrary(root, 1).use { db ->
             val queue = DesktopQueue(1, db, db, catalog, connection.books, connection.media, root) { true }
             val app = AppUi(accounts, db, catalog, queue, HostActions(db, null), {}, {}, { messages++ }, this)
-            app.bookmark(work, true)
-            app.bookmark(work, true)
+            app.addBookmark(BookmarkDraft(false))
+            app.addBookmark(BookmarkDraft(false))
             assertTrue(app.busy(work.key))
             assertTrue(app.shown(work).bookmarked)
             yield()

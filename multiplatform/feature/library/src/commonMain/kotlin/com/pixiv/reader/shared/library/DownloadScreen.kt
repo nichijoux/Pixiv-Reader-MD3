@@ -7,7 +7,6 @@ import com.pixiv.reader.core.common.download.downloadFormat
 import com.pixiv.reader.core.common.download.matchesDownloadQuery
 import com.pixiv.reader.core.ui.component.card.DownloadBadge
 import com.pixiv.reader.core.common.model.ListWindow
-import com.pixiv.reader.core.database.entity.ExportOpenMethod
 import com.pixiv.reader.feature.user.state.downloadFormats
 import com.pixiv.reader.feature.user.state.DownloadFilter
 import com.pixiv.reader.feature.user.ui.*
@@ -28,28 +27,6 @@ private fun DownloadListFilter.select(entries: List<Download>) =
         with(row.work) { matchesDownloadQuery(query, title, creator.name, creator.id, seriesTitle) }
     }
 
-private fun AppUi.openDownload(item: Download) {
-    val key = item.key
-    val file = item.files.firstOrNull()
-    val published = item.state == "done" && (key.format == "original" || !file.isNullOrBlank())
-    when (key.target.openMethod(published, localBooks)) {
-        ExportOpenMethod.IN_APP -> if (key.format != "original") {
-            navigate(Destination.Reader(key.id, requireNotNull(file), item.work.title))
-        } else runTask(Res.string.downloads_open_failed) {
-            val pages = item.imagePages()
-            if (pages.missing) {
-                message(Res.string.offline_image_missing)
-                return@runTask
-            }
-            val slot = library.position(key.id, key.imageSource)
-            val gallery = LocalGallery(item.owner, key.scope, pages)
-            navigate(Destination.Viewer(item.work, pages.restore(slot.coerceIn(0, Int.MAX_VALUE - 1) + 1), gallery))
-        }
-        ExportOpenMethod.NONE -> navigate(Destination.Detail(item.work))
-        ExportOpenMethod.SYSTEM -> runTask(Res.string.downloads_open_failed) { actions.openFile(requireNotNull(file)) }
-    }
-}
-
 @Composable
 fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -> Unit)?, () -> Unit) -> Unit) {
     val app = LocalApp.current
@@ -62,7 +39,7 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
     DownloadsPage(
         formats = formats,
         batches = batches,
-        onBack = app.back,
+        pages = app,
         onCancelBatch = { app.runTask { app.downloads.cancelBatch(it) } },
         onRetryBatch = { app.runTask { app.downloads.retryBatch(it) } },
         onDismissBatch = { app.runTask { app.downloads.dismissBatch(it) } },
@@ -84,7 +61,23 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
                 if (cancel) app.downloads.cancel(row.key, row) else app.downloads.forget(row.key, row)
             }
         },
-        onOpen = app::openDownload,
+        published = { it.state == "done" && (it.key.format == "original" || !it.files.firstOrNull().isNullOrBlank()) },
+        localBooks = localBooks,
+        seed = Download::work,
+        openBook = { app.navigate(Destination.Reader(it.key.id, it.files.first(), it.work.title)) },
+        openGallery = { item ->
+            app.runTask(Res.string.downloads_open_failed) {
+                val pages = item.imagePages()
+                if (pages.missing) {
+                    app.message(Res.string.offline_image_missing)
+                    return@runTask
+                }
+                val slot = app.library.position(item.key.id, item.key.imageSource)
+                val gallery = LocalGallery(item.owner, item.key.scope, pages)
+                app.navigate(Destination.Viewer(item.work, pages.restore(slot.coerceIn(0, Int.MAX_VALUE - 1) + 1), gallery))
+            }
+        },
+        openFile = { item -> app.runTask(Res.string.downloads_open_failed) { app.actions.openFile(item.files.first()) } },
         card = card,
     )
 }

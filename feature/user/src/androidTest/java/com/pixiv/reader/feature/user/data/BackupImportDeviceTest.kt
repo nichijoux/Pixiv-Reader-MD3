@@ -67,7 +67,7 @@ class BackupImportDeviceTest {
             val old = requireNotNull(actions.filter(FilterTarget.Tag("test-blue-42"), false))
             actions.refreshFilters()
             old.undo()
-            assertTrue(preferences.mutedTags.first().none { it.equals(tag.label, true) })
+            assertTrue(preferences.currentContent().second.tags.none { it.equals(tag.label, true) })
         } finally {
             actions.filter(tag, false)
             actions.filter(author, false)

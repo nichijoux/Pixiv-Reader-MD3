@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.follow.data
 
+import com.pixiv.reader.shared.WorkEntry
 import com.pixiv.reader.shared.BrowseCatalog
 import com.pixiv.reader.shared.window
 import com.pixiv.reader.core.common.config.FollowSortMode
@@ -212,20 +213,19 @@ fun <T> FollowSortMode.sortedAuthors(
     compareNames: (String, String) -> Int,
 ) = sortedUsers(users, { work(it)?.creator?.name.orEmpty() }, { work(it)?.date }, compareNames)
 
-class Following<T : Any>(
+class Following<T : WorkEntry>(
     catalog: BrowseCatalog<T>,
-    private val work: (T) -> Work,
     launch: (suspend () -> Unit) -> Job,
     authorLimit: Int,
     private val filterAuthors: Boolean = false,
 ) {
     private val list = Query(Feed.FOLLOWING_USERS)
     val authors = FollowAuthors<T>(
-        launch, { work(it).id },
+        launch, { it.work.id },
         fetch = { privateOnly, cursor -> catalog.fetch(list.copy(privateOnly = privateOnly), cursor).window() },
-        visible = if (filterAuthors) ({ rules, item -> rules.accepts(list, work(item)) }) else null,
+        visible = if (filterAuthors) ({ rules, item -> rules.accepts(list, item.work) }) else null,
     )
-    val rows = FollowRows(work)
+    val rows = FollowRows<T>()
     val session = FollowSession(launch, { author, rules -> rows.timeline(author, rules, catalog) }, authorLimit)
 
     fun select(rules: FeedFilter) {
@@ -234,17 +234,17 @@ class Following<T : Any>(
     }
 
     fun creators(items: List<T>, mode: FollowSortMode, compareNames: (String, String) -> Int) =
-        mode.sortedAuthors(items, work, compareNames).map { work(it).creator }
+        mode.sortedAuthors(items, WorkEntry::work, compareNames).map { it.work.creator }
 }
 
-class FollowRows<T : Any>(private val work: (T) -> Work) {
+class FollowRows<T : WorkEntry> {
     fun merge(illusts: List<T>, novels: List<T>) =
-        mergeFollowing(illusts, novels, { work(it).id }, { work(it).date })
+        mergeFollowing(illusts, novels, { it.work.id }, { it.work.date })
 
     fun filter(items: List<T>, type: FollowType, userId: Long?) =
-        items.followRows(type, userId, { work(it).isNovel }, { work(it).creator.id })
+        items.followRows(type, userId, { it.work.isNovel }, { it.work.creator.id })
 
-    fun key(item: T) = work(item).key
+    fun key(item: T) = item.work.key
 
     fun timeline(author: Long?, rules: FeedFilter, catalog: BrowseCatalog<T>) =
         timeline(author, rules) { query, cursor -> catalog.fetch(query, cursor).window() }
@@ -256,9 +256,9 @@ class FollowRows<T : Any>(private val work: (T) -> Work) {
         fetch: suspend (Query, String?) -> PageBatch<T>,
     ): FollowTimeline<T, T, T> {
         fun stream(query: Query, novel: Boolean) = FollowStream<T>(
-            { work(it).id },
+            { it.work.id },
             { item ->
-                val entry = work(item)
+                val entry = item.work
                 entry.id > 0L && (if (novel) entry.isNovel else entry.isImage) &&
                     (author == null || entry.creator.id == author) && rules.accepts(query, entry)
             },

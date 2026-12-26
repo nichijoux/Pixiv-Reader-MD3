@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.interaction.WorkBatch
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -19,8 +20,8 @@ internal fun BookmarkPager(state: BrowseState) {
     val app = LocalApp.current
     val q = state.query
     val account by app.accounts.state.collectAsState()
-    val prefs by app.library.preferences.collectAsState()
-    val rules = remember(prefs) { prefs.feedFilter(q) }
+
+    val rules = q.channelRules(LocalFeedFilter.current)
     val source = Triple(app.catalog, account.generation to account.connectionVersion, rules)
     val collection = remember(state, source) {
         state.bookmarks?.takeIf { state.bookmarkSource == source } ?: BookmarkCollection<Work>(
@@ -29,11 +30,7 @@ internal fun BookmarkPager(state: BrowseState) {
                 if (q.privateOnly) BookmarkRestrict.PRIVATE else BookmarkRestrict.PUBLIC,
                 q.text.ifBlank { null },
             ),
-            work = { it }, version = app::interactionVersion,
-            fetch = { query, cursor ->
-                app.catalog.fetch(query.feed(q), cursor).window()
-            },
-            save = { item, enabled, draft -> app.relations.save(item, enabled, draft).getOrThrow() },
+            base = q, catalog = app.catalog, relations = app.relations,
             accepts = { rules.accepts(q, it) },
         ).also { state.bookmarks = it; state.bookmarkSource = source }
     }
@@ -47,9 +44,7 @@ internal fun BookmarkPager(state: BrowseState) {
     val undo = stringResource(Res.string.action_undo)
     key(collection) {
         BookmarkScreen(
-            collection, scope, batch, app.back,
-            onOpen = app::openWork,
-            loadTags = app.catalog::bookmarkTags,
+            collection, scope, batch, desktopCards(),
             removed = { notices?.show(removed, NotificationType.Info, undo, it) },
             failed = { app.failure(it) },
             report = { _, result ->
@@ -65,8 +60,6 @@ internal fun BookmarkPager(state: BrowseState) {
                     WorkDetail(current, close = close, onRelated = { current = it })
                 }
             },
-        ) { row, _, modifier, checked, toggle, open, favorite ->
-            FeedCard(row, prefs, checked, toggle, { open() }, modifier, favorite = favorite)
-        }
+        )
     }
 }

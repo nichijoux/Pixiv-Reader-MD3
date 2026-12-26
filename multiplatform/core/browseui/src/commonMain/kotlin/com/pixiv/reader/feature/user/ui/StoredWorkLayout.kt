@@ -1,10 +1,11 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.shared.WorkEntry
+import com.pixiv.reader.core.ui.component.layout.WorkPane
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.Work
-import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.list.FeedPage
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,6 @@ import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.Overlay
-import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
@@ -43,22 +43,23 @@ import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
 @Composable
-fun <T, D : Any> StoredWorkLayout(
+fun <T : WorkEntry, D : Any> StoredWorkLayout(
     items: StoredItems<T>,
-    pane: PaneSelection<D>,
+    pane: WorkPane<D>,
     selectedId: (D) -> Long?,
-    onBack: () -> Unit,
     detail: @Composable (D) -> Unit,
     initialType: String = "",
     onSelect: (HistoryFilter) -> Unit = {},
-    pages: PageActions,
-    preview: (Work, WorkPaneKind) -> D,
+    cards: WorkCards<T, *>,
+    bookmarkUnknown: (Work) -> Unit,
+    onPreview: (Work) -> Unit = {},
+    bookTag: ((String) -> Unit)? = null,
+    bookSeries: (Long) -> Unit = cards.pages::openSeries,
     feed: @Composable (HistoryFilter, StateFlow<List<T>>) -> FeedPage<T>,
     grid: (HistoryFilter) -> LazyStaggeredGridState? = { null },
     list: (HistoryFilter) -> LazyListState? = { null },
     refresh: ((HistoryFilter) -> Unit)? = null,
     filter: ContentFilterConfig = ContentFilterConfig(),
-    card: @Composable (T, List<T>, Modifier, (Work) -> Unit) -> Unit,
 ) {
     val tabs = items.tabs
     val pager = rememberPagerState(tabs.indexOfFirst { it.targetType == initialType }.coerceAtLeast(0)) { tabs.size }
@@ -70,10 +71,10 @@ fun <T, D : Any> StoredWorkLayout(
     LaunchedEffect(page, selected) {
         if (selected == null) return@LaunchedEffect
         val id = selectedId(selected) ?: return@LaunchedEffect
-        page.awaitRemovalOf(id) { items.work(it).id }
+        page.awaitRemovalOf(id) { it.work.id }
         if (pane.selected === selected) pane.close()
     }
-    val back = detailPaneBackAction(selected, onBack)
+    val back = detailPaneBackAction(selected, cards.pages.back)
     val title = stringResource(if (items.later) Res.string.read_later_title else Res.string.history_title)
     Scaffold(
         topBar = {
@@ -108,12 +109,12 @@ fun <T, D : Any> StoredWorkLayout(
                     val current = feed(tab, items.page(tab))
                     val images = tab == HistoryFilter.ILLUST
                     WorkFeed(
-                        page = current.state, key = { items.work(it).key },
+                        page = current.state, key = { it.work.key },
                         images = images, novels = tab == HistoryFilter.NOVEL,
                         grid = grid(tab), list = list(tab), pinch = images && refresh != null,
-                        contentType = { items.work(it).kind },
+                        contentType = { it.work.kind },
                         filterKey = filter, visible = if (!images || !filter.isActive) null else ({ row ->
-                            val work = items.work(row)
+                            val work = row.work
                             filter.acceptsWork(work.adult, work.ai)
                         }),
                         onRetry = current.retry, onLoadMore = current.more, refreshing = current.refreshing,
@@ -124,7 +125,13 @@ fun <T, D : Any> StoredWorkLayout(
                             StoredEmpty(tab.empty(items.later), items.later, images, if (items.later) Modifier else scroll)
                         },
                     ) { row, visible, modifier ->
-                        card(row, visible, modifier) { pane.openWork(it, enabled, pages, preview = preview) }
+                        cards.Card(
+                            row, modifier, { visible }, unknown = bookmarkUnknown,
+                            tag = bookTag.takeIf { row.work.isNovel }, series = bookSeries,
+                        ) { work ->
+                            if (enabled && (work.isImage || work.isNovel)) onPreview(work)
+                            pane.openWork(work, enabled, cards.pages)
+                        }
                     }
                 }
             }

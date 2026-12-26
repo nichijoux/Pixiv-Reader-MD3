@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.reader.ui
 
+import com.pixiv.reader.core.ui.component.detail.ReadingControls
+import com.pixiv.reader.core.common.config.Tour
+import com.pixiv.reader.shared.design.LocalReaderTours
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Work
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -23,22 +28,34 @@ import com.pixiv.reader.shared.design.BackHandler
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
+// Android 在 ViewModel 清理时关闭会话，窗口页面则在离开组合时释放。
+@Composable
+fun ReaderSession<*>.readingState(toEnd: Boolean, closeOnExit: Boolean): ReaderLoadState {
+    LaunchedEffect(this, toEnd) { load(toEnd) }
+    DisposableEffect(this) {
+        onDispose {
+            translation.stop()
+            flush()
+            if (closeOnExit) close()
+        }
+    }
+    return state.collectAsState().value
+}
+
 @Composable
 fun ReaderSurface(
     session: ReaderSession<*>,
+    loadState: ReaderLoadState,
+    pages: PageActions,
     prefs: ReaderPrefsState,
     family: FontFamily,
     systemLanguage: String,
-    bookmarked: Boolean,
-    watched: Boolean?,
-    showHints: Boolean,
-    onDismissHint: () -> Unit,
-    onBack: () -> Unit,
-    onOpenChapter: (ReaderTocItem, Boolean) -> Unit,
+    controls: ReadingControls,
+    defaultPrivate: () -> Boolean,
     onOpenImage: (String) -> Unit,
-    onOpenDetail: (() -> Unit)?,
-    onBookmark: () -> Unit,
-    onWatch: () -> Unit,
+    shown: (Work) -> Work = { it },
+    localDetail: Boolean = false,
+    requireWatchLookup: Boolean = false,
     onImportFont: () -> Unit,
     onClearFont: () -> Unit,
     onLayoutFailure: (Exception) -> Unit,
@@ -46,9 +63,19 @@ fun ReaderSurface(
     keyboardWindow: Boolean = false,
     overlay: @Composable BoxScope.(controls: Boolean, hints: Boolean) -> Unit = { _, _ -> },
 ) {
-    val loadState by session.state.collectAsState()
     val book = (loadState as? ReaderLoadState.Ready)?.book
     val document = book?.document
+    val tours = LocalReaderTours.current
+    val work = session.onlineWork(book)?.let(shown)
+    val watched by session.watched.collectAsState()
+    val actions = controls.reading(work, watched, defaultPrivate, session::online, requireWatchLookup)
+    val onBack = pages.back
+    val openDetail: (() -> Unit)? = if (book != null && session.novelId > 0 && (work != null || localDetail)) {
+        { pages.openNovelFromReader(session.novelId, work) }
+    } else null
+    fun onOpenChapter(item: ReaderTocItem, atEnd: Boolean) {
+        if (!session.offline && item.novelId > 0) pages.replaceReader(item.novelId, atEnd, item.title)
+    }
     val displayDocument by session.display.collectAsState()
     val translationSession = session.translation
     val translation by translationSession.state.collectAsState()
@@ -225,16 +252,16 @@ fun ReaderSurface(
                 themeColors = themeColors,
                 title = book?.title ?: stringResource(Res.string.reader_title_default),
                 isOffline = session.offline,
-                isBookmarked = bookmarked,
+                isBookmarked = actions.bookmarked,
                 isMarked = markState.isOn,
                 markerLookup = markerLookup,
-                isWatchlisted = watched == true,
-                canWatch = watched != null && (book?.seriesId ?: 0) > 0,
+                isWatchlisted = actions.watching == true,
+                canWatch = actions.watching != null && (book?.seriesId ?: 0) > 0,
                 onBack = onBack,
-                onOpenDetail = onOpenDetail,
-                onToggleBookmark = onBookmark,
+                onOpenDetail = openDetail,
+                onToggleBookmark = actions.bookmark,
                 onToggleMark = session::toggleMark,
-                onToggleWatchlist = onWatch,
+                onToggleWatchlist = actions.watch,
                 translating = translation.enabled,
                 onTranslation = if (book == null) null else {
                     {
@@ -320,9 +347,9 @@ fun ReaderSurface(
         }
 
         ReaderGestureHud(gestures)
-        val showGestureHint = showHints && !translation.enabled && !confirmingTranslation &&
+        val showGestureHint = tours.visible(Tour.READER) && !translation.enabled && !confirmingTranslation &&
             book != null && displayDocument != null && activePanel == null && !confirmClearFont && !barsVisible
-        ReaderGestureHints(showGestureHint, prefs, themeColors, onDismissHint)
+        ReaderGestureHints(showGestureHint, prefs, themeColors) { tours.finish(Tour.READER) }
         overlay(controlsVisible, showGestureHint)
     }
 

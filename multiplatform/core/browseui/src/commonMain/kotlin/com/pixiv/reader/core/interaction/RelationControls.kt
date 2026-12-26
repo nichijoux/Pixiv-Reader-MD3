@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.interaction
 
+import com.pixiv.reader.core.ui.component.detail.ReadingActions
+import com.pixiv.reader.core.ui.component.detail.ReadingControls
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,7 +23,7 @@ class RelationControls(
     private val showSuccess: Boolean = true,
     private val failure: (Throwable) -> Unit,
     private val notify: (AppNotice) -> Unit,
-) {
+) : ReadingControls {
     fun submit(
         current: () -> Boolean = { true },
         failed: (Throwable) -> Unit = failure,
@@ -74,12 +76,12 @@ class RelationControls(
     }
 
     @Composable
-    fun reading(
+    override fun reading(
         work: Work?,
         initialWatch: Boolean?,
         defaultPrivate: () -> Boolean,
         current: () -> Boolean,
-        requireWatchLookup: Boolean = false,
+        requireWatchLookup: Boolean,
     ): ReadingActions {
         val marks by relations.marks.collectAsState()
         val mark = work?.let { marks[it.blockKey] }
@@ -129,10 +131,3 @@ class RelationControls(
         }
     }
 }
-
-class ReadingActions(
-    val bookmarked: Boolean,
-    val watching: Boolean?,
-    val bookmark: () -> Unit,
-    val watch: () -> Unit,
-)

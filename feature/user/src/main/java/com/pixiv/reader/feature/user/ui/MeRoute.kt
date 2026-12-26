@@ -2,7 +2,6 @@ package com.pixiv.reader.feature.user.ui
 
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -56,6 +55,7 @@ fun MeRoute(
         settingsPane = { category, close ->
             MeSettingsRoute(
                 category = category,
+                pages = pages,
                 embedded = true,
                 viewModel = viewModel,
                 onBack = close,
@@ -64,26 +64,21 @@ fun MeRoute(
                     onReplayTour()
                 },
                 onApplyWallpaperNow = onApplyWallpaperNow,
-                onOpenBlocked = pages::openBlocked,
-                onOpenDisclaimer = pages::openDisclaimer,
                 onOpenAppearanceSetup = onOpenAppearanceSetup,
             )
         },
         settingsSummary = { category ->
-            val device by viewModel.settings.collectAsStateWithLifecycle()
             settingsSummary(
-                category, device.values, viewModel.versionName,
+                category, viewModel.versionName,
                 translation = { viewModel.translations.settings.collectAsStateWithLifecycle().value },
                 storage = viewModel.storage,
-                directory = {
+                directory = { directory ->
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.storage.refreshPreview() }
-                    rememberExportDirName(device.novelExportDir)
+                    rememberExportDirName(directory)
                 },
                 wallpaperOff = {
-                    stringResource(R.string.me_settings_desktop_summary_widget, widgetSourceLabel(device.values.widgetSource))
+                    stringResource(R.string.me_settings_desktop_summary_widget, widgetSourceLabel(it.widgetSource))
                 },
-                appLock = device.appLockEnabled,
-                privacyScreen = device.privacyScreenEnabled,
             )
         },
         snackbarHost = {

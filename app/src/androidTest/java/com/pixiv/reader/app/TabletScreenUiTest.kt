@@ -1,5 +1,11 @@
 package com.pixiv.reader.app
 
+import androidx.compose.ui.res.stringResource
+import com.pixiv.reader.core.ui.component.rememberApplicationIcon
+import com.pixiv.reader.feature.auth.LoginSession
+import kotlinx.coroutines.awaitCancellation
+import com.pixiv.reader.core.ui.component.card.illustCards
+import com.pixiv.reader.shared.Destination
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.detail.state.DetailSnapshot
 import com.pixiv.reader.core.common.model.PageSnapshot
@@ -84,7 +90,7 @@ import com.pixiv.reader.core.common.model.ComicDetails
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.ui.R as UiR
-import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
+import com.pixiv.reader.feature.illust.IllustDetailPage
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPagingState
 import com.pixiv.reader.core.ui.component.detail.rememberIllustDetailPagingState
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
@@ -103,8 +109,7 @@ import com.pixiv.reader.core.ui.component.list.FilteredAutoLoadMoreEffect
 import com.pixiv.reader.core.ui.component.text.CaptionTranslation
 import com.pixiv.reader.core.ui.component.text.LocalTextTranslator
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
-import com.pixiv.reader.feature.auth.AuthUiState
-import com.pixiv.reader.feature.auth.LoginScreen
+import com.pixiv.reader.feature.auth.LoginForm
 import com.pixiv.reader.feature.auth.R as AuthR
 import com.pixiv.reader.feature.bookmark.BookmarkPages
 import com.pixiv.reader.feature.bookmark.BookmarkRestrict
@@ -896,9 +901,12 @@ class TabletScreenUiTest {
         var width by mutableIntStateOf(TabletSceneData.WIDTH)
         screen {
             Box(Modifier.wrapContentSize().width(width.dp)) {
-                LoginScreen(
+                val scope = rememberCoroutineScope()
+                val login = remember { LoginSession<UiMessage>(scope, { true }) { throw it } }
+                login.LoginForm(
+                    appIcon = rememberApplicationIcon(), errorText = { stringResource(it.res) },
                     onNetwork = { networkOpened = true }, onClose = null, savedAccounts = emptyList(),
-                    onSwitch = {}, onToken = {}, uiState = AuthUiState.Idle, onLogin = {}, onRegister = {}, onDismissError = {},
+                    onSwitch = {}, onToken = { null }, onAuthorize = { null },
                 )
             }
         }
@@ -923,17 +931,31 @@ class TabletScreenUiTest {
     }
 
     @Test fun loginPreservesAccountActionsAndBlocksResubmission() {
-        var state by mutableStateOf<AuthUiState<UiMessage>>(AuthUiState.Error(UiMessage(AuthR.string.auth_error_network)))
         val events = mutableListOf<String>()
         screen {
-            LoginScreen(
-                onNetwork = {}, onClose = null, savedAccounts = listOf(User(7L, "Alice")),
+            val scope = rememberCoroutineScope()
+            val login = remember {
+                LoginSession<UiMessage>(scope, { true }) { throw it }.also {
+                    it.reject(UiMessage(AuthR.string.auth_error_network))
+                }
+            }
+            login.LoginForm(
+                appIcon = rememberApplicationIcon(), errorText = { stringResource(it.res, *it.args.toTypedArray()) },
+                onNetwork = {}, onClose = null, savedAccounts = listOf(7L to "Alice"),
                 onSwitch = { events += "switch:$it" },
-                onToken = { events += "token" },
-                uiState = state,
-                onLogin = { events += "login"; state = AuthUiState.Loading },
-                onRegister = { events += "register" },
-                onDismissError = { state = AuthUiState.Idle },
+                onToken = {
+                    events += "token"
+                    null
+                },
+                onAuthorize = { create ->
+                    if (create) {
+                        events += "register"
+                        null
+                    } else {
+                        events += "login"
+                        awaitCancellation()
+                    }
+                },
             )
         }
         compose.onNodeWithText("网络错误，请检查网络").assertIsDisplayed()
@@ -1151,10 +1173,14 @@ class TabletScreenUiTest {
             translate = { _, _, _ -> error("样例不发起翻译请求") }, openBrowser = { _, _ -> error("样例不打开浏览器") },
         )
         var selected by mutableLongStateOf(0L)
+        var viewerPage = -1
+        val navigation = PageActions {
+            if (it is Destination.Detail) selected = it.work.id
+            if (it is Destination.Viewer) viewerPage = it.page
+        }
         var route = ""
         var style by mutableStateOf(BottomNavBarStyle.DOCKED)
         lateinit var paging: IllustDetailPagingState
-        var viewerPage = -1
         var bookmarkEdits = 0
         var comments = 0
         screen(dark) {
@@ -1172,8 +1198,13 @@ class TabletScreenUiTest {
                             AdaptiveContentBox(maxWidth = width) {
                                 Column(Modifier.fillMaxSize()) {
                                     HomeFeedChips(0, {}, data.topics, { it }, { it }, {})
-                                    IllustWaterfallGrid(works, { selected = it }, {}, false, false,
-                                        onToggleFavorite = { _, _ -> }, onTagClick = {}, pinchToToggleCompactCard = true)
+                                    val cards = illustCards(navigation)
+                                    IllustWaterfallGrid(
+                                        PagedUiState(works, false, false, false, null), Illust::id, {},
+                                        contentType = { if (it.isGif()) "ugoira" else "illust" },
+                                    ) { item, rows ->
+                                        cards.Card(item, visible = { rows }, favorite = { _, _ -> }, tag = {})
+                                    }
                                 }
                             }
                         },
@@ -1188,17 +1219,17 @@ class TabletScreenUiTest {
                             LocalTextTranslator provides translation,
                             LocalBottomNavBarStyle provides style,
                         ) {
-                            IllustDetailContent(
+                            IllustDetailPage(
                                 state = DetailSnapshot(current.id, "illust", current, current.detailWork(), loading = false, pages = pages),
                                 controls = DetailControls(
                                     bookmarked = false, bookmarking = false, privateOnly = false, followed = false,
                                     following = true, watch = ToggleUiState.OFF, follow = {}, toggleWatch = {},
                                     bookmark = { error("长按误触收藏") }, edit = { bookmarkEdits++ },
                                 ),
-                                ugoiraLoader = null, related = PageSnapshot(works.drop(1), hasPage = true),
-                                paging = state,
-                                onOpenViewer = { viewerPage = it }, onOpenUser = {}, onOpenIllust = {}, onSearchTag = {},
-                                onDownload = {}, onOpenComments = { comments++ },
+                                seed = null, cards = illustCards(navigation), related = PageSnapshot(works.drop(1), hasPage = true),
+                                paging = state, onBack = null, onOpenIllust = {}, onSearchTag = {},
+                                onRetry = {}, onRetryRelated = {}, onLoadMoreRelated = {},
+                                onDownload = {}, onComments = { comments++ },
                             )
                         }
                     }

@@ -1,7 +1,7 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import androidx.compose.runtime.*
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.model.RankingSession
 import com.pixiv.reader.core.ranking.ui.*
 import com.pixiv.reader.shared.*
@@ -12,9 +12,9 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 private fun rememberRankings(state: BrowseState): RankingSession<Work> {
     val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
+
     val base = state.initial
-    val rules = remember(prefs, base) { prefs.feedFilter(base) }
+    val rules = base.channelRules(LocalFeedFilter.current)
     val session = remember(state, app.catalog, rules) {
         val source = app.catalog to rules
         val old = state.rankings
@@ -33,25 +33,20 @@ private fun rememberRankings(state: BrowseState): RankingSession<Work> {
             }
         }
     }
-    LaunchedEffect(session, prefs.novelDefaultLanguage) {
-        session.defaultLanguage(NovelLanguageFilter.from(prefs.novelDefaultLanguage))
-    }
+    val language = LocalFeedFilter.current.language
+    LaunchedEffect(session, language) { session.defaultLanguage(language) }
     return session
 }
 
 @Composable
 internal fun RankingPane(state: BrowseState) {
-    val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
     val session = rememberRankings(state)
     key(session) {
         RankingPage(
-            session, state.pane, app.back, work = { it }, preview = { it }, onOpen = app::openWork,
+            session, state.pane, desktopCards(state.selection),
             detail = { WorkDetail(it, close = state.pane::close, onRelated = state.pane::replace) },
             errorText = stringResource(Res.string.load_more_failed_retry),
             onQuery = { mode, date -> state.choose(state.query.copy(sort = mode, date = date.orEmpty())) },
-        ) { item, rank, open, _ ->
-            FeedCard(item, prefs, state.selection?.key == item.key, null, { open() }, rank = rank)
-        }
+        )
     }
 }

@@ -31,8 +31,7 @@ internal fun WorkDetailPaneSlot(
         IllustDetailWithCommentsPane(
             selectedId = target.id,
             placeholder = stringResource(com.pixiv.reader.feature.home.R.string.home_pane_placeholder),
-            onOpenUser = navigator::openUser,
-            onOpenViewer = navigator::openViewer,
+            pages = navigator,
             onSearchTag = onSearchTag ?: navigator::searchIllustTag,
             onOpenBookmarkUsers = navigator::openBookmarkUsers,
         )
@@ -52,8 +51,7 @@ internal fun AppNavigator.NovelDetailPaneSlot(
         placeholder = stringResource(
             com.pixiv.reader.feature.novel.R.string.novel_ranking_preview_placeholder
         ),
-        onOpenReader = ::openReader,
-        onOpenUser = ::openUser,
+        pages = this,
         onOpenSeries = onOpenSeries,
         onSearchTag = onSearchTag,
         commentVm = commentVm,
@@ -76,7 +74,7 @@ internal fun AppNavigator.NovelSeriesPaneSlot(
         ),
         onOpenNovel = onOpenNovel,
         onOpenSeries = onOpenSeries,
-        onOpenUser = ::openUser,
+        pages = this,
         onOpenCover = ::openCover,
         onSearchTag = onSearchTag,
         viewModel = seriesVm,

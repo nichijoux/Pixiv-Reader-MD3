@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.core.common.parse.PixivUrlParser
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.detailPage
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.model.PageController
 import kotlinx.coroutines.CoroutineStart
@@ -11,12 +16,30 @@ import org.junit.Test
 
 class SearchSessionTest {
     @Test
+    fun tagKeepsTheRequestedTypeAndOpeningAWorkLeavesTheSearchIntact() = runBlocking {
+        val opened = mutableListOf<Destination>()
+        val pages = PageActions { opened += it }
+        val terms = mutableListOf<String>()
+        val session = SearchSession<String>(
+            launch = { task -> launch { task() } }, premium = false, dateRange = { null },
+            parseLink = PixivUrlParser::parse, suggest = { emptyList() },
+            source = { error("偏好恢复前不能请求网络") }, record = { terms += it },
+        )
+        session.submitInput(pages, " pixiv://tag/sky ", SearchType.NOVEL)
+        session.submitInput(pages, "pixiv://illust/8", SearchType.ILLUST)
+        assertEquals(listOf("sky"), terms)
+        assertEquals(SearchType.NOVEL, session.type.value)
+        assertEquals("sky", session.input.value.submitted)
+        assertEquals(listOf(detailPage(8, Kind.ILLUST)), opened)
+    }
+
+    @Test
     fun sameWordRetriesOnlySelectedTabAndFiltersKeepUserResults() = runBlocking {
         val calls = mutableListOf<Pair<SearchType, String>>()
         val pages = SearchType.entries.associateWith { PageController<String>() }
         val session = SearchSession(
             launch = { task -> launch(start = CoroutineStart.UNDISPATCHED) { task() } },
-            premium = false, dateRange = { null }, isLink = { false }, suggest = { emptyList() },
+            premium = false, dateRange = { null }, parseLink = { null }, suggest = { emptyList() },
             source = { plan ->
                 val page = pages.getValue(plan.type)
                 SearchPage(page) {

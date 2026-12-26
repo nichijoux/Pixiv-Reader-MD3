@@ -9,7 +9,6 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.network.model.PIXIV_MESSAGES_URL
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.datastore.DeviceSettings
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.network.session.NetworkSettings
@@ -66,10 +65,6 @@ class MeViewModel @Inject constructor(
     val networkSettings get() = repository.settings.form()
     fun saveNetwork(form: NetworkForm) = repository.applyNetwork(NetworkSettings(form))
     val translations = textTranslator.client
-    val settings = userPreferences.deviceSettings.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5_000), DeviceSettings(),
-    )
-
     val editor = SettingsEditor(libraryEdits.launch) { changes ->
         userPreferences.saveSettings(changes)
         if (changes.imageCacheLimit != null) {

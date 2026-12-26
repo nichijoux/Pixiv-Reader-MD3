@@ -1,8 +1,6 @@
 package com.pixiv.reader.core.network.favorite
 
 import com.pixiv.reader.shared.Work
-import com.pixiv.reader.shared.bookmarkWork
-import com.pixiv.reader.core.common.model.selectState
 import com.pixiv.reader.core.interaction.RemoteBlocks
 import com.pixiv.reader.core.interaction.WorkRelations
 import com.pixiv.reader.core.interaction.BookmarkDraft
@@ -43,29 +41,10 @@ class FavoriteActions private constructor(
 
     val defaultPrivate get() = defaultBookmarkRestrict == PixivConstants.RESTRICT_PRIVATE
     val remoteBlocks = RemoteBlocks(version)
-    val followedUsers = followStates.selectState { rows -> rows.mapValues { it.value.isOn } }
-    val illustBookmarks = bookmarkValues("illust:")
-    val novelBookmarks = bookmarkValues("novel:")
-
-    private fun bookmarkValues(prefix: String) = marks.selectState { rows ->
-        buildMap<Long, Boolean> {
-            rows.forEach { (key, mark) ->
-                if (key.startsWith(prefix)) mark.enabled?.let { put(key.substringAfter(':').toLong(), it) }
-            }
-        }
-    }
 
     suspend fun bookmarkDetail(id: Long, illust: Boolean): BookmarkDetail? = currentApi().readBookmark(id, !illust)
 
     suspend fun bookmarkFromRecord(work: Work) = bookmarkStored(work, defaultPrivate) { uid() > 0L }
-
-    fun setIllustBookmarkState(illustId: Long, isBookmarked: Boolean) =
-        initial(bookmarkWork(illustId, false), isBookmarked)
-
-    fun setNovelBookmarkState(novelId: Long, isBookmarked: Boolean) =
-        initial(bookmarkWork(novelId, true), isBookmarked)
-
-    fun setUserFollowState(userId: Long, isFollowed: Boolean) = follows.initial(userId, isFollowed)
 
     fun clearSessionOverrides() {
         clear()
@@ -73,45 +52,15 @@ class FavoriteActions private constructor(
         _sessionResets.update { it + 1 }
     }
 
-    suspend fun toggleIllustFavorite(
-        illustId: Long,
-        nowFavorite: Boolean,
+    suspend fun toggleFavorite(
+        work: Work,
+        enabled: Boolean,
         restrict: String = defaultBookmarkRestrict,
         tags: List<String> = emptyList(),
-        previous: Boolean = !nowFavorite,
     ): Result<Unit> = save(
-        bookmarkWork(illustId, false), nowFavorite, BookmarkDraft(restrict == PixivConstants.RESTRICT_PRIVATE, tags), previous,
+        work, enabled, BookmarkDraft(restrict == PixivConstants.RESTRICT_PRIVATE, tags), previous = !enabled,
     )
 
-    suspend fun toggleNovelFavorite(
-        novelId: Long,
-        nowFavorite: Boolean,
-        restrict: String = defaultBookmarkRestrict,
-        tags: List<String> = emptyList(),
-        previous: Boolean = !nowFavorite,
-    ): Result<Unit> = save(
-        bookmarkWork(novelId, true), nowFavorite, BookmarkDraft(restrict == PixivConstants.RESTRICT_PRIVATE, tags), previous,
-    )
-
-    suspend fun toggleFollowUser(
-        userId: Long,
-        nowFollowed: Boolean,
-        restrict: String = PixivConstants.RESTRICT_PUBLIC,
-    ): Result<Unit> = follow(userId, nowFollowed, restrict == PixivConstants.RESTRICT_PRIVATE)
-
-    suspend fun toggleMangaWatchlist(seriesId: Long, nowWatchlisted: Boolean) =
-        watch(seriesId, false, nowWatchlisted)
-
-    suspend fun toggleNovelWatchlist(seriesId: Long, nowWatchlisted: Boolean) =
-        watch(seriesId, true, nowWatchlisted)
-
-    fun toggleIllustFavoriteSilent(scope: CoroutineScope, illustId: Long, nowFavorite: Boolean) =
-        launchWrite(scope) { toggleIllustFavorite(illustId, nowFavorite) }
-
-    fun toggleNovelFavoriteSilent(scope: CoroutineScope, novelId: Long, nowFavorite: Boolean) =
-        launchWrite(scope) { toggleNovelFavorite(novelId, nowFavorite) }
-
-    fun toggleFollowUserSilent(scope: CoroutineScope, userId: Long, nowFollowed: Boolean) {
-        if (followStates.value[userId]?.inFlight != true) launchWrite(scope) { toggleFollowUser(userId, nowFollowed) }
-    }
+    fun toggleFavoriteSilent(scope: CoroutineScope, work: Work, enabled: Boolean) =
+        launchWrite(scope) { toggleFavorite(work, enabled) }
 }

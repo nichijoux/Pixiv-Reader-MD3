@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.core.ui.component.layout.Overlay
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.shared.WorkEntry
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +46,6 @@ import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.layout.FeedPager
-import com.pixiv.reader.core.ui.component.layout.WorkDetailOverlay
 import com.pixiv.reader.core.ui.component.layout.WorkDetailState
 import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
@@ -53,13 +55,11 @@ import com.pixiv.reader.shared.resources.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T : Any> BookmarkScreen(
+fun <T : WorkEntry> BookmarkScreen(
     collection: BookmarkCollection<T>,
     scope: CoroutineScope,
     batch: WorkBatch,
-    onBack: () -> Unit,
-    onOpen: (T) -> Unit,
-    loadTags: suspend (Boolean, Boolean) -> List<String>,
+    cards: WorkCards<T, *>,
     removed: (() -> Unit) -> Unit,
     failed: (Throwable) -> Unit,
     report: suspend (BatchOperation, BatchResult<Long>) -> Unit,
@@ -72,7 +72,6 @@ fun <T : Any> BookmarkScreen(
     downloadHint: String? = null,
     grid: LazyStaggeredGridState? = null,
     list: LazyListState? = null,
-    card: @Composable (T, List<T>, Modifier, Boolean, (() -> Unit)?, () -> Unit, (Boolean) -> Unit) -> Unit,
 ) {
     val query by collection.query.collectAsState()
     val revision by collection.revision.collectAsState()
@@ -81,7 +80,7 @@ fun <T : Any> BookmarkScreen(
     val frame by key(page) { page.state.collectAsState() }
     val targets = remember(frame.items, visible) {
         val items = visible?.let { frame.items.filter(it) } ?: frame.items
-        items.associateBy { collection.work(it).id }
+        items.associateBy { it.work.id }
     }
     var selection by remember(query) { mutableStateOf<PageSelection<Long>?>(null) }
     val active = selection
@@ -90,15 +89,14 @@ fun <T : Any> BookmarkScreen(
     LaunchedEffect(detail.selected, targets) {
         if (frame.hasPage) detail.closeIfMissing(targets.keys)
     }
-    val open: (Long) -> Unit = { id -> targets[id]?.let(onOpen) }
     BookmarkScaffold(
         detail, active != null, showFilters && targets.isNotEmpty(),
         onSelectionChange = { selection = if (it) PageSelection() else null },
-        onBack, open, open, notifications,
+        cards.pages.back, notifications,
         detailPane = { detailPane(it, targets[it.id], detail::close) },
-    ) { openIllust, openNovel ->
+    ) { dual ->
         BookmarkPages(
-            query, collection::select, active != null, loadTags, revision, showFilters,
+            query, collection::select, active != null, collection::tags, revision, showFilters,
             selectionBar = { tags ->
                 if (active != null) {
                     fun submit(action: BatchOperation, ids: Set<Long>, draft: BookmarkDraft) {
@@ -114,7 +112,7 @@ fun <T : Any> BookmarkScreen(
                     }
                     BookmarkBatchBar(
                         active, targets.keys, query, query.privateOnly,
-                        loadTags = { if (it == query.privateOnly && tags.isNotEmpty()) tags else loadTags(query.novel, it) },
+                        loadTags = { if (it == query.privateOnly && tags.isNotEmpty()) tags else collection.tags(query.novel, it) },
                         leave = ::leave, batch = batch, downloadHint = downloadHint,
                         onDownload = when {
                             download != null -> { ids -> submit(BatchOperation.DOWNLOAD, ids, BookmarkDraft(false)) }
@@ -138,15 +136,17 @@ fun <T : Any> BookmarkScreen(
             RefreshHapticEffect(window.refreshing)
             PullToRefreshBox(window.refreshing, retry, Modifier.fillMaxSize()) {
                 BookmarkResults(
-                    filter, feed, { collection.work(it).id }, active.takeIf { current },
+                    filter, feed, { it.work.id }, active.takeIf { current },
                     { collection.select(query.copy(tag = null)) }, visible, grid, list,
                 ) { item, rows, modifier, checked, toggle ->
-                    val work = collection.work(item)
-                    card(item, rows, modifier, checked, toggle, {
-                        if (work.isNovel) openNovel(work.id) else openIllust(work.id)
-                    }) { enabled ->
-                        collection.toggle(scope, item, enabled, removed, failed)
-                    }
+                    val work = item.work
+                    cards.Card(
+                        item, modifier, { rows }, checked, toggle,
+                        favorite = { _, enabled -> collection.toggle(scope, item, enabled, removed, failed) },
+                        open = {
+                            targets[work.id]?.let { target -> detail.openWork(target.work, dual, cards.pages) }
+                        },
+                    )
                 }
             }
         }
@@ -160,11 +160,9 @@ private fun BookmarkScaffold(
     hasVisible: Boolean,
     onSelectionChange: (Boolean) -> Unit,
     onBack: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenNovel: (Long) -> Unit,
     notifications: @Composable (Modifier) -> Unit,
     detailPane: @Composable (WorkDetailTarget) -> Unit,
-    content: @Composable ColumnScope.(openIllust: (Long) -> Unit, openNovel: (Long) -> Unit) -> Unit,
+    content: @Composable ColumnScope.(dual: Boolean) -> Unit,
 ) {
     BackHandler(enabled = selecting) { onSelectionChange(false) }
     Scaffold(
@@ -185,14 +183,8 @@ private fun BookmarkScaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
-        WorkDetailOverlay(
-            state = detail,
-            onOpenIllust = onOpenIllust,
-            onOpenNovel = onOpenNovel,
-            detailPane = detailPane,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-        ) { openIllust, openNovel ->
-            Column(Modifier.fillMaxSize()) { content(openIllust, openNovel) }
+        detail.Overlay(Modifier.padding(padding).consumeWindowInsets(padding), detailPane) { dual ->
+            Column(Modifier.fillMaxSize()) { content(dual) }
         }
     }
 }

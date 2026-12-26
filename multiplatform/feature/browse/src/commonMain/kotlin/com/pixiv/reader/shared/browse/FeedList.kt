@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.feature.user.ui.WorkFeed
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -12,9 +13,9 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun rememberFeedController(query: Query, prefs: Preferences, results: Results): FeedController {
+internal fun rememberFeedController(query: Query, results: Results): FeedController {
     val app = LocalApp.current
-    val filters = remember(query, prefs) { prefs.feedFilter(query) }
+    val filters = query.channelRules(LocalFeedFilter.current)
     return remember(query, app.catalog, filters, results) { results.controllerFor(app, query, filters) }
 }
 
@@ -37,8 +38,7 @@ internal fun FeedList(
     modifier: Modifier = Modifier,
     empty: StringResource = Res.string.home_empty,
 ) {
-    val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
+    val cards = desktopCards(selected)
     val feed = catalogPage(query, results)
     val images = when (query.feed) {
         Feed.HOME, Feed.FOLLOWING, Feed.MANGA,
@@ -54,6 +54,6 @@ internal fun FeedList(
         refresh = { if (!feed.state.isLoading && !feed.state.isLoadingMore) results.refresh++ },
         empty = { scroll -> EmptyBox(stringResource(empty), scroll) },
     ) { work, _, item ->
-        FeedCard(work, prefs, selected?.key == work.key, null, open, item)
+        cards.Card(work, item, open = open)
     }
 }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.feature.user.state.StoredItems
 import com.pixiv.reader.core.common.model.selectState
 import androidx.compose.runtime.*
@@ -12,13 +13,13 @@ internal fun StoredWorksScreen(state: BrowseState) {
     val app = LocalApp.current
     val edits = app.rememberLibraryEdits()
     val later = state.initial.feed == Feed.LATER
-    val prefs by app.library.preferences.collectAsState()
-    val rules = remember(prefs, state) { prefs.feedFilter(state.initial) }
+
+    val rules = state.initial.channelRules(LocalFeedFilter.current)
     val scope = rememberCoroutineScope()
     fun query(type: String) = state.initial.copy(contentType = type)
     val items = remember(state, app, app.catalog, rules, edits) {
-        StoredItems(
-            scope, later, app.localActions, edits, { work: Work -> work },
+        StoredItems<Work>(
+            scope, later, app.localActions, edits,
             observe = { type ->
                 val q = query(type)
                 state.results(q).controllerFor(app, q, rules).pages.state.selectState { it.items }
@@ -32,12 +33,12 @@ internal fun StoredWorksScreen(state: BrowseState) {
         pane = state.pane,
         // 从详情继续浏览的相邻作品可能不在本地列表中，只监听由列表打开的那一项。
         selectedId = { work -> work.id.takeIf { work === opened } },
-        onBack = app.back,
         detail = { WorkDetail(it, state.pane::close, state.pane::replace) },
         initialType = state.query.contentType,
         onSelect = { state.choose(query(it.targetType)) },
-        pages = app,
-        preview = { work, _ -> work.also { opened = it } },
+        cards = desktopCards(state.selection),
+        bookmarkUnknown = { app.bookmarkStored(it, app.library.preferences.value.privateFavorites) },
+        onPreview = { opened = it },
         feed = { tab, _ ->
             val q = query(tab.targetType)
             catalogPage(q, state.results(q))
@@ -45,7 +46,5 @@ internal fun StoredWorksScreen(state: BrowseState) {
         grid = { state.results(query(it.targetType)).grid },
         list = { state.results(query(it.targetType)).list },
         refresh = { state.results(query(it.targetType)).refresh++ },
-    ) { work, _, modifier, open ->
-        FeedCard(work, prefs, state.selection?.key == work.key, null, open, modifier, stored = true)
-    }
+    )
 }

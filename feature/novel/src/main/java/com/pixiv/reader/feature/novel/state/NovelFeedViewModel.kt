@@ -1,7 +1,6 @@
 package com.pixiv.reader.feature.novel.state
 
 import com.pixiv.reader.core.network.session.PixivRepository
-import kotlinx.coroutines.flow.map
 import com.pixiv.reader.feature.watchlist.WatchlistSession
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
 import com.pixiv.reader.core.common.model.ChannelFeeds
@@ -10,7 +9,6 @@ import com.pixiv.reader.core.common.model.PageController
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.config.NovelChannel
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
@@ -26,10 +24,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.ui.state.pageBatch
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -56,7 +51,7 @@ class NovelFeedViewModel @Inject constructor(
     }
     val watches = WatchlistSession(
         viewModelScope, WatchlistSegment.NOVEL, fetch = client.catalog::watchlist,
-        overrides = { favoriteActions.watchlist(it).states }, resetUndo = favoriteActions::resetWatchUndo,
+        overrides = favoriteActions::watchStates, resetUndo = favoriteActions::resetWatchUndo,
         enrich = { ids, target, novel, refresh -> series.fillSeries(ids, target, novel, forceRefresh = refresh) },
         failed = { refreshFailed() },
     )
@@ -64,9 +59,6 @@ class NovelFeedViewModel @Inject constructor(
 
     val controls = relationControls(favoriteActions)
     val defaultPrivate get() = favoriteActions.defaultPrivate
-
-    val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.settings.map { it.novelLanguage }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelLanguageFilter.ALL)
 
     init {
         viewModelScope.launch { userPreferences.feedFilter.collect(channels::bind) }
@@ -76,6 +68,6 @@ class NovelFeedViewModel @Inject constructor(
         sendMessage(UiMessage(CoreR.string.core_msg_refresh_failed, type = MessageType.ERROR))
     }
 
-    /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */
+    // 初次定位要等落盘偏好就绪，避免打开默认页后再次切换。
     suspend fun loadDefaultTab() = NovelChannel.initial(userPreferences.settings.first().novelTab.value)
 }

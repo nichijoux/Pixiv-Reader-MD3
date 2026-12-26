@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.detail.state
 
+import com.pixiv.reader.shared.Page
+import com.pixiv.reader.core.network.novel.acceptsVolume
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.model.PageController
@@ -18,10 +20,12 @@ import kotlinx.coroutines.launch
 
 data class DetailSeries(val watching: Boolean?, val preview: List<Work> = emptyList()) {
     fun visible(rules: FeedFilter) = preview.filter { book ->
-        book.isNovel && book.blockKey !in rules.blockedWorks &&
-            rules.accepts(book.adult, book.ai, book.muted, book.creator.id, book.tags) { it }
+        book.isNovel && rules.acceptsVolume(book)
     }
 }
+
+fun Page<Work>.seriesPreview(novel: Boolean) =
+    DetailSeries(watched, if (novel) items.distinctBy(Work::id) else emptyList())
 
 data class DetailSnapshot<T : Any>(
     val id: Long,

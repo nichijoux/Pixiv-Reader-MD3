@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.datastore
 
+import com.pixiv.reader.core.common.config.disclaimerConfirmed
 import com.pixiv.reader.feature.discover.state.ALL_SEARCH_TARGETS
 import com.pixiv.reader.feature.discover.state.AiFilter
 import com.pixiv.reader.feature.discover.state.SearchFilters
@@ -63,8 +64,6 @@ class UserPreferences @Inject constructor(
     }
 
     private fun <T> pref(key: Preferences.Key<T>, default: T): Flow<T> = data.map { it[key] ?: default }.distinctUntilChanged()
-    private fun lineListPref(key: Preferences.Key<String>): Flow<List<String>> =
-        pref(key, "").map { it.splitToSequence('\n').filter(String::isNotBlank).toList() }
     private suspend fun <T> setPref(key: Preferences.Key<T>, value: T) {
         context.dataStore.edit { it[key] = value }
     }
@@ -88,8 +87,6 @@ class UserPreferences @Inject constructor(
         tags = this[KEY_MUTED_TAGS].orEmpty().lines().filter(String::isNotBlank),
         commentRules = this[KEY_COMMENT_FILTER_RULES].orEmpty().lines().filter(String::isNotBlank),
     )
-
-    val localFilters = data.map { it.localFilters() }.distinctUntilChanged()
 
     private fun MutablePreferences.applyLocalFilters(change: (LocalFilters) -> LocalFilters) {
         val entries = this[KEY_BLOCKED_USERS].orEmpty()
@@ -171,10 +168,11 @@ class UserPreferences @Inject constructor(
             appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
             privacyScreenEnabled = prefs[KEY_PRIVACY_SCREEN_ENABLED] ?: false,
             novelExportDir = prefs[KEY_NOVEL_EXPORT_DIR].orEmpty(),
+            local = if (disclaimerConfirmed(prefs[KEY_DISCLAIMER_ACCEPTED_VERSION] ?: 0)) prefs.localFilters() else LocalFilters(),
         )
     }.distinctUntilChanged()
 
-    val settings = deviceSettings.map { it.values }.distinctUntilChanged()
+    val settings = data.map { SettingsSnapshot(it.settings()) }.distinctUntilChanged()
     private fun currentContent(prefs: Preferences) = SettingsSnapshot(prefs.settings()) to prefs.localFilters()
     suspend fun currentContent() = currentContent(data.first())
 
@@ -198,8 +196,21 @@ class UserPreferences @Inject constructor(
         }
         emitAll(data.map { it.seenTours(uid) }.distinctUntilChanged())
     }
-    val hotTags: Flow<List<String>> = lineListPref(KEY_HOT_TAGS)
-    val hotTagsUpdatedAt: Flow<Long> = pref(KEY_HOT_TAGS_AT, 0L)
+
+    suspend fun cachedHotTags(): List<String> {
+        val prefs = data.first()
+        val written = prefs[KEY_HOT_TAGS_AT] ?: return emptyList()
+        if (System.currentTimeMillis() - written >= HOT_TAGS_TTL_MS) return emptyList()
+        return prefs[KEY_HOT_TAGS].orEmpty().lines().filter(String::isNotBlank)
+    }
+
+    suspend fun setHotTags(value: List<String>) {
+        if (value.isEmpty()) return
+        context.dataStore.edit {
+            it[KEY_HOT_TAGS] = value.joinToString("\n")
+            it[KEY_HOT_TAGS_AT] = System.currentTimeMillis()
+        }
+    }
 
     /** 纯本地就地屏蔽集合，条目格式 `illust:123` / `novel:456`，不上报服务端。 */
     val blockedTargets: Flow<Set<String>> = pref(KEY_BLOCKED_TARGETS, emptySet())
@@ -310,8 +321,6 @@ class UserPreferences @Inject constructor(
         editStartup { it.editTours(uid, change) }
     }
 
-    suspend fun setHotTags(value: List<String>) = setPref(KEY_HOT_TAGS, value.joinToString("\n"))
-    suspend fun setHotTagsUpdatedAt(value: Long) = setPref(KEY_HOT_TAGS_AT, value)
     suspend fun setAppLockEnabled(value: Boolean) = editStartup { it[KEY_APP_LOCK_ENABLED] = value }
     suspend fun setPrivacyScreenEnabled(value: Boolean) = editStartup { it[KEY_PRIVACY_SCREEN_ENABLED] = value }
     suspend fun setNovelExportDir(value: String) = setPref(KEY_NOVEL_EXPORT_DIR, value)
@@ -417,6 +426,7 @@ class UserPreferences @Inject constructor(
         val KEY_VIEWER_VOLUME_KEY_PAGING = booleanPreferencesKey("viewer_volume_key_paging")
         val KEY_VIEWER_TAP_PAGING = booleanPreferencesKey("viewer_tap_paging")
         val KEY_FOLLOW_SORT_MODE = intPreferencesKey("follow_sort_mode")
+        const val HOT_TAGS_TTL_MS = 24L * 60 * 60 * 1000
         val KEY_HOT_TAGS = stringPreferencesKey("hot_tags")
         val KEY_HOT_TAGS_AT = longPreferencesKey("hot_tags_updated_at")
         val KEY_MUTED_TAGS = stringPreferencesKey("muted_tags")

@@ -1,13 +1,9 @@
 package com.pixiv.reader.core.ui.component.actions
 
-import androidx.compose.runtime.compositionLocalOf
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.model.NovelCardData
-
-/** 全局内容过滤偏好（安全模式隐藏 R-18 / 过滤 AI 生成作品），由 MainActivity 依 UserPreferences 注入。 */
-val LocalContentFilter = compositionLocalOf { ContentFilterConfig() }
 
 fun ContentFilterConfig.accepts(illust: Illust): Boolean =
     acceptsWork(isR18 = illust.isR18(), isAi = illust.isAi())

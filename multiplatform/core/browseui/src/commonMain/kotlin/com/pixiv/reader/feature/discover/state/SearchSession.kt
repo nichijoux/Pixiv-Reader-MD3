@@ -1,5 +1,15 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.parse.PixivLink
+import com.pixiv.reader.shared.WorkEntry
+import com.pixiv.reader.shared.accepts
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.destination
+import com.pixiv.reader.shared.searchTypeOrNull
 import com.pixiv.reader.shared.BrowseCatalog
 import com.pixiv.reader.shared.SearchOptions
 import com.pixiv.reader.shared.window
@@ -26,19 +36,40 @@ suspend fun <T> PageController<T>.loadMoreWhenSearchIsEmpty() {
     }
 }
 
-fun <T> BrowseCatalog<T>.searchPage(
-    plan: SearchPlan,
-    keyOf: (T) -> Any,
-    accepts: ((T) -> Boolean)? = null,
-): SearchPage<T> {
-    val query = plan.resultsQuery()
-    val page = PageController(accepts = accepts, keyOf = keyOf)
-    suspend fun load(cursor: String?) = fetch(query, cursor).window()
-    return SearchPage(page) {
-        page.first({ load(null) }, ::load)
-        // 有本地过滤时 PageWindow 已按可见项补拉。仅服务端过滤时沿用最后成功的游标。
-        if (accepts == null && plan.mode == SearchMode.PAGED) page.loadMoreWhenSearchIsEmpty()
-    }
+// 过滤条件变化时保留输入、已提交类型和筛选值，旧窗口的分页和联想请求不再回填。
+fun <T : WorkEntry> BrowseCatalog<T>.searchSession(
+    launch: (suspend () -> Unit) -> Job,
+    premium: Boolean,
+    dateRange: (String?) -> Pair<String?, String?>?,
+    parseLink: (String) -> PixivLink?,
+    resolve: (String) -> Destination? = { parseLink(it)?.destination() },
+    initial: Query? = null,
+    previous: SearchSession<T>? = null,
+    rules: FeedFilter? = null,
+    keyOf: (T) -> Any = { it.work.id },
+    record: (String) -> Unit = {},
+    persist: (SearchFilters) -> Unit = {},
+): SearchSession<T> {
+    val draft = previous?.input?.value ?: SearchInput().submit(initial?.text.orEmpty())
+    val type = previous?.type?.value ?: initial?.feed?.searchTypeOrNull() ?: SearchType.ILLUST
+    val filters = previous?.filters?.value ?: initial?.let { it.filters ?: SearchFilters() }
+    previous?.clear()
+    return SearchSession(
+        launch, premium, dateRange, parseLink = parseLink, resolve = resolve,
+        initialType = type, initialInput = draft, initialFilters = filters,
+        loadOptions = ::searchOptions, suggest = ::suggestions, record = record, persist = persist,
+        source = { plan ->
+            val query = plan.resultsQuery()
+            val accepts = rules?.let { filter -> { row: T -> filter.accepts(query, row.work) } }
+            val page = PageController(accepts = accepts, keyOf = keyOf)
+            suspend fun load(cursor: String?) = fetch(query, cursor).window()
+            SearchPage(page) {
+                page.first({ load(null) }, ::load)
+                // 本地过滤时 PageWindow 已按可见项补拉。仅服务端过滤时沿用最后成功的游标。
+                if (accepts == null && plan.mode == SearchMode.PAGED) page.loadMoreWhenSearchIsEmpty()
+            }
+        },
+    )
 }
 
 class SearchSession<T>(
@@ -46,7 +77,8 @@ class SearchSession<T>(
     val premium: Boolean,
     private val dateRange: (String?) -> Pair<String?, String?>?,
     private val source: (SearchPlan) -> SearchPage<T>,
-    private val isLink: (String) -> Boolean,
+    val parseLink: (String) -> PixivLink?,
+    private val resolve: (String) -> Destination? = { parseLink(it)?.destination() },
     private val suggest: suspend (String) -> List<String>,
     private val record: (String) -> Unit = {},
     private val persist: (SearchFilters) -> Unit = {},
@@ -128,7 +160,7 @@ class SearchSession<T>(
         draft.value = next
         cancelSuggestions()
         if (next.submitted == null) suggestion = launch {
-            val tags = next.suggestions(isLink(value), suggest)
+            val tags = next.suggestions(parseLink(value) != null, suggest)
             currentCoroutineContext().ensureActive()
             if (draft.value == next) matches.value = tags
         }
@@ -140,6 +172,25 @@ class SearchSession<T>(
         submitted.value = null
         exitSelection()
         tabs.values.forEach { it.reset() }
+    }
+
+    fun submitInput(
+        pages: PageActions,
+        input: String,
+        target: SearchType? = null,
+        filters: SearchFilters? = null,
+        beforeSearch: () -> Unit = {},
+    ) {
+        val word = input.trim()
+        val link = resolve(word)
+        val term = when {
+            link == null -> word
+            link is Destination.Listing && link.query.feed == Feed.SEARCH -> link.query.text
+            else -> return pages.navigate(link)
+        }
+        if (term.isBlank()) return
+        beforeSearch()
+        submit(term, target, filters)
     }
 
     fun submit(word: String, target: SearchType? = null, filters: SearchFilters? = null) {

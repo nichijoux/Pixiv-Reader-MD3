@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
+import com.pixiv.reader.shared.PageActions
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,7 +34,6 @@ import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
 import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.SystemBarsEffect
-import com.pixiv.reader.feature.reader.state.ReaderLoadState
 import com.pixiv.reader.feature.reader.state.ReaderViewModel
 import com.pixiv.reader.feature.reader.state.rememberReaderFontFamily
 import java.io.File
@@ -77,17 +76,14 @@ internal fun ReaderBrightnessEffect(level: Float) {
 
 @Composable
 fun ReaderRoute(
-    novelId: Long? = null,
-    onBack: () -> Unit,
-    onOpenNovel: (Long) -> Unit,
-    onOpenImage: (String) -> Unit = {},
+    pages: PageActions,
+    onOpenImage: (String) -> Unit,
     toEnd: Boolean = false,
-    onOpenNovelToEnd: (Long) -> Unit = onOpenNovel,
-    onOpenNovelDetail: ((Long) -> Unit)? = null,
+    localDetail: Boolean = false,
     viewModel: ReaderViewModel = hiltViewModel(),
 ) {
     val session = viewModel.session
-    val state by session.state.collectAsStateWithLifecycle()
+    val state = session.readingState(toEnd, closeOnExit = false)
     val stored by session.prefs.collectAsStateWithLifecycle()
     val customFont = remember(stored.customFontPath) {
         stored.customFontPath.takeIf { it.isNotBlank() }?.let {
@@ -96,16 +92,8 @@ fun ReaderRoute(
         }
     }
     val prefs = remember(stored, customFont) { stored.forDisplay(customFont != null) }
-    val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
-
-    val initialWatch by session.watched.collectAsStateWithLifecycle()
-    val actions = viewModel.controls.reading(
-        session.onlineWork((state as? ReaderLoadState.Ready)?.book), initialWatch,
-        { viewModel.defaultPrivate }, session::online,
-    )
     val effectiveTheme = prefs.effectiveTheme(isSystemInDarkTheme())
     val notificationHostState = rememberNotificationHostState()
-    LaunchedEffect(session, toEnd) { session.load(toEnd) }
 
     val fontPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -122,35 +110,21 @@ fun ReaderRoute(
             }
         }
         lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            session.translation.stop()
-            session.flush()
-        }
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     SystemBarsEffect(darkIcons = effectiveTheme == ReaderThemeMode.DAY || effectiveTheme == ReaderThemeMode.PAPER)
     ReaderBrightnessEffect(prefs.brightness)
 
     ReaderSurface(
-        session = session,
+        session = session, loadState = state, pages = pages,
         prefs = prefs,
         family = rememberReaderFontFamily(prefs.fontFamily, customFont),
         systemLanguage = LocalConfiguration.current.locales[0].language,
-        bookmarked = actions.bookmarked,
-        watched = actions.watching,
-        showHints = !gestureHintComplete,
-        onDismissHint = viewModel::dismissGestureHint,
-        onBack = onBack,
-        onOpenChapter = { entry, atEnd ->
-            if (atEnd) onOpenNovelToEnd(entry.novelId) else onOpenNovel(entry.novelId)
-        },
+        controls = viewModel.controls,
+        defaultPrivate = { viewModel.defaultPrivate },
         onOpenImage = onOpenImage,
-        onOpenDetail = if (state is ReaderLoadState.Ready && novelId != null && novelId > 0L && onOpenNovelDetail != null) {
-            { onOpenNovelDetail(novelId) }
-        } else null,
-        onBookmark = actions.bookmark,
-        onWatch = actions.watch,
+        localDetail = localDetail,
         onImportFont = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) },
         onClearFont = viewModel::clearCustomFont,
         onLayoutFailure = { Log.w("ReaderPaginator", "排版失败", it) },

@@ -1,9 +1,8 @@
 package com.pixiv.reader.feature.novel.state
 
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.common.model.SeriesSession
 import com.pixiv.reader.core.common.model.SeriesRequestToken
-import com.pixiv.reader.core.common.model.SeriesBatch
-import com.pixiv.reader.core.network.model.seriesWork
 import com.pixiv.reader.core.common.model.squareCover
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -60,13 +59,8 @@ class NovelSeriesViewModel @Inject constructor(
             val author = work?.creator
             if (author != null && author.id > 0L) loadAuthorFollowState(author.id, token)
         },
-    ) { id, cursor ->
-        val page = series.novel(id, cursor)
-        SeriesBatch(
-            page.novel_series_detail?.seriesWork(id, novel = true), page.items, page.next_url,
-            page.novel_series_first_novel ?: page.items.firstOrNull(),
-        )
-    }
+        fetch = series::novel,
+    )
 
     private val requestGate get() = session.gate
     val exportState = records.exports(session.target.map { null to it })
@@ -80,8 +74,8 @@ class NovelSeriesViewModel @Inject constructor(
 
     fun switchTo(id: Long) = session.select(id, directory.rules.value)
 
-    fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
-        favoriteActions.toggleNovelFavoriteSilent(viewModelScope, novelId, nowFavorite)
+    fun toggleFavorite(work: Work, enabled: Boolean) =
+        favoriteActions.toggleFavoriteSilent(viewModelScope, work, enabled)
 
     private fun loadAuthorFollowState(userId: Long, request: SeriesRequestToken) {
         authorFollowJob?.cancel()
@@ -90,7 +84,7 @@ class NovelSeriesViewModel @Inject constructor(
                 val connected = favoriteActions.connectionCheck()
                 val followed = authors.followed(userId) ?: return@launch
                 if (!requestGate.isCurrent(request) || !connected()) return@launch
-                favoriteActions.setUserFollowState(userId, followed)
+                favoriteActions.follows.initial(userId, followed)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

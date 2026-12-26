@@ -20,7 +20,7 @@ class WatchlistViewModel @Inject constructor(
     val session = WatchlistSession(
         viewModelScope, WatchlistSegment.parse(savedStateHandle.get<String>("type")),
         fetch = client.catalog::watchlist,
-        overrides = { favoriteActions.watchlist(it).states }, resetUndo = favoriteActions::resetWatchUndo,
+        overrides = favoriteActions::watchStates, resetUndo = favoriteActions::resetWatchUndo,
         enrich = { ids, target, novel, refresh -> seriesRepository.fillSeries(ids, target, novel, 4, refresh) },
     )
 

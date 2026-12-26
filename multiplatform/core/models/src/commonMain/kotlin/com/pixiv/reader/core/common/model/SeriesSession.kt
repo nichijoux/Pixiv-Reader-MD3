@@ -1,8 +1,8 @@
 package com.pixiv.reader.core.common.model
 
+import com.pixiv.reader.shared.Page
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.network.novel.ChapterDirectory
-import com.pixiv.reader.core.network.novel.SeriesChapterPage
 import com.pixiv.reader.shared.Kind
 import com.pixiv.reader.shared.Work
 import kotlinx.coroutines.CoroutineScope
@@ -32,14 +32,6 @@ class SeriesRequestGate(initialSeriesId: Long) {
         token.seriesId == seriesId && token.generation == generation
 }
 
-class SeriesBatch<T>(
-    val detail: Work?,
-    val items: List<T>,
-    val next: String?,
-    val first: T? = items.firstOrNull(),
-    val watched: Boolean? = detail?.bookmarked,
-)
-
 /** 目录保存未过滤的完整分册，屏幕只持有当前可见窗口。换系列时同时作废表头、首图和续页。 */
 class SeriesSession<T : Any>(
     private val scope: CoroutineScope,
@@ -50,7 +42,7 @@ class SeriesSession<T : Any>(
     private val cover: (T) -> String?,
     private val directory: ChapterDirectory<T>? = null,
     private val bind: (Work?, SeriesRequestToken) -> Unit = { _, _ -> },
-    private val fetch: suspend (Long, String?) -> SeriesBatch<T>,
+    private val fetch: suspend (Long, String?) -> Page<T>,
 ) {
     val gate = SeriesRequestGate(initialId)
     private val selected = MutableStateFlow(initialId)
@@ -89,17 +81,15 @@ class SeriesSession<T : Any>(
             suspend fun page(cursor: String?): PageBatch<T> {
                 val result = fetch(id, cursor)
                 currentCoroutineContext().ensureActive()
-                val series = result.detail
+                val series = result.series
                 require(series == null || series.kind == Kind.SERIES && series.id == id && series.novelSeries == novel)
                 if (cursor == null && gate.isCurrent(token)) {
-                    directory?.rememberFirstPage(id, SeriesChapterPage(
-                        result.items, result.next, series?.pageCount ?: 0, result.watched,
-                    ))
-                    val thumbnail = result.first?.takeIf { accepts(filter, it) }?.let(cover)
+                    directory?.rememberFirstPage(id, result.chapterPage())
+                    val thumbnail = (result.firstInSeries ?: result.items.firstOrNull())?.takeIf { accepts(filter, it) }?.let(cover)
                     header.value = series?.copy(cover = thumbnail)
                     bind(header.value, token)
                 }
-                return PageBatch(result.items, result.next)
+                return PageBatch(result.items, result.cursor)
             }
             pages.first({ page(null) }, { page(it) }, preserve = state.value.hasPage, showRefreshError = true)
         }

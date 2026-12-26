@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.core.database.entity.ExportOpenMethod
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +48,7 @@ private const val DOWNLOAD_PAGE_SIZE = 60
 fun <T : Any> DownloadsPage(
     formats: Map<DownloadFilter, List<String>>,
     batches: List<BatchProgress>,
-    onBack: () -> Unit,
+    pages: PageActions,
     onCancelBatch: (Long) -> Unit,
     onRetryBatch: (Long) -> Unit,
     onResumeBatch: (Long) -> Unit = onRetryBatch,
@@ -59,12 +63,32 @@ fun <T : Any> DownloadsPage(
     progress: @Composable (T) -> Int,
     onRetry: (T) -> Unit,
     onRemove: (T, Boolean) -> Unit,
-    onOpen: (T) -> Unit,
+    published: (T) -> Boolean,
+    localBooks: Set<String> = emptySet(),
+    seed: (T) -> Work? = { null },
+    openGallery: (T) -> Unit,
+    openBook: (T) -> Unit,
+    openFile: (T) -> Unit,
     card: @Composable (T, DownloadBadge, (@Composable () -> Unit)?, () -> Unit) -> Unit,
 ) {
+    fun open(entry: T) {
+        val target = row(entry).target
+        when (target.openMethod(published(entry), localBooks)) {
+            ExportOpenMethod.IN_APP -> if (target.type == "illust") openGallery(entry) else openBook(entry)
+            ExportOpenMethod.SYSTEM -> openFile(entry)
+            ExportOpenMethod.NONE -> {
+                val work = seed(entry)
+                when {
+                    work != null -> pages.navigate(Destination.Detail(work))
+                    target.type == "novel" -> pages.openNovel(target.id)
+                    else -> pages.openIllust(target.id)
+                }
+            }
+        }
+    }
     var pending by remember { mutableStateOf<Pair<T, Boolean>?>(null) }
     DownloadsLayout(
-        formats, onBack, snackbarHost,
+        formats, pages.back, snackbarHost,
         banner = { BatchDownloadBannerList(batches, onCancelBatch, onRetryBatch, onResumeBatch, onDismissBatch) },
         links = links,
     ) { tab, filter, reset ->
@@ -78,7 +102,7 @@ fun <T : Any> DownloadsPage(
                 onLoadMore = { limit = window.limit + DOWNLOAD_PAGE_SIZE },
                 onRetry = onRetry,
                 onDelete = { item -> pending = item to row(item).canCancel },
-                onOpen = onOpen,
+                onOpen = ::open,
                 card = card,
             )
         }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.feature.watchlist.WatchlistPage
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
@@ -13,17 +14,16 @@ import com.pixiv.reader.shared.resources.*
 @Composable
 internal fun rememberWatches(state: BrowseState, embedded: Boolean): WatchlistSession {
     val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
     val account by app.accounts.state.collectAsState()
     val scope = rememberCoroutineScope()
     val query = if (embedded) Query(Feed.WATCH_NOVELS) else state.initial
-    val rules = remember(prefs, query) { prefs.feedFilter(query) }
+    val rules = query.channelRules(LocalFeedFilter.current)
     return remember(state, app, account.generation, account.connectionVersion, rules) {
         val initial = if (state.query.feed == Feed.WATCH_MANGA) WatchlistSegment.MANGA else WatchlistSegment.NOVEL
         WatchlistSession(
             scope, initial,
             fetch = app.catalog::watchlist,
-            overrides = app::watchStates, resetUndo = app::resetWatchUndo,
+            overrides = app.relations::watchStates, resetUndo = app.relations::resetWatchUndo,
             enrich = { ids, target, novel, _ -> app.catalog.fillSeries(target, ids, novel) },
             createPage = {
                 if (embedded) state.results(query).controllerFor(app, query, rules).pages
@@ -52,17 +52,11 @@ internal fun WatchlistScreen(state: BrowseState) {
 @Composable
 internal fun MangaSeriesScreen(state: BrowseState) {
     val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
     val q = state.query
     val session = rememberSeriesSession(q)
     key(session) {
         MangaSeriesPage(
-            session = session, controls = app.controls, onBack = app.back,
-            onOpenIllust = { app.openDetail(it, Kind.ILLUST) },
-            onOpenUser = { app.openDetail(it, Kind.USER) },
-            authorId = { it.creator.id },
-        ) { row, _ ->
-            FeedCard(row, prefs, false, null, app::openWork)
-        }
+            session, app.controls, desktopCards(), authorId = { it.creator.id },
+        )
     }
 }

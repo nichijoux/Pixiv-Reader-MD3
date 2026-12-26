@@ -1,6 +1,10 @@
 package com.pixiv.reader.core.ranking.ui
 
 import com.pixiv.reader.shared.Work
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.shared.WorkEntry
+import com.pixiv.reader.core.ui.component.layout.WorkPane
+import androidx.compose.ui.unit.Dp
 import com.pixiv.reader.core.common.config.matchesNovel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -9,7 +13,6 @@ import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.model.PageSnapshot
 import com.pixiv.reader.core.common.model.RankingBoard
 import com.pixiv.reader.core.common.model.RankingSession
-import com.pixiv.reader.core.ui.component.layout.PaneSelection
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.discover.state.AI_MODES
 import com.pixiv.reader.feature.discover.state.PERIOD_MODES
@@ -43,13 +46,10 @@ val RankingBoard.title get() = when (this) {
 }
 
 @Composable
-fun <T, P : Any> RankingPage(
+fun <T : WorkEntry, P : Any> RankingPage(
     session: RankingSession<T>,
-    pane: PaneSelection<P>,
-    onBack: () -> Unit,
-    work: (T) -> Work,
-    preview: (Work) -> P,
-    onOpen: (Work) -> Unit,
+    pane: WorkPane<P>,
+    cards: WorkCards<T, *>,
     detail: @Composable (P) -> Unit,
     observe: @Composable (StateFlow<PageSnapshot<T>>) -> PageSnapshot<T> = { it.collectAsState().value },
     filterKey: Any? = null,
@@ -57,7 +57,8 @@ fun <T, P : Any> RankingPage(
     errorText: String? = null,
     onQuery: (mode: String, date: String?) -> Unit = { _, _ -> },
     notifications: @Composable (Modifier) -> Unit = {},
-    card: @Composable (T, Int, open: () -> Unit, browse: (() -> List<T>)?) -> Unit,
+    height: Dp? = null,
+    favorite: ((Work, Boolean) -> Unit)? = null,
 ) {
     val board = session.board
     val novel = board == RankingBoard.NOVEL
@@ -76,17 +77,17 @@ fun <T, P : Any> RankingPage(
     })
     val visible: ((T) -> Boolean)? = when {
         novel -> { item ->
-            val row = work(item)
+            val row = item.work
             contentFilter?.invoke(item) != false && language.matchesNovel(row.language, row.title, row.caption)
         }
         board == RankingBoard.WALLPAPER -> { item ->
-            val row = work(item)
+            val row = item.work
             contentFilter?.invoke(item) != false && board.acceptsSize(row.width, row.height)
         }
         else -> contentFilter
     }
     RankingScaffold(
-        stringResource(board.title), onBack, date, selectDate, pane, notifications,
+        stringResource(board.title), cards.pages.back, date, selectDate, pane, notifications,
         filters = { if (novel) RankingLanguageMenu(language, session::selectLanguage) },
         detailPane = detail,
     ) { dual ->
@@ -108,10 +109,12 @@ fun <T, P : Any> RankingPage(
             },
         ) { item, rank ->
             Box(if (novel) Modifier.padding(bottom = Spacing.smPlus) else Modifier) {
-                card(item, rank, {
-                    val row = work(item)
-                    if (dual) pane.replace(preview(row)) else onOpen(row)
-                }, browse.takeUnless { dual || novel })
+                cards.Card(
+                    item, visible = browse.takeUnless { dual || novel }, rank = rank, height = height,
+                    favorite = favorite,
+                    tag = if (novel) cards.pages::searchNovelTag else cards.pages::searchIllustTag,
+                    open = { pane.openWork(item.work, dual, cards.pages) },
+                )
             }
         }
     }

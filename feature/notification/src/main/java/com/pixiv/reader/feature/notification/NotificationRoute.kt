@@ -12,7 +12,6 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 
 @Composable
 fun NotificationRoute(
-    onBack: () -> Unit,
     pages: PageActions,
     allowGroups: Boolean,
     viewModel: NotificationViewModel = hiltViewModel(),
@@ -21,7 +20,7 @@ fun NotificationRoute(
     val resources = LocalResources.current
     val notificationHost = rememberNotificationHostState()
     NotificationFeed(
-        viewModel.inbox, onBack, pages, allowGroups,
+        viewModel.inbox, pages, allowGroups,
         scope = viewModel.scope,
         onOpenMessages = { url ->
             runCatching {

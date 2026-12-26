@@ -6,7 +6,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 
 // 图片请求分别走 Android 的 Coil 和桌面的 ArtworkLoader，复用各自的鉴权、镜像与缓存。
-val LocalArtworkImage = staticCompositionLocalOf<@Composable (String?, String?, Modifier, ContentScale, Boolean) -> Unit> {
+typealias ArtworkRenderer = @Composable (
+    url: String?, description: String?, modifier: Modifier, scale: ContentScale, progress: Boolean,
+    transparent: Boolean, onLoaded: ((Int, Int) -> Unit)?, onFailed: (() -> Unit)?,
+) -> Unit
+
+val LocalArtworkImage = staticCompositionLocalOf<ArtworkRenderer> {
     error("Missing artwork image renderer")
 }
 
@@ -17,8 +22,11 @@ fun ArtworkImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     showProgress: Boolean = false,
+    transparent: Boolean = false,
+    onLoaded: ((Int, Int) -> Unit)? = null,
+    onFailed: (() -> Unit)? = null,
 ) {
-    LocalArtworkImage.current(url, contentDescription, modifier, contentScale, showProgress)
+    LocalArtworkImage.current(url, contentDescription, modifier, contentScale, showProgress, transparent, onLoaded, onFailed)
 }
 
 val LocalReverseSearchMenu = staticCompositionLocalOf<@Composable (String?, () -> Unit, Boolean) -> Unit> {

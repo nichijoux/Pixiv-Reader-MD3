@@ -1,13 +1,11 @@
 package com.pixiv.reader.app.actions
 
-import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import com.pixiv.reader.core.ui.component.actions.CardSheetTarget
 import com.pixiv.reader.core.ui.component.actions.CardPayload
 import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.interaction.LocalResult
-import com.pixiv.reader.core.interaction.WorkActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineStart
@@ -53,9 +51,6 @@ class AppCardActions @Inject constructor(
     private val _readLaterIds = MutableStateFlow<Set<String>>(emptySet())
     override val readLaterIds: StateFlow<Set<String>> = _readLaterIds.asStateFlow()
 
-    private val _blockRules = MutableStateFlow(CardBlockRules.Empty)
-    override val blockRules = _blockRules.asStateFlow()
-
     fun start(scope: CoroutineScope) {
         appScope = scope
         scope.launch {
@@ -79,9 +74,6 @@ class AppCardActions @Inject constructor(
             }
         }
         scope.launch {
-            userPreferences.feedFilter.collect { _blockRules.value = CardBlockRules(it) }
-        }
-        scope.launch {
             userPreferences.settings.collect { saved ->
                 favoriteActions.get().defaultBookmarkRestrict = if (saved.privateBookmarks) {
                     PixivConstants.RESTRICT_PRIVATE
@@ -93,8 +85,7 @@ class AppCardActions @Inject constructor(
     }
 
     override suspend fun setReadLater(target: CardSheetTarget<CardPayload>, enabled: Boolean): LocalResult? {
-        val work = WorkActions.forWork(target.targetType, target.targetId, target.localOnly) ?: return null
-        return local.change("later:${work.key}") {
+        return local.changeLater(target.work) {
             val payload = if (enabled) withContext(Dispatchers.Default) { target.payload.json() } else null
             val item = ReadLaterEntity(
                 targetType = target.targetType,
@@ -103,8 +94,8 @@ class AppCardActions @Inject constructor(
                 coverUrl = target.coverUrl,
                 payloadJson = payload,
             )
-            val changed = readLaterDao.change(item, enabled) ?: return@change null
-            LocalResult { readLaterDao.undoChange(changed, enabled) }
+            val changed = readLaterDao.change(item, enabled) ?: return@changeLater null
+            suspend { readLaterDao.undoChange(changed, enabled) }
         }
     }
 

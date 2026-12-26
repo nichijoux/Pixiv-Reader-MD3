@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.shared.WorkEntry
+import com.pixiv.reader.core.ui.component.layout.WorkPane
 import com.pixiv.reader.core.common.model.UserBatchOptions
 import com.pixiv.reader.core.interaction.FilterTarget
 import com.pixiv.reader.core.interaction.RelationControls
@@ -8,7 +11,6 @@ import com.pixiv.reader.core.interaction.RemoteBlocks
 import com.pixiv.reader.core.data.UserBlocks
 import com.pixiv.reader.core.data.CsrfUnavailableException
 import com.pixiv.reader.core.common.model.optional
-import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -20,16 +22,11 @@ import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.core.common.model.UserPages
 import com.pixiv.reader.core.detail.state.DetailSnapshot
-import com.pixiv.reader.core.ui.component.card.pixivCardResources
-import com.pixiv.reader.core.ui.component.card.SeriesCardLayout
-import com.pixiv.reader.core.ui.component.card.seriesCard
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
-import com.pixiv.reader.core.ui.component.layout.PaneSelection
-import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.list.*
 import com.pixiv.reader.feature.user.state.UserSection
@@ -48,7 +45,7 @@ private fun UserSection.list(manga: Boolean) = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T : Any, P : Any> UserProfilePage(
+fun <T : WorkEntry, P : Any> UserProfilePage(
     profile: DetailSnapshot<Work>,
     pages: UserPages<T>,
     isSelf: Boolean,
@@ -60,12 +57,9 @@ fun <T : Any, P : Any> UserProfilePage(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onOpenCover: (String) -> Unit,
-    navigation: PageActions,
+    cards: WorkCards<T, *>,
     formatCount: (Long) -> String,
-    formatCharacters: (Int) -> String,
-    pane: PaneSelection<P>,
-    preview: (Work, WorkPaneKind) -> P,
-    card: @Composable (T, List<T>, Boolean, Modifier, (Work) -> Unit) -> Unit,
+    pane: WorkPane<P>,
     detailPane: @Composable () -> Unit,
     activeBatch: @Composable () -> Boolean,
     excludeAdult: Boolean,
@@ -73,6 +67,7 @@ fun <T : Any, P : Any> UserProfilePage(
     messages: @Composable () -> Unit = {},
     webVersion: Any = Unit,
 ) {
+    val navigation = cards.pages
     val user = profile.work?.takeUnless { it.muted }?.authorInfo?.takeIf { it.id == pages.target }
     val selected = pane.selected.takeIf { user != null }
     val author = profile.work?.creator
@@ -151,7 +146,7 @@ fun <T : Any, P : Any> UserProfilePage(
         snackbarHost = messages,
         listContent = { detailPaneEnabled ->
             val open: (Work) -> Unit = { work ->
-                pane.openWork(work, detailPaneEnabled, navigation, previewSeries = true, preview = preview)
+                pane.openWork(work, detailPaneEnabled, navigation, previewSeries = true)
             }
             when {
                 profile.loading && user == null -> UserProfileSkeleton()
@@ -211,21 +206,20 @@ fun <T : Any, P : Any> UserProfilePage(
                             PullToRefreshBox(frame.refreshing, retry) {
                                 if (tab == UserSection.ILLUST || tab == UserSection.MANGA) {
                                     PagedFeedLayout(page, stringResource(empty), retry) { rows ->
-                                        UserGrid(pages, rows, more) { row, visible -> card(row, visible, detailPaneEnabled, Modifier, open) }
+                                        UserGrid(rows, more) { row, visible ->
+                                            cards.Card(row, visible = { visible }, open = open)
+                                        }
                                     }
                                 } else {
-                                    PagedUserColumn(page, empty, retry, more, { _, row -> pages.work(row).id }) { row ->
+                                    PagedUserColumn(page, empty, retry, more, { _, row -> row.work.id }) { row ->
                                         val modifier = animateFeedItem(Modifier, motion)
-                                        if (tab == UserSection.SERIES) {
-                                            val series = pages.work(row)
-                                            val infos by pages.info.collectAsState()
-                                            SeriesCardLayout(
-                                                series.seriesCard(if (manga) null else infos[series.id]),
-                                                formatCharacters, { open(series) }, pixivCardResources,
-                                                onOpenAuthor = { navigation.openUser(series.creator.id) },
-                                                modifier = modifier,
-                                            )
-                                        } else card(row, frame.items, detailPaneEnabled, modifier, open)
+                                        val info = if (tab == UserSection.SERIES && !manga) {
+                                            pages.info.collectAsState().value[row.work.id]
+                                        } else null
+                                        cards.Card(
+                                            row, modifier, info = info, open = open,
+                                            series = { pane.openSeries(it, detailPaneEnabled, navigation) },
+                                        )
                                     }
                                 }
                             }
@@ -262,28 +256,28 @@ fun <T : Any, P : Any> UserProfilePage(
 }
 
 @Composable
-private fun <T : Any> UserGrid(
-    pages: UserPages<T>,
+private fun <T : WorkEntry> UserGrid(
     state: PagedUiState<T>,
     more: () -> Unit,
     visible: ((T) -> Boolean)? = null,
     card: @Composable (T, List<T>) -> Unit,
 ) {
     SelectableResults(
-        state, images = true, books = false, bookmark = true, idOf = { pages.work(it).id },
+        state, images = true, books = false, bookmark = true, idOf = { it.work.id },
         selection = null, itemFilter = visible, grid = null, list = null, pinch = true, onLoadMore = more,
     ) { row, items, _, _, _ -> card(row, items) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T : Any> UserChildPage(
+fun <T : WorkEntry> UserChildPage(
     pages: UserPages<T>,
     list: UserList,
-    onBack: () -> Unit,
+    cards: WorkCards<T, *>,
+    allowFavorite: Boolean = true,
     visible: ((T) -> Boolean)? = null,
-    card: @Composable (T, List<T>) -> Unit,
 ) {
+    val onBack = cards.pages.back
     LaunchedEffect(pages, list) { pages.select(list) }
     val frame by key(pages, list) { pages.state(list).collectAsState() }
     val page = frame.asPage()
@@ -293,8 +287,8 @@ fun <T : Any> UserChildPage(
         CreatorListPage(
             stringResource(Res.string.illust_bookmark_users_title),
             stringResource(Res.string.illust_bookmark_users_empty),
-            page, { pages.work(it).id }, onBack, retry, more, fromBookmarks = true,
-        ) { card(it, page.items) }
+            page, { it.work.id }, onBack, retry, more, fromBookmarks = true,
+        ) { cards.Card(it) }
         return
     }
     val works = list == UserList.BOOKMARKS
@@ -306,8 +300,9 @@ fun <T : Any> UserChildPage(
         val empty = if (works) Res.string.user_bookmarks_empty else Res.string.user_following_empty
         PullToRefreshBox(frame.refreshing, retry, modifier = Modifier.weight(1f)) {
             PagedFeedLayout(page, stringResource(empty), retry) { rows ->
-                if (works) UserGrid(pages, rows, more, visible, card)
-                else CreatorColumn(rows, { pages.work(it).id }, more) { card(it, rows.items) }
+                if (works) UserGrid(rows, more, visible) { row, items ->
+                    cards.Card(row, visible = { items }, allowFavorite = allowFavorite)
+                } else CreatorColumn(rows, { it.work.id }, more) { cards.Card(it) }
             }
         }
     }

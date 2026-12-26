@@ -1,5 +1,7 @@
 package com.pixiv.reader.app.navigation
 
+import com.pixiv.reader.shared.design.LocalReaderTours
+import com.pixiv.reader.core.common.config.Tour
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.Box
@@ -143,8 +145,6 @@ internal fun MainShell(
     onReplayTour: () -> Unit,
     onApplyWallpaperNow: () -> Unit,
     tourReplayKey: Int = 0,
-    onboardingComplete: Boolean = true,
-    onCompleteOnboarding: () -> Unit = {},
     initialSearch: String? = null,
     initialSearchTagType: TagType? = null,
     onContentWidthChanged: (Int) -> Unit = {},
@@ -162,7 +162,8 @@ internal fun MainShell(
     var searchHeroEnabled by rememberSaveable { mutableStateOf(false) }
     var replayingTour by rememberSaveable { mutableStateOf(false) }
     var lastTourReplayKey by rememberSaveable { mutableIntStateOf(tourReplayKey) }
-    val showAppTour = initialSearch == null && !discoverOpen && (!onboardingComplete || replayingTour)
+    val tours = LocalReaderTours.current
+    val showAppTour = initialSearch == null && !discoverOpen && (tours.visible(Tour.MAIN) || replayingTour)
     val discoverVisibility = remember { MutableTransitionState(discoverOpen) }
     discoverVisibility.targetState = discoverOpen
     LaunchedEffect(discoverVisibility.isIdle, discoverVisibility.currentState) {
@@ -199,7 +200,6 @@ internal fun MainShell(
         navigation = navigation,
         showTour = showAppTour,
         onFinishTour = {
-            if (!onboardingComplete || replayingTour) onCompleteOnboarding()
             replayingTour = false
             if (!navigation.searching) navigation.switchTo(MainTab.HOME)
         },
@@ -234,14 +234,12 @@ internal fun MainShell(
                             navigation.search()
                         },
                         onSearchTag = { launchTagSearch(it) },
-                        onOpenViewer = navigator::openViewer,
                     )
 
                     MainTab.MANGA -> MangaRoute(
                         pages = navigator,
                         reselectKey = reselect,
                         onSearchTag = { launchTagSearch(it) },
-                        onOpenViewer = navigator::openViewer,
                     )
 
                     MainTab.NOVEL -> NovelRoute(
@@ -256,7 +254,6 @@ internal fun MainShell(
                     MainTab.FOLLOW -> FollowRoute(
                         pages = navigator,
                         reselectKey = reselect,
-                        onOpenViewer = navigator::openViewer,
                         onSearchTag = novelSearch,
                         // feature 间禁止互依，小说与系列 pane 由 app 层槽位注入
                         novelDetailPane = { id, novel, comments, series ->

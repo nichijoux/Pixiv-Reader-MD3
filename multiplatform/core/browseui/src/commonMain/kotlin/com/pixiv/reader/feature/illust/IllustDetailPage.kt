@@ -1,5 +1,13 @@
 package com.pixiv.reader.feature.illust
 
+import com.pixiv.reader.core.common.model.PageSnapshot
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.core.ui.component.detail.ArtworkContent
+import com.pixiv.reader.core.ui.component.detail.IllustDetailStrings
+import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.detailPage
+import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.detail.state.DetailSnapshot
 import com.pixiv.reader.core.ui.component.detail.IllustBrowseSession
@@ -42,28 +50,67 @@ import com.pixiv.reader.core.ui.component.layout.rememberBottomBarAutoHideContro
 import kotlinx.coroutines.launch
 
 @Composable
-fun IllustDetailPage(
-    state: DetailSnapshot<*>,
+fun <T : Any> IllustDetailPage(
+    state: DetailSnapshot<T>,
     controls: DetailControls,
     seed: HeroSeed?,
-    onBack: () -> Unit,
-    onViewer: (Int) -> Unit,
+    cards: WorkCards<T, *>,
+    related: PageSnapshot<T>,
+    onBack: (() -> Unit)?,
     onComments: () -> Unit,
     onDownload: (UgoiraExportFormat) -> Unit,
+    onRetry: () -> Unit,
+    onRetryRelated: () -> Unit,
+    onLoadMoreRelated: () -> Unit,
+    onOpenIllust: (Long) -> Unit = cards.pages::openIllust,
+    onOpenRelated: (Work) -> Unit = cards.pages::openWork,
+    onSearchTag: (String) -> Unit = cards.pages::searchIllustTag,
+    onBookmarkUsers: (() -> Unit)? = { cards.pages.openBookmarkUsers(state.id) },
+    onOpenUrl: ((String) -> Unit)? = null,
+    favorite: ((Work, Boolean) -> Unit)? = null,
+    relatedHeight: Dp? = null,
+    visible: ((T) -> Boolean)? = null,
+    strings: IllustDetailStrings = defaultIllustDetailStrings(),
+    error: String? = null,
+    relatedError: String? = related.error,
     messages: @Composable () -> Unit = {},
     initialId: Long = state.id,
     session: IllustBrowseSession? = null,
     switch: ((Long) -> Unit)? = null,
     cached: (Long) -> HeroSeed? = { null },
     requestFocus: Boolean = false,
-    content: @Composable (HeroSeed?, IllustDetailPagingState, Dp) -> Unit,
+    viewerWork: Work? = state.work,
+    placeholder: String? = viewerWork?.cover,
+    imageDescription: String? = null,
+    animation: (@Composable (Dp) -> Unit)? = null,
+    gestures: Modifier = Modifier,
+    extra: @Composable () -> Unit = {},
+    paging: IllustDetailPagingState = key(state.id) { rememberIllustDetailPagingState(state.pages.size) },
 ) {
     val id = state.id
+    val pages = cards.pages
+    val onViewer: (Int) -> Unit = { page -> pages.openViewer(viewerWork ?: detailPage(id, Kind.ILLUST).work, page) }
+    val content: @Composable (HeroSeed?, Dp) -> Unit = { cover, padding ->
+        ArtworkContent(
+            state, controls, cover, strings, related, cards.id, cards.animated, onRetryRelated, onLoadMoreRelated,
+            onRetry, { onDownload(UgoiraExportFormat.MP4) }, onViewer, onComments,
+            pages::openUser, onSearchTag, onOpenIllust, onBookmarkUsers,
+            count = cards.count, work = viewerWork, inline = onBack == null, paging = paging, padding = padding,
+            visible = visible, error = error, relatedError = relatedError, placeholder = placeholder,
+            imageDescription = imageDescription, gestures = gestures, animation = animation,
+            onOpenNovel = pages::openNovel, onOpenUrl = onOpenUrl, extra = extra,
+        ) { item, rows, modifier ->
+            cards.Card(item, modifier, { rows }, height = relatedHeight, favorite = favorite, open = onOpenRelated)
+        }
+    }
+    if (onBack == null) {
+        key(id) { content(seed, 0.dp) }
+        return
+    }
     val work = state.work
     val animated = work?.kind == Kind.UGOIRA
     val ids = remember(session, initialId) { session?.illustIds ?: listOf(initialId) }
     val browser = rememberPagerState(initialPage = (session?.initialIndex ?: 0).coerceIn(ids.indices)) { ids.size }
-    val paging = key(id) { rememberIllustDetailPagingState(state.pages.size) }
     val reverse = state.pages.getOrNull(paging.currentPage)?.image(false) ?: work?.cover
     val panel = remember(id) { BottomBarPanelState() }
     var menu by remember(id) { mutableStateOf(false) }
@@ -128,7 +175,7 @@ fun IllustDetailPage(
                     val preview = cover ?: cached(target)
                     IllustSwipePreviewPage(preview, preview?.title)
                 },
-            ) { cover -> content(cover, paging, padding) }
+            ) { cover -> content(cover, padding) }
         }
         if (work != null) IllustActionBar(
             isBookmarked = controls.bookmarked, isBookmarking = controls.bookmarking,

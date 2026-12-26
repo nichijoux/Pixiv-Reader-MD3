@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.design.LocalDeviceSettings
+import com.pixiv.reader.shared.PageActions
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -28,17 +30,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun MeSettingsRoute(
     category: MeSettingsCategory,
-    onBack: () -> Unit,
+    pages: PageActions,
+    onBack: () -> Unit = pages.back,
     onReplayTour: () -> Unit = {},
     onApplyWallpaperNow: () -> Unit = {},
-    onOpenBlocked: (() -> Unit)? = null,
-    onOpenDisclaimer: () -> Unit = {},
     onOpenAppearanceSetup: () -> Unit = {},
     allowCategorySwitch: Boolean = false,
     embedded: Boolean = false,
     viewModel: MeViewModel = hiltViewModel(),
 ) {
-    val device by viewModel.settings.collectAsStateWithLifecycle()
+    val device = LocalDeviceSettings.current
     val settings = device.values
     val editor = viewModel.editor
     val updateRelease by viewModel.updateDialog.collectAsStateWithLifecycle()
@@ -61,7 +62,7 @@ fun MeSettingsRoute(
         initial = category,
         allowCategorySwitch = allowCategorySwitch,
         embedded = embedded,
-        settings = settings,
+        pages = pages,
         editor = editor,
         drafts = viewModel.drafts,
         network = viewModel.networkSettings,
@@ -71,9 +72,7 @@ fun MeSettingsRoute(
         translationSettings = translationSettings,
         onBack = onBack,
         onOpenAppearanceSetup = onOpenAppearanceSetup,
-        onOpenBlocked = onOpenBlocked,
         onReplayTour = onReplayTour,
-        onOpenDisclaimer = onOpenDisclaimer,
         version = viewModel.versionName,
         appIcon = { rememberApplicationIcon() },
         changelog = { viewModel.changelog.collectAsStateWithLifecycle().value },
@@ -82,8 +81,6 @@ fun MeSettingsRoute(
         onLanguageApplied = { activity?.recreate() },
         supportsDynamicColor = true,
         supportsVolumePaging = true,
-        appLock = device.appLockEnabled,
-        privacyScreen = device.privacyScreenEnabled,
         setAppLock = { enabled ->
             if (enabled && !DeviceAuthSupport.isAvailable(context)) {
                 scope.launch { notificationHostState.show(appLockUnavailableMsg, NotificationType.Error) }

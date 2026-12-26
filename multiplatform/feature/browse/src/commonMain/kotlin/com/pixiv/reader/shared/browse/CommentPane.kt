@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.datastore.commentFilters
 import com.pixiv.reader.core.interaction.CommentSession
 import com.pixiv.reader.core.comment.ui.CommentScreen
 import com.pixiv.reader.core.common.MessageType
@@ -13,7 +14,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun CommentPane(work: Work, inline: Boolean, onClose: () -> Unit) = key(work.key, LocalApp.current.translations) {
     val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
+    val device = LocalDeviceSettings.current
     val session by app.accounts.state.collectAsState()
     val uid = session.active?.uid ?: 0
     val readOnly = (!work.isImage && !work.isNovel) || uid <= 0L
@@ -24,7 +25,7 @@ internal fun CommentPane(work: Work, inline: Boolean, onClose: () -> Unit) = key
             app.message(Res.string.comment_translate_failed, MessageType.ERROR)
         }
     }
-    val filters = remember(prefs) { prefs.commentFilters() }
+    val filters = remember(device) { device.local.commentFilters(device.values.spamFilter) }
     LaunchedEffect(comments, uid, filters) {
         comments.thread.filter(uid, filters.blocked, filters.spam, filters.rules)
     }

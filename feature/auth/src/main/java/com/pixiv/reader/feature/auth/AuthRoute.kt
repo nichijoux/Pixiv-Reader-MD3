@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.auth
 
+import androidx.compose.ui.res.stringResource
+import com.pixiv.reader.core.ui.component.rememberApplicationIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,7 +17,7 @@ fun AuthRoute(
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.login.state.collectAsStateWithLifecycle()
 
     // 切换账号由根导航重建返回栈，重复登录当前账号只需关闭添加页。
     val close by rememberUpdatedState(onClose)
@@ -30,15 +32,13 @@ fun AuthRoute(
         }
     }
 
-    LoginScreen(
-        onNetwork = onNetwork,
-        onClose = onClose,
-        savedAccounts = viewModel.savedAccounts,
+    viewModel.login.LoginForm(
+        appIcon = rememberApplicationIcon(), uiState = uiState,
+        errorText = { stringResource(it.res, *it.args.toTypedArray()) },
+        savedAccounts = viewModel.savedAccounts.map { it.id to it.name.orEmpty() },
+        onNetwork = onNetwork, onClose = onClose,
         onSwitch = viewModel::switchAccount,
         onToken = viewModel::loginWithToken,
-        uiState = uiState,
-        onLogin = viewModel::startLogin,
-        onRegister = viewModel::startProvisionalAccount,
-        onDismissError = viewModel::dismissError,
+        onAuthorize = viewModel::openLoginPage,
     )
 }

@@ -1,7 +1,7 @@
 package com.pixiv.reader.app
 
-import com.pixiv.reader.core.ui.component.text.CaptionLinks
-import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
+import com.pixiv.reader.core.common.parse.NavigationOwner
+import com.pixiv.reader.shared.design.ReaderContent
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -75,15 +74,12 @@ import com.pixiv.reader.app.security.AppLockOverlay
 import com.pixiv.reader.feature.onboarding.ui.StartupFlow
 import com.pixiv.reader.feature.onboarding.ui.ReaderEnvironment
 import com.pixiv.reader.core.common.config.StartupStage
-import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.common.config.resolveInitialAppearanceSetupComplete
 import com.pixiv.reader.core.common.config.resolveStartupStage
 import com.pixiv.reader.core.common.parse.OpenTarget
-import com.pixiv.reader.core.common.parse.ClipboardLinks
 import com.pixiv.reader.core.common.parse.PixivLink
 import com.pixiv.reader.core.common.parse.PixivUrlParser
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
-import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.config.pixivLanguageCode
 import com.pixiv.reader.core.common.config.CURRENT_DISCLAIMER_VERSION
@@ -100,9 +96,7 @@ import com.pixiv.reader.core.network.update.AppUpdateDownloader
 import com.pixiv.reader.core.network.update.AppUpdateVersion
 import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.ui.R as CoreUiR
-import com.pixiv.reader.core.ui.component.feedback.LocalIsOnline
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
-import com.pixiv.reader.core.ui.component.feedback.LocalOpenDownloads
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.OfflineStatusBanner
@@ -115,16 +109,12 @@ import com.pixiv.reader.core.ui.component.input.launchApkInstall
 import com.pixiv.reader.feature.onboarding.ui.AndroidAppearance
 import com.pixiv.reader.feature.onboarding.ui.appearanceDraft
 import com.pixiv.reader.feature.onboarding.ui.changes
-import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.feature.user.R as UserR
 import com.pixiv.reader.core.ui.theme.SystemBarsHost
 import com.pixiv.reader.app.actions.AppCardActions
 import com.pixiv.reader.core.ui.component.actions.CardActionsHost
-import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.detail.LocalSharedTransitionScope
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
-import com.pixiv.reader.core.ui.component.grid.LocalOnCompactCardChange
-import com.pixiv.reader.core.ui.component.text.LocalTextTranslator
 import com.pixiv.reader.core.ui.component.text.rememberCaptionTranslation
 import com.pixiv.reader.core.ui.theme.Spacing
 import dagger.hilt.android.AndroidEntryPoint
@@ -263,13 +253,11 @@ class MainActivity : ComponentActivity() {
             var autoUpdateChecked by rememberSaveable { mutableStateOf(false) }
             val activeUid by sessionRepository.activeUid.collectAsStateWithLifecycle()
             val generation by sessionRepository.generation.collectAsStateWithLifecycle()
-            val isLoggedIn = activeUid > 0L
-            val tourOwner = activeUid
-            val tourGeneration = generation
-            val seenTours by androidx.compose.runtime.key(tourOwner, tourGeneration) {
-                remember { userPreferences.tours(tourOwner) }.collectAsStateWithLifecycle(initialValue = null)
+            val owner = NavigationOwner(activeUid, generation)
+            val isLoggedIn = owner.signedIn
+            val seenTours by androidx.compose.runtime.key(owner) {
+                remember { userPreferences.tours(owner.uid) }.collectAsStateWithLifecycle(initialValue = null)
             }
-            fun showTour(tour: Tour) = seenTours?.let { tour.visible(it, isLoggedIn) } == true
             val device by userPreferences.deviceSettings.collectAsStateWithLifecycle(initialValue = startupPrefs.device)
             val settings = device.values
             val appLockEnabled = device.appLockEnabled
@@ -361,66 +349,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            val display = settings.display
-            var pendingCompactCard by remember { mutableStateOf<Boolean?>(null) }
-            LaunchedEffect(display.compactCard, pendingCompactCard) {
-                if (pendingCompactCard == display.compactCard) pendingCompactCard = null
-            }
-            val effectiveCompactCard = pendingCompactCard ?: display.compactCard
-            val currentAppearanceDraft = settings.appearanceDraft().copy(illustCompactCard = effectiveCompactCard)
-            val onCompactCardChange = remember {
-                { compact: Boolean ->
-                    pendingCompactCard = compact
-                    lifecycleScope.launch {
-                        runCatching { userPreferences.saveSettings(SettingsChange(illustCompactCard = compact)) }
-                            .onFailure {
-                                if (pendingCompactCard == compact) pendingCompactCard = null
-                            }
-                    }
-                    Unit
-                }
-            }
             val navController = rememberNavController()
             val navigator = remember(navController) { AppNavigator(navController) }
-            val clipboard = rememberSaveable(generation, saver = clipboardLinksSaver) { ClipboardLinks() }
             var commandPaletteOpen by rememberSaveable(generation) { mutableStateOf(false) }
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
-            val allowPrompt by rememberUpdatedState(startupReady && isLoggedIn && settings.clipboardPrompt)
-            val windowInfo = LocalWindowInfo.current
-            fun launchPref(block: suspend () -> Unit) {
-                lifecycleScope.launch { runCatching { block() } }
-            }
-            fun updateTours(change: (Set<String>) -> Set<String>) {
-                launchPref {
-                    if (tourGeneration == sessionRepository.generation.value) {
-                        userPreferences.updateTours(tourOwner, change)
-                    }
-                }
-            }
             fun openExternalUrl(url: String) {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
-            LaunchedEffect(lifecycleOwner, clipboard, allowPrompt, windowInfo.isWindowFocused) {
-                if (!allowPrompt || !windowInfo.isWindowFocused) return@LaunchedEffect
-                lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                    checkClipboardLink(context, navigator, notificationHostState, clipboard) {
-                        allowPrompt && windowInfo.isWindowFocused && sessionRepository.generation.value == generation &&
-                            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    }
-                }
+            AndroidClipboard(owner, startupReady && settings.clipboardPrompt, navigator, notificationHostState) {
+                sessionRepository.generation.value == owner.generation
             }
             ReaderEnvironment(
                 settings, AndroidAppearance, isSystemInDarkTheme(),
                 window = { dark, content -> SystemBarsHost(defaultDarkIcons = !dark, content = content) },
             ) {
                 CompositionLocalProvider(
-                    LocalContentFilter provides ContentFilterConfig(hideR18 = settings.hideAdult, hideAi = settings.hideAi),
-                    LocalIllustDisplayConfig provides display.copy(
-                        compactCard = effectiveCompactCard, isUnmeteredNetwork = isUnmetered,
-                    ),
-                    LocalOnCompactCardChange provides onCompactCardChange,
-                    LocalIsOnline provides isOnline,
-                    LocalOpenDownloads provides (if (isLoggedIn) navigator::openDownloads else null),
                     LocalVolumeKeyDispatcher provides volumeKeyDispatcher,
                     LocalVolumeKeyPagingEnabled provides settings.volumePaging,
                 ) {
@@ -460,9 +403,9 @@ class MainActivity : ComponentActivity() {
                             pendingInvalidShare = false
                             finish()
                         },
-                        appearance = currentAppearanceDraft,
+                        appearance = settings.appearanceDraft(),
                         onSaveAppearance = { draft ->
-                            val changed = draft != null && draft.appLanguage != currentAppearanceDraft.appLanguage
+                            val changed = draft != null && draft.appLanguage != settings.language
                             pendingLanguageRecreate = changed
                             try {
                                 userPreferences.finishAppearance(draft?.appLanguage, draft?.themeMode)
@@ -480,41 +423,39 @@ class MainActivity : ComponentActivity() {
                             )
                             // SharedTransitionLayout 提升至根部，使内层 Tab 与外层详情跨 NavHost 共用同一坐标系
                             SharedTransitionLayout(modifier = Modifier.weight(1f).fillMaxSize()) {
-                                CompositionLocalProvider(
-                                    LocalSharedTransitionScope provides this,
-                                    LocalCaptionLinks provides remember(navigator) {
-                                        CaptionLinks(navigator::openIllust, navigator::openNovel, navigator::openUser)
-                                    },
-                                    LocalTextTranslator provides rememberCaptionTranslation(
-                                        remember(generation) { textTranslator.get() }, sessionRepository, activeUid,
-                                    ),
-                                    LocalNotificationHostState provides notificationHostState,
-                                ) {
-                                    CardActionsHost(
-                                        actions = appCardActions,
-                                        favoriteActions = favoriteActions,
+                                CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                                    ReaderContent(
+                                        owner = owner, pages = navigator, device = device, unmetered = isUnmetered,
+                                        online = isOnline, notifications = notificationHostState,
+                                        translator = rememberCaptionTranslation(
+                                            remember(generation) { textTranslator.get() }, sessionRepository, activeUid,
+                                        ),
+                                        scope = lifecycleScope,
+                                        saveSettings = userPreferences::saveSettings,
+                                        seenTours = seenTours,
+                                        editTours = { change ->
+                                            lifecycleScope.launch {
+                                                if (owner.generation == sessionRepository.generation.value) {
+                                                    runCatching { userPreferences.updateTours(owner.uid, change) }
+                                                }
+                                            }
+                                        },
                                     ) {
-                                        PixivNavGraph(
-                                            activeUid = activeUid,
-                                            generation = generation,
-                                            onboardingComplete = !showTour(Tour.MAIN),
-                                            onCompleteOnboarding = { updateTours(Tour.MAIN::complete) },
-                                            onLogout = { sessionRepository.logout() },
-                                            navController = navController,
-                                            pendingDeepLink = pendingDeepLink.takeUnless { isAppLocked },
-                                            onDeepLinkHandled = { handled ->
-                                                if (pendingDeepLink === handled) pendingDeepLink = null
-                                            },
-                                            illustDetailTourComplete = !showTour(Tour.ILLUST),
-                                            onCompleteIllustDetailTour = { updateTours(Tour.ILLUST::complete) },
-                                            novelDetailTourComplete = !showTour(Tour.NOVEL),
-                                            onCompleteNovelDetailTour = { updateTours(Tour.NOVEL::complete) },
-                                            onResetDetailTours = { updateTours(Tour.Companion::replay) },
-                                            appearanceDraft = currentAppearanceDraft,
-                                            onApplyAppearanceSetup = { draft ->
-                                                userPreferences.saveSettings(draft.changes())
-                                            },
-                                        )
+                                        CardActionsHost(appCardActions, favoriteActions = favoriteActions) {
+                                            PixivNavGraph(
+                                                owner = owner,
+                                                navigator = navigator,
+                                                onLogout = { sessionRepository.logout() },
+                                                pendingDeepLink = pendingDeepLink.takeUnless { isAppLocked },
+                                                onDeepLinkHandled = { handled ->
+                                                    if (pendingDeepLink === handled) pendingDeepLink = null
+                                                },
+                                                appearanceDraft = settings.appearanceDraft().copy(
+                                                    illustCompactCard = LocalIllustDisplayConfig.current.compactCard,
+                                                ),
+                                                onApplyAppearanceSetup = { userPreferences.saveSettings(it.changes()) },
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.query
 import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.common.model.RankingQuery
@@ -27,6 +28,6 @@ class ArtworkRankingViewModel @AssistedInject constructor(
     override suspend fun fetch(query: RankingQuery, cursor: String?) =
         pixivRepository.catalog.fetch(query.query(), cursor)
 
-    fun toggleIllustFavorite(id: Long, enabled: Boolean) =
-        toggleFavoriteNotified(enabled) { favoriteActions.toggleIllustFavorite(id, it) }
+    fun toggleFavorite(work: Work, enabled: Boolean) =
+        toggleFavoriteNotified(enabled) { favoriteActions.toggleFavorite(work, it) }
 }

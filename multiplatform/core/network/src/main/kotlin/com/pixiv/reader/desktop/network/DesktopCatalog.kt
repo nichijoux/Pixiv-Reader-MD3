@@ -7,11 +7,9 @@ import com.pixiv.reader.core.data.WebUserBlocks
 import com.pixiv.reader.core.network.feed.PixivComments
 import com.pixiv.reader.core.network.model.detailWork
 import com.pixiv.reader.core.network.favorite.PixivRelations
-import com.pixiv.reader.core.network.model.seriesWork
 import com.pixiv.reader.core.data.profileWork
 import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.network.model.creator
-import com.pixiv.api.Pageable
 import com.pixiv.reader.core.network.ugoira.animationInfo
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.data.muteList
@@ -24,11 +22,6 @@ import com.pixiv.reader.core.network.novel.mark
 import com.pixiv.reader.core.network.novel.marker
 import com.pixiv.reader.shared.*
 import kotlinx.coroutines.flow.MutableStateFlow
-
-private fun <T : Any> Pageable<T>.page(mapper: (T) -> Work?): Page<Work> {
-    val rows: List<T?> = items.orEmpty()
-    return Page(rows.mapNotNull { it?.let(mapper)?.takeIf { work -> work.id > 0 } }, nextPageUrl?.takeIf(String::isNotBlank))
-}
 
 internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
     PixivCatalog<Work>({ connection().app }, showMasked = false, entry = { work, _, _ -> work }),
@@ -68,13 +61,8 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         if (query.feed != Feed.SERIES && query.feed != Feed.MANGA_SERIES) return super.fetch(query, cursor)
         val next = cursor?.let { trustedCursor(it) }
         return request {
-            if (query.feed == Feed.SERIES) seriesCaches.novel(query.id, next).let {
-                val info = it.novel_series_detail
-                it.page { book -> book.work() }.copy(watched = info?.watchlist_added, series = info?.seriesWork(query.id, novel = true))
-            } else seriesCaches.manga(query.id, next).let {
-                val info = it.illust_series_detail
-                it.page { art -> art.work() }.copy(watched = info?.watchlist_added, series = info?.seriesWork(query.id, novel = false))
-            }
+            if (query.feed == Feed.SERIES) seriesCaches.novel(query.id, next).seriesWorks { it.work() }
+            else seriesCaches.manga(query.id, next).seriesWorks { it.work() }
         }
     }
 

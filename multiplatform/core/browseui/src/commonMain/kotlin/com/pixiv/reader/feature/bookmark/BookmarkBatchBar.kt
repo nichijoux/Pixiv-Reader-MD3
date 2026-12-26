@@ -1,7 +1,10 @@
 package com.pixiv.reader.feature.bookmark
 
+import com.pixiv.reader.core.ui.component.input.PageSelection
+import com.pixiv.reader.core.ui.component.actions.WorkCards
+import com.pixiv.reader.feature.discover.state.SearchType
+import com.pixiv.reader.shared.WorkEntry
 import com.pixiv.reader.core.interaction.BatchResult
-import com.pixiv.reader.core.interaction.WorkRelations
 import com.pixiv.reader.core.download.selectedWorks
 import com.pixiv.reader.feature.discover.state.SearchSession
 import com.pixiv.reader.shared.Work
@@ -20,48 +23,56 @@ import com.pixiv.reader.core.common.model.optional
 import com.pixiv.reader.core.interaction.BatchOperation
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditorLayout
-import com.pixiv.reader.core.ui.component.input.PageSelection
 import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
 @Composable
-fun <T> SearchBatchBar(
-    session: SearchSession<T>,
+internal fun <T : WorkEntry> WorkCards<T, *>.SearchBatchBar(
+    search: SearchSession<T>,
+    page: SearchType,
     selection: PageSelection<Long>,
     visible: Set<Long>,
     items: List<T>,
-    work: (T) -> Work,
-    relations: WorkRelations,
-    batch: WorkBatch,
-    defaultPrivate: () -> Boolean,
+    ownerBatch: WorkBatch?,
     report: suspend (BatchResult<Long>) -> Unit,
-    known: (T) -> Boolean? = { work(it).bookmarked },
-    shown: (Work) -> Work = { it },
-    loadTags: (suspend (Boolean) -> List<String>)? = null,
-    enqueue: ((Set<Long>) -> Unit)? = null,
-    download: (suspend (Work) -> Unit)? = null,
-    downloadHint: String? = null,
+    shown: (Work) -> Work,
+    editTags: Boolean,
+    enqueue: ((Set<Long>) -> Unit)?,
+    download: (suspend (Work) -> Unit)?,
+    downloadHint: String?,
 ) {
+    val quick = checkNotNull(session).quick
+    val relations = quick.relations
+    // Android 的批次随 ViewModel 保留，窗口内临时多选则随本次选择释放。
+    val batch = ownerBatch ?: run {
+        val scope = rememberCoroutineScope()
+        val operation = remember(selection, relations) { WorkBatch(scope, relations::interactionVersion) }
+        DisposableEffect(operation) { onDispose { operation.cancel() } }
+        operation
+    }
+    val loadTags: (suspend (Boolean) -> List<String>)? =
+        if (editTags) ({ quick.tags(page == SearchType.NOVEL, it) }) else null
+
     fun submit(action: BatchOperation, ids: Set<Long>, draft: BookmarkDraft) {
-        val targets = selectedWorks(items, ids) { work(it).id }
+        val targets = selectedWorks(items, ids) { it.work.id }
         relations.submitBatch(
-            batch, action, ids, if (loadTags == null) BookmarkDraft(defaultPrivate()) else draft,
-            target = { shown(work(targets.getValue(it))) },
-            initial = { known(targets.getValue(it)) }, download = download,
+            batch, action, ids, if (loadTags == null) BookmarkDraft(quick.defaultPrivate()) else draft,
+            target = { shown(targets.getValue(it).work) },
+            initial = { targets.getValue(it).confirmedBookmark }, download = download,
             onRemaining = { remaining ->
-                if (session.selection.value === selection) {
-                    if (remaining.isEmpty()) session.exitSelection() else selection.keys = remaining
+                if (search.selection.value === selection) {
+                    if (remaining.isEmpty()) search.exitSelection() else selection.keys = remaining
                 }
             },
             onResult = report,
         )
     }
     BookmarkBatchBar(
-        selection, visible, saved = null, defaultPrivate = defaultPrivate(), loadTags = loadTags,
-        leave = session::exitSelection, batch = batch, downloadHint = downloadHint,
+        selection, visible, saved = null, defaultPrivate = quick.defaultPrivate(), loadTags = loadTags,
+        leave = search::exitSelection, batch = batch, downloadHint = downloadHint,
         onDownload = when {
-            enqueue != null -> ({ ids -> enqueue(ids); session.exitSelection() })
+            enqueue != null && page == SearchType.ILLUST -> ({ ids -> enqueue(ids); search.exitSelection() })
             download != null -> ({ ids -> submit(BatchOperation.DOWNLOAD, ids, BookmarkDraft(false)) })
             else -> null
         },

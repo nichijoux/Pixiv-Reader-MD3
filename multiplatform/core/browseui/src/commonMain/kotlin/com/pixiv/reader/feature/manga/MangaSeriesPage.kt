@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.manga
 
+import com.pixiv.reader.core.ui.component.actions.WorkCards
 import com.pixiv.reader.core.interaction.RelationControls
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,12 +22,10 @@ import com.pixiv.reader.core.ui.theme.Spacing
 fun <T : Any> MangaSeriesPage(
     session: SeriesSession<T>,
     controls: RelationControls,
-    onBack: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
+    cards: WorkCards<T, *>,
+    allowFavorite: Boolean = true,
     authorId: (T) -> Long?,
     notifications: @Composable (Modifier) -> Unit = {},
-    card: @Composable (T, List<T>) -> Unit,
 ) {
     val detail by session.detail.collectAsState()
     val frame by session.state.collectAsState()
@@ -34,7 +33,7 @@ fun <T : Any> MangaSeriesPage(
     val series = detail
     val target by session.target.collectAsState()
     val watching = controls.watchState(target, false, series?.bookmarked == true)
-    MangaSeriesScaffold(onBack, notifications) { modifier ->
+    MangaSeriesScaffold(cards.pages.back, notifications) { modifier ->
         PullToRefreshBox(frame.refreshing, session::reload, modifier.fillMaxSize()) {
             when {
                 page.isLoading && series == null -> IllustWaterfallSkeleton(
@@ -52,16 +51,18 @@ fun <T : Any> MangaSeriesPage(
                     isWatchlisted = watching.isOn,
                     isWatchlisting = watching.inFlight,
                     onToggleWatchlist = { controls.watch(target, false, !watching.isOn, alwaysNotify = true) },
-                    onOpenIllust = onOpenIllust,
-                    onOpenUser = onOpenUser,
+                    onOpenIllust = cards.pages::openIllust,
+                    onOpenUser = cards.pages::openUser,
                 ) { header ->
                     val bottom = LocalNavBarBottomPadding.current +
                         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     PagedWaterfallGrid(
                         page = page, key = session.idOf, columns = rememberWaterfallGridCells(160.dp),
                         contentPadding = PaddingValues(Spacing.md, Spacing.sm, Spacing.md, Spacing.xl + bottom),
-                        pinchEnabled = true, header = header, onLoadMore = session::more, itemContent = card,
-                    )
+                        pinchEnabled = true, header = header, onLoadMore = session::more,
+                    ) { row, visible ->
+                        cards.Card(row, visible = { visible }, allowFavorite = allowFavorite)
+                    }
                 }
             }
         }

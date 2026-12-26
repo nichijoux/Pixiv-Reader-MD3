@@ -23,7 +23,6 @@ import com.pixiv.reader.core.database.dao.ReadingProgressDao
 import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.core.network.novel.NovelContentLoader
@@ -48,9 +47,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -121,11 +117,6 @@ class ReaderViewModel @Inject constructor(
 
     private var publication: DownloadFileRef? = null
     private var fingerprint: String? = null
-    private val tourOwner = sessionRepository.activeUid.value
-    val gestureHintComplete = userPreferences.tours(tourOwner)
-        .map { !Tour.READER.visible(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
     private val readingClient = pixivRepository.pixivApi
     private fun currentAccount() = sessionCaches.current() === readerChapterCache
     private fun currentConnection() = currentAccount() && pixivRepository.pixivApi === readingClient
@@ -313,10 +304,6 @@ class ReaderViewModel @Inject constructor(
             result.onSuccess { sendMessage(UiMessage(R.string.reader_msg_font_cleared)) }
                 .onFailure { notifyFailure(it) }
         }) { userPreferences.setReaderCustomFontPath("") }
-    }
-
-    fun dismissGestureHint() {
-        viewModelScope.launch { userPreferences.updateTours(tourOwner, Tour.READER::complete) }
     }
 
     private companion object {

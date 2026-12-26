@@ -1,9 +1,9 @@
 package com.pixiv.reader.feature.manga
 
+import com.pixiv.reader.core.ui.component.card.illustCards
 import com.pixiv.reader.shared.PageActions
-import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
-import com.pixiv.reader.core.ui.component.grid.GridIllustCard
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.ui.component.grid.MangaChannels
 import androidx.compose.runtime.Composable
@@ -12,7 +12,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.ui.IllustDetailWithCommentsPane
-import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 
 /**
@@ -23,30 +22,25 @@ fun MangaRoute(
     pages: PageActions,
     reselectKey: Int = 0,
     onSearchTag: (String) -> Unit = {},
-    onOpenViewer: (Long, Int) -> Unit,
     viewModel: MangaViewModel = hiltViewModel(),
 ) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val pane = rememberWorkDetailState(tab)
 
-    val filter = LocalContentFilter.current
+    val filter = LocalFeedFilter.current.content
     MangaChannels<Illust>(
-        selected = pane.selected, onClose = pane::close, tab = tab, channels = viewModel.channels,
-        pages = pages, observe = { it.collectAsStateWithLifecycle().value },
-        id = Illust::id, reselect = reselectKey,
+        pane = pane, tab = tab, channels = viewModel.channels,
+        cards = illustCards(pages, if (tab == MangaContentType.UGOIRA) viewModel.ugoiraLoader else null),
+        searchTag = onSearchTag, observe = { it.collectAsStateWithLifecycle().value },
+        reselect = reselectKey,
         filterKey = filter, visible = if (filter.isActive) filter::accepts else null,
-        card = { item, items, dual ->
-            GridIllustCard(item, items, { pane.open(it, WorkPaneKind.ILLUST, dual, pages::openIllust) },
-                viewModel::toggleIllustFavorite, pages::openUser, onSearchTag,
-                ugoiraLoader = if (tab == MangaContentType.UGOIRA) viewModel.ugoiraLoader else null)
-        },
+        favorite = viewModel::toggleFavorite,
         detail = {
             pane.Content { target ->
                 IllustDetailWithCommentsPane(
                     selectedId = target.id,
                     placeholder = stringResource(R.string.manga_ranking_preview_placeholder),
-                    onOpenUser = pages::openUser,
-                    onOpenViewer = onOpenViewer,
+                    pages = pages,
                     onSearchTag = onSearchTag,
                 )
             }

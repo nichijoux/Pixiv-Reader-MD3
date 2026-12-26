@@ -43,8 +43,7 @@ fun ViewerRoute(
     viewModel: ViewerViewModel = hiltViewModel(),
 ) {
     val content by viewModel.content.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
+    val settings = currentViewerSettings()
     val haptic = rememberHapticCue()
     val notificationHostState = rememberNotificationHostState()
     UiMessageEffect(viewModel.message, notificationHostState)
@@ -64,13 +63,10 @@ fun ViewerRoute(
         pages = pages,
         start = viewModel.initialPage,
         settings = settings,
-        saveSettings = viewModel::saveSettings,
         volumeSupported = true,
         bookmarks = viewModel.bookmarks,
         bookmarkFailed = viewModel::bookmarkFailed,
         bookmarkSaved = viewModel::bookmarkSaved,
-        showHints = !gestureHintComplete,
-        onDismissHint = viewModel::dismissGestureHint,
         onBack = onBack,
         onDownload = viewModel::download,
         onWallpaper = viewModel::wallpaper,

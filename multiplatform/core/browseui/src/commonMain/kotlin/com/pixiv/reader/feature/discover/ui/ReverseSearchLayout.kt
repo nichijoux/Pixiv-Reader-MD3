@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -94,11 +95,9 @@ fun <I : Any> ReverseSearchLayout(
     state: ReverseSearchState<I>,
     apiKey: String,
     onSaveApiKey: (String) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
+    pages: PageActions,
     onPickImage: () -> Unit,
     onSubmit: (I) -> Unit,
-    onBack: () -> Unit,
     onOpenExternal: (String) -> Unit,
     engines: Pair<String, String>,
     image: @Composable (String?, String?, Modifier) -> Unit,
@@ -117,7 +116,7 @@ fun <I : Any> ReverseSearchLayout(
         topBar = {
             BackTopAppBar(
                 title = stringResource(Res.string.reverse_search_title),
-                onBack = onBack,
+                onBack = pages.back,
                 actions = {
                     IconButton(onClick = { showApiKeyDialog = true }) {
                         Icon(
@@ -255,8 +254,7 @@ fun <I : Any> ReverseSearchLayout(
                             SauceNaoMatchCard(
                                 match = match,
                                 image = image,
-                                onOpenIllust = onOpenIllust,
-                                onOpenUser = onOpenUser,
+                                pages = pages,
                                 onOpenExternal = onOpenExternal,
                             )
                         }
@@ -457,8 +455,7 @@ private fun ExternalEngineChip(
 private fun SauceNaoMatchCard(
     match: SauceNaoMatch,
     image: @Composable (String?, String?, Modifier) -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
+    pages: PageActions,
     onOpenExternal: (String) -> Unit,
 ) {
     val similarityAccent = when {
@@ -568,7 +565,7 @@ private fun SauceNaoMatchCard(
                     Button(
                         onClick = {
                             haptic(PixivHaptics.HapticCue.SELECT)
-                            onOpenIllust(pid)
+                            pages.openIllust(pid)
                         },
                         interactionSource = illustInteraction,
                         shape = AppShapes.pill,
@@ -586,7 +583,7 @@ private fun SauceNaoMatchCard(
                     FilledTonalButton(
                         onClick = {
                             haptic(PixivHaptics.HapticCue.SELECT)
-                            onOpenUser(uid)
+                            pages.openUser(uid)
                         },
                         interactionSource = authorInteraction,
                         shape = AppShapes.pill,

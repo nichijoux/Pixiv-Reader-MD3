@@ -11,8 +11,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun catalogPage(query: Query, results: Results, current: Boolean = true): FeedPage<Work> {
     val app = LocalApp.current
-    val prefs by app.library.preferences.collectAsState()
-    val controller = rememberFeedController(query, prefs, results)
+    val controller = rememberFeedController(query, results)
     val stored = query.page() == BrowsePage.STORED
     val revision = if (stored) app.library.changed.collectAsState().value else 0L
     return controller.feedPage(current = current, errorLabel = stringResource(Res.string.load_more_failed_retry),

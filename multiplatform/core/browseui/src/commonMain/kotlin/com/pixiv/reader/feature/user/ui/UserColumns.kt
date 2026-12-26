@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.ui.component.grid.IllustWaterfallGrid
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -12,8 +13,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.list.RefreshHapticEffect
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
-import com.pixiv.reader.core.ui.component.grid.PagedWaterfallGrid
-import com.pixiv.reader.core.ui.component.grid.rememberWaterfallGridCells
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.feature.novel.ui.NovelFeedSkeleton
@@ -116,16 +115,13 @@ fun <T> WorkFeed(
             }
             return
         }
-        val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         if (images) {
-            PagedWaterfallGrid(
-                page = page, key = key, contentType = contentType, state = grid ?: rememberLazyStaggeredGridState(),
-                columns = rememberWaterfallGridCells(160.dp),
-                contentPadding = PaddingValues(Spacing.md, Spacing.sm, Spacing.md, Spacing.xl + LocalNavBarBottomPadding.current + inset),
-                onLoadMore = onLoadMore, pinchEnabled = pinch, prefetchDistance = 8,
-                filteredCount = if (visible == null) 0 else page.items.size, visible = visible, filterKey = filterKey,
+            IllustWaterfallGrid(
+                page, key, onLoadMore, grid ?: rememberLazyStaggeredGridState(), contentType,
+                filterKey, visible, pinch = pinch,
             ) { item, rows -> card(item, rows, Modifier) }
         } else {
+            val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val motion = MaterialTheme.motionScheme
             val bottom = if (refresh == null) inset else LocalNavBarBottomPadding.current
             LazyColumn(

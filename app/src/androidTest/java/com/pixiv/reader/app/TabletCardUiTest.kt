@@ -1,5 +1,12 @@
 package com.pixiv.reader.app
 
+import com.pixiv.reader.core.ui.component.card.illustCards
+import com.pixiv.reader.core.ui.component.card.userCards
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Destination
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.cardWork
+import com.pixiv.reader.core.network.feed.UserEntry
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
@@ -31,8 +38,6 @@ import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
 import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.ui.R as UiR
-import com.pixiv.reader.core.ui.component.card.IllustCard
-import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
@@ -83,6 +88,9 @@ class TabletCardUiTest {
             favoriteCount = 235, wordCount = 1234, tags = tags, isFavorite = false,
         )
         var event = ""
+        val pages = PageActions { target ->
+            if (target is Destination.Detail && target.work.kind == Kind.USER) event = "author"
+        }
         compose.setContent {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val scale = minOf(1f, constraints.maxWidth / 760f, constraints.maxHeight / 480f)
@@ -90,21 +98,21 @@ class TabletCardUiTest {
                     PixivReaderTheme(darkTheme = dark, dynamicColor = false) {
                         Surface(Modifier.size(760.dp, 480.dp).testTag("cards")) {
                             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                IllustCard(
-                                    illustration, { event = "illust" }, Modifier.width(196.dp),
-                                    onOpenAuthor = { event = "author" },
-                                    onTagClick = { event = "illust:$it" },
-                                    onToggleFavorite = { event = "heart:$it" },
+                                illustCards(pages).Card(
+                                    illustration, Modifier.width(196.dp), height = 150.dp,
+                                    tag = { event = "illust:$it" }, open = { event = "illust" },
+                                    favorite = { _, enabled -> event = "heart:$enabled" },
                                 )
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    NovelCard(
-                                        novel, { event = "novel" }, {}, {}, { event = "novel:$it" },
-                                        onSeriesClick = { event = "series:$it" },
+                                    val cards = userCards(pages)
+                                    cards.Card(
+                                        UserEntry(novel.cardWork(), null), open = { event = "novel" },
+                                        favorite = { _, _ -> }, tag = { event = "novel:$it" }, series = { event = "series:$it" },
                                     )
-                                    NovelCard(
-                                        novel.copy(id = 44L, title = "Selected", tags = emptyList()),
-                                        {}, {}, {}, {}, selectionMode = true, selected = true,
-                                        onToggleSelect = { event = "select" },
+                                    val selected = novel.copy(id = 44L, title = "Selected", tags = emptyList())
+                                    cards.Card(
+                                        UserEntry(selected.cardWork(), null), favorite = { _, _ -> }, checked = true,
+                                        select = { event = "select" },
                                     )
                                 }
                             }

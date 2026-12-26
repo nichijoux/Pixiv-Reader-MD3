@@ -42,6 +42,14 @@ fun PreferencesBackupSnapshot.validated() = copy(
     readerLetterSpacing = readerLetterSpacing?.takeIf { it.isFinite() && it in -0.5f..0.5f },
 )
 
+data class DeviceSettings(
+    val values: SettingsSnapshot = SettingsSnapshot(),
+    val appLockEnabled: Boolean = false,
+    val privacyScreenEnabled: Boolean = false,
+    val novelExportDir: String = "",
+    val local: LocalFilters = LocalFilters(),
+)
+
 data class SettingsSnapshot(private val fields: PreferencesBackupSnapshot = PreferencesBackupSnapshot()) {
     val language = AppLanguage.from(fields.appLanguage)
     val theme = ThemeMode.from(fields.themeMode ?: ThemeMode.FOLLOW_SYSTEM.value)

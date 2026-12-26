@@ -12,19 +12,21 @@ import org.jetbrains.compose.resources.stringResource
 fun LoginScreen(onNetwork: () -> Unit, onClose: (() -> Unit)? = null) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
-    val login by app.login.state.collectAsState()
-    LoginForm(
+    app.login.LoginForm(
         appIcon = tabletAppIcon(),
-        isLoading = login.busy,
-        errorText = login.error?.let { stringResource(it) },
+        errorText = { stringResource(it) },
         savedAccounts = session.accounts.map { it.uid to it.name },
         onNetwork = onNetwork,
         onClose = onClose,
         onSwitch = { uid -> app.signIn { app.accounts.activate(uid) } },
-        onToken = { token -> app.signIn { app.accounts.loginWithToken(token) } },
-        onLogin = { app.signIn { app.accounts.authorize() } },
-        onRegister = { app.signIn { app.accounts.authorize(create = true) } },
-        onDismissError = app.login::dismissError,
+        onToken = { token ->
+            app.accounts.loginWithToken(token)
+            null
+        },
+        onAuthorize = { create ->
+            app.accounts.authorize(create)
+            null
+        },
         warning = if (!session.persistent) stringResource(Res.string.desktop_memory) else null,
     )
 }

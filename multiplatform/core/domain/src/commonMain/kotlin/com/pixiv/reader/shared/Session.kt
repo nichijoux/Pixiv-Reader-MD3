@@ -1,6 +1,5 @@
 package com.pixiv.reader.shared
 
-import com.pixiv.reader.core.datastore.commentFilters
 import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.common.parse.NavigationOwner
 import com.pixiv.reader.feature.discover.state.SearchStore
@@ -251,8 +250,6 @@ data class Preferences(
     fun localFilters() = LocalFilters(
         blockedWorks, blockedUsers.associateWith { blockedNames[it].orEmpty() }, mutedTags, commentFilterRules,
     )
-
-    fun commentFilters() = localFilters().commentFilters(spamFilter)
 
     fun editFilters(edit: (LocalFilters) -> LocalFilters): Preferences {
         val before = localFilters()

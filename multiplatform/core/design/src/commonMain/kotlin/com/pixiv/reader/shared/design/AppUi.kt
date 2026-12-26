@@ -5,20 +5,15 @@ import com.pixiv.reader.core.common.download.ImageActions
 import com.pixiv.reader.core.common.download.pageNumber
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.interaction.RelationControls
-import com.pixiv.reader.core.interaction.BookmarkStatus
-import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.feature.auth.LoginSession
-import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.interaction.RemoteBlocks
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.interaction.WorkRelations
-import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.runNotified
 import com.pixiv.reader.core.common.feedbackFailure
 import com.pixiv.reader.core.ui.component.feedback.messageId
 import com.pixiv.reader.core.ui.component.feedback.LibraryEdits
-import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.InteractionVersion
 import androidx.compose.runtime.*
 import com.pixiv.reader.shared.*
@@ -65,13 +60,11 @@ class AppUi(
     val downloads: Downloads,
     val actions: PlatformActions,
     navigate: (Destination) -> Unit,
-    val back: () -> Unit,
+    back: () -> Unit,
     private val publish: (AppNotice) -> Unit,
     private val scope: CoroutineScope,
-) : PageActions(navigate) {
+) : PageActions(back, navigate) {
     private val updates = mutableStateMapOf<String, Work>()
-    private val creators = mutableStateMapOf<Long, ToggleUiState>()
-    private val marks = mutableStateMapOf<String, BookmarkStatus>()
     private val settingsLock = Mutex()
     val localActions = LocalActions(::interactionVersion) { edit ->
         changePreferences { it.editFilters(edit) }
@@ -108,8 +101,6 @@ class AppUi(
     }
     val relations = WorkRelations(
         ::interactionVersion, catalog, current = { accounts.state.value.generation == ownerGeneration }, limit = 512,
-        changed = { key, mark -> if (mark == null) marks.remove(key) else marks[key] = mark },
-        followChanged = { id, state -> creators[id] = state },
     )
 
     val controls = RelationControls(
@@ -192,10 +183,6 @@ class AppUi(
         }
     }
 
-    fun completeTour(tour: Tour) {
-        runTask { changePreferences { it.copy(seenTours = tour.complete(it.seenTours)) } }
-    }
-
     fun runTask(error: StringResource = Res.string.desktop_failed, block: suspend () -> Unit): Job =
         scope.launch {
             runNotified(
@@ -205,10 +192,12 @@ class AppUi(
             )
         }
 
-    fun shown(seed: Work): Work {
+    fun shown(seed: Work) = relations.shown(latest(seed))
+
+    fun latest(seed: Work): Work {
         val latest = updates[seed.key] ?: seed
         // 用户详情接口不带列表预览图。进入主页后返回时保留原卡片的缩略图和名称。
-        val work = if (seed.kind == Kind.USER && latest !== seed) latest.copy(
+        return if (seed.kind == Kind.USER && latest !== seed) latest.copy(
             title = latest.title.ifBlank { seed.title },
             creator = latest.creator.copy(
                 name = latest.creator.name.ifBlank { seed.creator.name },
@@ -216,13 +205,6 @@ class AppUi(
             ),
             previews = seed.previews ?: latest.previews,
         ) else latest
-        val follow = creators[work.creator.id]?.isOn
-        val bookmarked = if (work.isNovel || work.isImage) marks[work.blockKey]?.enabled else null
-        if (follow == null && bookmarked == null) return work
-        return work.copy(
-            creator = if (follow == null) work.creator else work.creator.copy(followed = follow),
-            bookmarked = bookmarked ?: work.bookmarked,
-        )
     }
 
     fun update(work: Work) {
@@ -234,55 +216,26 @@ class AppUi(
 
     fun busy(key: String): Boolean {
         if (comments.drafts.busy(key)) return true
+        val marks = relations.marks.value
         val id = key.substringAfter(':')
         return when (key.substringBefore(':')) {
-            "follow" -> creators[id.toLongOrNull()]?.inFlight == true
+            "follow" -> relations.followStates.value[id.toLongOrNull()]?.inFlight == true
             "ILLUST", "MANGA", "UGOIRA" -> marks["illust:$id"]?.busy == true
             "NOVEL" -> marks["novel:$id"]?.busy == true
             else -> marks[key]?.busy == true
         }
     }
 
-    fun busy(work: Work) = marks[work.blockKey]?.busy == true
-
-    fun knownBookmark(work: Work) = marks[work.blockKey]?.enabled != null
-
-    suspend fun changeLater(work: Work, enabled: Boolean): LocalResult? =
-        localActions.change("later:${work.blockKey}") {
-            val restore = library.changeLater(work, enabled) ?: return@change null
-            LocalResult(undo = restore)
-        }
+    suspend fun changeLater(work: Work, enabled: Boolean) =
+        localActions.changeLater(work) { library.changeLater(work, enabled) }
 
     fun bookmarkStored(work: Work, privateOnly: Boolean) {
-        if (knownBookmark(work)) {
-            bookmark(work, !shown(work).bookmarked, privateOnly)
-            return
-        }
-        if (busy(work)) return
-        writeRelation {
+        val known = relations.known(work)
+        if (known != null) controls.bookmark(work, !known, privateOnly)
+        else if (!relations.busy(work)) controls.submit {
             relations.bookmarkStored(work, privateOnly) { accounts.state.value.active != null }.getOrThrow()
         }
     }
-
-    fun privateBookmark(work: Work) = work.bookmarked && marks[work.blockKey]?.privateOnly == true
-
-    fun bookmark(seed: Work, value: Boolean, privateOnly: Boolean = false, tags: List<String> = emptyList()) {
-        if (!busy(seed)) writeRelation { saveBookmark(seed, value, privateOnly, tags) }
-    }
-
-    private fun writeRelation(block: suspend () -> Unit) = relations.launchWrite(scope, { failure(it) }, block)
-
-    suspend fun saveBookmark(seed: Work, value: Boolean, privateOnly: Boolean, tags: List<String>) =
-        relations.save(shown(seed), value, BookmarkDraft(privateOnly, tags)).getOrThrow()
-
-    fun follow(creator: Creator, privateOnly: Boolean = false) = controls.follow(creator, privateOnly)
-    fun watchStates(novel: Boolean) = relations.watchlist(novel).states
-
-    @Composable
-    fun watchState(id: Long?, novel: Boolean, initial: Boolean = false) = controls.watchState(id, novel, initial)
-
-    fun watch(id: Long, novel: Boolean, enabled: Boolean) = controls.watch(id, novel, enabled)
-    fun resetWatchUndo(novel: Boolean) = relations.resetWatchUndo(novel)
 }
 
 val LocalApp = staticCompositionLocalOf<AppUi> { error("Missing AppUi") }

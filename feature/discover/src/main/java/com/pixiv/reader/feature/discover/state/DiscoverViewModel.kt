@@ -1,10 +1,12 @@
 package com.pixiv.reader.feature.discover.state
 
+import com.pixiv.reader.shared.Trend
+import com.pixiv.reader.core.common.model.TrendingTags
+import com.pixiv.reader.core.common.model.optional
 import com.pixiv.reader.core.interaction.BatchResult
 import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.interaction.WorkBatch
 import com.pixiv.reader.core.interaction.LocalActions
-import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.common.UiMessage
@@ -17,55 +19,43 @@ import com.pixiv.reader.core.ui.state.MessageViewModel
 import com.pixiv.reader.feature.discover.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class DiscoverViewModel @Inject constructor(
-    private val pixivRepository: PixivRepository,
+    pixivRepository: PixivRepository,
     searchStore: RoomSearchStore,
     localActions: LocalActions,
     private val userPreferences: UserPreferences,
-    val favoriteActions: FavoriteActions,
+    favoriteActions: FavoriteActions,
     private val illustDownloadEnqueuer: IllustDownloadEnqueuer,
 ) : MessageViewModel() {
 
-    companion object {
-        private const val HOT_TAGS_TTL_MS = 24L * 60 * 60 * 1000
-    }
-
     val batch = WorkBatch(viewModelScope, favoriteActions::interactionVersion)
-    private val _hotTags = MutableStateFlow<List<String>>(emptyList())
-    val hotTags: StateFlow<List<String>> = _hotTags.asStateFlow()
-
+    val trends = TrendingTags<Trend>()
     val records = SearchRecords(viewModelScope, searchStore, localActions, libraryEdits)
-    val session = SearchSession(
+    val session = pixivRepository.catalog.searchSession(
         launch = { task -> viewModelScope.launch { task() } },
         premium = pixivRepository.pixivApi.session.isPremium,
         dateRange = { durationRange(it) },
-        source = { plan -> pixivRepository.catalog.searchPage(plan, keyOf = { it.work.id }) },
-        loadOptions = pixivRepository.catalog::searchOptions,
-        isLink = { PixivUrlParser.parse(it) != null },
-        suggest = pixivRepository.catalog::suggestions,
+        parseLink = PixivUrlParser::parse,
         record = records::record,
         persist = { filters -> libraryEdits.launch { userPreferences.saveSearchFilters(filters) } },
     )
 
     init {
-        loadHotTags()
-        viewModelScope.launch {
-            val filters = try {
-                userPreferences.searchFilters()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                SearchFilters()
+        trends.load(viewModelScope) {
+            val cached = optional { userPreferences.cachedHotTags() }.orEmpty()
+            val terms = cached.ifEmpty {
+                val names = pixivRepository.catalog.trending().map { it.label }.filter(String::isNotBlank)
+                viewModelScope.launch { optional { userPreferences.setHotTags(names) } }
+                names
             }
-            session.restore(filters)
+            terms.map { Trend(it, it) }
+        }
+        viewModelScope.launch {
+            session.restore(optional { userPreferences.searchFilters() } ?: SearchFilters())
         }
     }
 
@@ -79,31 +69,5 @@ class DiscoverViewModel @Inject constructor(
             sendMessage(UiMessage(R.string.search_batch_bookmarked, listOf(result.succeeded.size), MessageType.SUCCESS))
         }
         if (result.failed.isNotEmpty()) sendMessage(UiMessage(R.string.search_batch_bookmark_failed, type = MessageType.ERROR))
-    }
-
-    private fun loadHotTags() {
-        viewModelScope.launch {
-            val cached = runCatching { userPreferences.hotTags.first() }.getOrDefault(emptyList())
-            val cachedAt = runCatching { userPreferences.hotTagsUpdatedAt.first() }.getOrDefault(0L)
-            if (cached.isNotEmpty() && System.currentTimeMillis() - cachedAt < HOT_TAGS_TTL_MS) {
-                _hotTags.value = cached
-                return@launch
-            }
-            runCatching { pixivRepository.catalog.trending() }
-                .onSuccess { tags ->
-                    val names = tags
-                        .map { it.label }
-                        .filter { it.isNotBlank() }
-                    _hotTags.value = names
-                    if (names.isNotEmpty()) {
-                        viewModelScope.launch {
-                            runCatching {
-                                userPreferences.setHotTags(names)
-                                userPreferences.setHotTagsUpdatedAt(System.currentTimeMillis())
-                            }
-                        }
-                    }
-                }
-        }
     }
 }

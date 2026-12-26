@@ -1,26 +1,21 @@
 package com.pixiv.reader.feature.follow.ui
 
+import com.pixiv.reader.core.ui.component.card.userCards
 import com.pixiv.reader.core.common.config.compareFollowNames
-import com.pixiv.reader.core.ui.component.card.UserEntryCard
-import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.shared.PageActions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.comment.ui.MixedWorkDetailPane
 import com.pixiv.reader.core.comment.ui.NovelPaneSlot
 import com.pixiv.reader.core.comment.ui.SeriesPaneSlot
-import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.feature.follow.R
-import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.feature.follow.state.FollowViewModel
 
 /**
@@ -32,29 +27,21 @@ import com.pixiv.reader.feature.follow.state.FollowViewModel
 fun FollowRoute(
     pages: PageActions,
     reselectKey: Int = 0,
-    onOpenViewer: (Long, Int) -> Unit,
     onSearchTag: (String) -> Unit = {},
     novelDetailPane: NovelPaneSlot,
     seriesDetailPane: SeriesPaneSlot,
     viewModel: FollowViewModel = hiltViewModel(),
 ) {
     val pane = rememberWorkDetailState()
-    val filter = LocalContentFilter.current
-    val sort by viewModel.followSortMode.collectAsStateWithLifecycle()
+    val filter = LocalFeedFilter.current.content
     FollowScreen(
-        pane, viewModel.following, sort, ::compareFollowNames, filterKey = filter, reselect = reselectKey,
+        pane, viewModel.following, ::compareFollowNames, filterKey = filter, reselect = reselectKey,
         visible = if (!filter.isActive) null else ({ filter.acceptsWork(it.work.adult, it.work.ai) }),
-        item = { item, visible, dual ->
-            UserEntryCard(
-                item, visible, pages, onClick = { pane.openWork(item.work, dual, pages, preview = ::WorkDetailTarget) },
-                modifier = Modifier.fillMaxWidth(), tag = onSearchTag, following = true,
-                series = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) },
-            )
-        },
+        cards = userCards(pages), tag = onSearchTag,
         detail = {
             Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                 MixedWorkDetailPane(
-                    pane, stringResource(R.string.follow_detail_placeholder), pages::openUser, onOpenViewer,
+                    pane, stringResource(R.string.follow_detail_placeholder), pages,
                     onSearchTag, novelDetailPane, seriesDetailPane,
                 )
             }

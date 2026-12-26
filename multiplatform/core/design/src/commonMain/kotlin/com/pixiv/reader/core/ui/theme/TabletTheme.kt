@@ -41,10 +41,11 @@ fun PixivReaderTheme(
     PixivTheme(
         darkTheme = darkTheme,
         typography = type,
-        image = { url, description, modifier, scale, progress ->
+        image = { url, description, modifier, scale, progress, transparent, loaded, failed ->
             PixivImage(
                 url = url, contentDescription = description, modifier = modifier,
-                contentScale = scale, showProgress = progress,
+                contentScale = scale, showProgress = progress, onLoaded = loaded, onFailed = failed,
+                transparent = transparent,
             )
         },
         reverseSearch = { url, dismiss, enabled -> ReverseSearchMenuItems(url, dismiss, enabled) },

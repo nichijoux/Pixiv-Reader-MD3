@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.CardHost
 import com.pixiv.reader.core.ui.component.actions.CardSession
 import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
@@ -9,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
@@ -31,58 +31,44 @@ internal fun Modifier.contextMenu(enabled: Boolean, open: () -> Unit): Modifier 
     }
 }
 
-internal val LocalCards = staticCompositionLocalOf<CardSession<Work>> { error("Missing desktop cards") }
+internal val LocalCards = CardHost<Work>()
 
 @Composable
 fun DesktopCardHost(page: Any, content: @Composable () -> Unit) {
     val app = LocalApp.current
     val account by app.accounts.state.collectAsState()
-    val prefs = app.library.preferences.collectAsState()
     val marks = app.relations.marks.collectAsState()
     val follows = app.relations.followStates.collectAsState()
     val scope = rememberCoroutineScope()
     val cards = remember(app, page, account.connectionVersion) {
         lateinit var quick: QuickBookmarks
-        quick = QuickBookmarks(scope, app.relations, { prefs.value.privateFavorites }, app.catalog::bookmarkTags) {
+        quick = QuickBookmarks(scope, app.relations, { app.library.preferences.value.privateFavorites }, app.catalog::bookmarkTags) {
             app.failure(it)
             quick.close()
         }
         CardSession<Work>(
-            quick, rules = {
-                val saved = prefs.value
-                CardBlockRules(saved.settings.feedFilter(saved.localFilters()))
-            },
-            mark = { marks.value[it] }, followed = { follows.value[it] },
-            toggle = { work, value -> app.bookmark(work, value, prefs.value.privateFavorites) },
-            follow = { id, value -> app.follow(Creator(id, "", followed = !value)) },
+            quick,
+            marks = marks, follows = follows, scope = app.controls.scope, writeFailed = { app.failure(it) },
             onBlocked = { app.message(Res.string.card_msg_blocked_no_detail) },
             signedIn = { app.accounts.state.value.active != null },
             canFollow = { it != app.accounts.state.value.active?.uid },
         )
     }
     DisposableEffect(cards) { onDispose { cards.quick.close() } }
-    CompositionLocalProvider(LocalCards provides cards, content = content)
-    key(cards) { CardOverlays(cards) }
-}
-
-@Composable
-private fun CardOverlays(cards: CardSession<Work>) {
-    val app = LocalApp.current
-    var download by remember { mutableStateOf<Work?>(null) }
-    cards.quick.Sheet(onFailure = { app.failure(it) })
-    download?.let { DownloadDialog(it) { download = null } }
-    if (cards.menu.selected == null) return
-    cards.menu.Sheet(
-        rules = cards.blockRules, signedIn = cards.signedIn(), lookupLater = app.library::isLater,
+    var download by remember(cards) { mutableStateOf<Work?>(null) }
+    LocalCards.Provide(
+        cards = cards, lookupLater = app.library::isLater,
         notification = LocalNotificationHostState.current, copiedType = NotificationType.Success,
-        perform = { app.runTask(block = it) }, changeLater = { row, enabled -> app.changeLater(row.payload, enabled) },
+        changeLater = { row, enabled -> app.changeLater(row.work, enabled) },
         changeFilter = app.localActions::filter,
         copy = { _, text -> app.actions.copy(text) },
         share = { text ->
             app.actions.copy(text)
             app.message(Res.string.desktop_share_ready)
         },
-        download = { download = it.work },
-        edit = cards.quick::open,
+        download = { row, _ -> download = row.work },
+        onFailure = { app.failure(it) },
+        content = content,
     )
+    download?.let { DownloadDialog(it) { download = null } }
 }

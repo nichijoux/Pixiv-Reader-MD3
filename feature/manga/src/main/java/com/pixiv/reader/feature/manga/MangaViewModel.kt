@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.manga
 
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.common.model.ChannelFeeds
 import com.pixiv.reader.core.common.model.FeedChannel
 import com.pixiv.reader.core.common.model.PageController
@@ -41,6 +42,6 @@ class MangaViewModel @Inject constructor(
         viewModelScope.launch { preferences.feedFilter.collect(channels::bind) }
     }
 
-    fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
-        favoriteActions.toggleIllustFavoriteSilent(viewModelScope, illustId, nowFavorite)
+    fun toggleFavorite(work: Work, enabled: Boolean) =
+        favoriteActions.toggleFavoriteSilent(viewModelScope, work, enabled)
 }

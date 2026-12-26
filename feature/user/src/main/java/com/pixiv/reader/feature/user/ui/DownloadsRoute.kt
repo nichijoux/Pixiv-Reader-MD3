@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.core.download.progress
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
@@ -13,9 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
-import com.pixiv.reader.core.database.entity.target
 import com.pixiv.reader.feature.user.data.useLocalImages
-import com.pixiv.reader.core.database.entity.ExportOpenMethod
 import com.pixiv.reader.core.download.downloadRow
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
@@ -26,10 +25,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun DownloadsRoute(
-    onBack: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
+    pages: PageActions,
     onOpenLocalIllust: (DownloadEntryEntity) -> Unit,
-    onOpenNovel: (Long) -> Unit,
     onOpenLocalReader: (DownloadEntryEntity) -> Unit,
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
@@ -53,7 +50,7 @@ fun DownloadsRoute(
     DownloadsPage(
         formats = formats,
         batches = remember(visibleBatches) { visibleBatches.map { it.progress() } },
-        onBack = onBack,
+        pages = pages,
         onCancelBatch = viewModel::cancelBatch,
         onRetryBatch = viewModel::retryFailedBatch,
         onResumeBatch = viewModel::resumePausedBatch,
@@ -84,14 +81,12 @@ fun DownloadsRoute(
                 scope.launch { notificationHostState.show(resources.getString(messageRes), NotificationType.Error) }
             }
         },
-        onOpen = { entry ->
-            val local = entry.useLocalImages() || entry.hasPublishedNovel ||
+        published = { entry ->
+            entry.useLocalImages() || entry.hasPublishedNovel ||
                 (entry.targetType == "ugoira" && entry.status == DownloadEntryEntity.STATUS_DONE)
-            when (entry.target.openMethod(local)) {
-                ExportOpenMethod.IN_APP -> if (entry.hasPublishedNovel) onOpenLocalReader(entry) else onOpenLocalIllust(entry)
-                ExportOpenMethod.SYSTEM -> if (!openWithSystemApp(context, entry)) showOpenFailed()
-                ExportOpenMethod.NONE -> if (entry.targetType == "novel") onOpenNovel(entry.targetId) else onOpenIllust(entry.targetId)
-            }
         },
-    ) { entry, badge, format, open -> DownloadCard(entry, badge, format, open) }
+        openGallery = onOpenLocalIllust,
+        openBook = onOpenLocalReader,
+        openFile = { if (!openWithSystemApp(context, it)) showOpenFailed() },
+    ) { entry, badge, format, open -> DownloadCard(pages, entry, badge, format, open) }
 }

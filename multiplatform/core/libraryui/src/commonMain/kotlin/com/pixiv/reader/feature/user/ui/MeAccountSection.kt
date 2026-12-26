@@ -1,8 +1,6 @@
 package com.pixiv.reader.feature.user.ui
 
 import com.pixiv.reader.shared.PageActions
-import com.pixiv.reader.shared.Work
-import com.pixiv.reader.shared.Kind
 import com.pixiv.reader.shared.Creator
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -66,8 +64,7 @@ fun MeAccountSection(
                                 role = Role.Button,
                                 onClick = {
                                     haptic(PixivHaptics.HapticCue.SELECT)
-                                    val user = Creator(active, profile.name, profile.avatarUrl)
-                                    pages.openWork(Work(active, Kind.USER, user.name, user, user.avatar))
+                                    pages.openAuthor(Creator(active, profile.name, profile.avatarUrl))
                                 },
                             )
                     } else {

@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.network.fanbox.FanboxPostPreview
 import com.pixiv.reader.feature.fanbox.ui.FanboxArticlePage
 import com.pixiv.reader.feature.fanbox.state.FanboxSession
@@ -14,8 +15,8 @@ import com.pixiv.reader.shared.resources.*
 internal fun FanboxScreen(query: Query, close: (() -> Unit)? = null) {
     val app = LocalApp.current
     val account by app.accounts.state.collectAsState()
-    val prefs by app.library.preferences.collectAsState()
-    val rules = prefs.feedFilter(query).fanboxRules()
+
+    val rules = query.channelRules(LocalFeedFilter.current).fanboxRules()
     val id = query.id.takeIf { it > 0 }?.toString()
     val site = remember(app.catalog, account.connectionVersion, account.fanboxVersion) { app.catalog.fanbox }
     val open: (String) -> Unit = { url -> app.runTask { app.actions.openLink(url) } }

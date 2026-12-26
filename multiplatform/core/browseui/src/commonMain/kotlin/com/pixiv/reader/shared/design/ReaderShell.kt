@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -75,19 +76,23 @@ class MainNavigation(
 @Composable
 fun ReaderShell(
     navigation: MainNavigation,
-    showTour: Boolean,
-    onFinishTour: () -> Unit,
+    showTour: Boolean = LocalReaderTours.current.visible(Tour.MAIN),
+    onFinishTour: () -> Unit = {},
     onLeaveSearch: (MainTab) -> Unit = {},
     onReselect: (MainTab) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val tours = LocalReaderTours.current
     val active = showTour && !navigation.searching
     AppTourHost(
         active = active,
         onRequireTab = { route ->
             if (navigation.route != route) navigation.switchTo(MainTab.from(route))
         },
-        onFinish = onFinishTour,
+        onFinish = {
+            tours.finish(Tour.MAIN)
+            onFinishTour()
+        },
     ) {
         TabletScaffold(
             selectedRoute = navigation.route,

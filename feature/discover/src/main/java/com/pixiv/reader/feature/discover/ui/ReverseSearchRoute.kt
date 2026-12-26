@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.discover.ui
 
+import com.pixiv.reader.shared.PageActions
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,9 +27,7 @@ import com.pixiv.reader.feature.discover.state.ReverseSearchViewModel
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReverseSearchRoute(
-    onBack: () -> Unit,
-    onOpenIllust: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
+    pages: PageActions,
     viewModel: ReverseSearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -56,11 +55,9 @@ fun ReverseSearchRoute(
         state = state,
         apiKey = apiKey,
         onSaveApiKey = viewModel::saveApiKey,
-        onOpenIllust = onOpenIllust,
-        onOpenUser = onOpenUser,
+        pages = pages,
         onPickImage = ::launchPicker,
         onSubmit = viewModel::searchImage,
-        onBack = onBack,
         onOpenExternal = ::openExternal,
         engines = ImageReverseSearch.SAUCENAO_HOME to ImageReverseSearch.ASCII2D_HOME,
         image = { url, description, modifier ->

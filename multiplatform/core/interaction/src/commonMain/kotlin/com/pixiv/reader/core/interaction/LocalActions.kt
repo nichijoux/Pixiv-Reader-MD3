@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.interaction
 
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.common.config.LocalFilters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,6 +17,14 @@ class LocalActions(
     private val history = UndoHistory<Any>(version)
 
     override fun refreshFilters() = history.invalidateWhere { it is String && it.startsWith("filter:") }
+
+    suspend fun changeLater(
+        work: Work,
+        apply: suspend () -> (suspend () -> Unit)?,
+    ): LocalResult? {
+        if (work.id <= 0 || !work.isImage && !work.isNovel) return null
+        return change("later:${work.blockKey}") { apply()?.let { LocalResult(undo = it) } }
+    }
 
     suspend fun clearStored(type: String, later: Boolean, apply: suspend () -> LocalResult?): LocalResult? =
         change("clear:$later:$type") {

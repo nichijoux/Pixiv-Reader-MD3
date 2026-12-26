@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.common.config.matchesBlock
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.matchesNovel
 import com.pixiv.reader.core.common.model.AuthorInfo
@@ -27,6 +28,12 @@ data class Creator(
     val followed: Boolean = false,
     val about: String = "",
 )
+
+// 列表按同一份作品读取身份、筛选字段和收藏初值。原始载荷仍可用于快照、横滑和下载。
+interface WorkEntry {
+    val work: Work
+    val confirmedBookmark: Boolean? get() = work.bookmarked
+}
 
 data class Work(
     val id: Long,
@@ -62,7 +69,8 @@ data class Work(
     val authorInfo: AuthorInfo? = null,
     val captionHtml: String? = null,
     val latestId: Long? = null,
-) {
+) : WorkEntry {
+    override val work: Work get() = this
     val key: String get() = notificationId?.let { "notification:$it" }
         ?: if (kind == Kind.SERIES && novelSeries) "novel-series:$id" else "$kind:$id"
     val targetType: String get() = if (isNovel) "novel" else "illust"
@@ -70,6 +78,14 @@ data class Work(
     val isNovel get() = kind == Kind.NOVEL
     val isImage get() = kind == Kind.ILLUST || kind == Kind.MANGA || kind == Kind.UGOIRA
 }
+
+// 频道保留可手动揭开的屏蔽作品，作者预览、详情和横滑窗口则必须排除它们。
+fun FeedFilter.allows(work: Work): Boolean =
+    content.acceptsWork(work.adult, work.ai) &&
+        !matchesBlock(
+            work.muted, work.blockKey.takeIf { work.isImage || work.isNovel }, work.creator.id, work.tags,
+            blockedWorks, blockedUsers, mutedTags, normalized = true,
+        ) { it }
 
 fun FeedFilter.accepts(query: Query, work: Work): Boolean =
     accepts(work.adult, work.ai, work.muted, work.creator.id, work.tags) { it } &&

@@ -46,10 +46,9 @@ fun ReverseSearch() {
                 apiKey = key.trim()
             }
         },
-        onOpenIllust = app::openIllust, onOpenUser = app::openUser,
+        pages = app,
         onPickImage = ::choose,
         onSubmit = ::submit,
-        onBack = app.back,
         onOpenExternal = { link -> app.runTask { app.actions.openLink(link) } },
         engines = app.actions.imageSearchLinks(""),
         image = { url, description, modifier ->

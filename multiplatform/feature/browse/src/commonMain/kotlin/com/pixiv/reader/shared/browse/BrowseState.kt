@@ -11,15 +11,17 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.model.TrendingTags
-import com.pixiv.reader.core.ui.component.layout.PaneSelection
+import com.pixiv.reader.core.ui.component.layout.WorkPane
 import com.pixiv.reader.core.common.model.RankingSession
 import com.pixiv.reader.feature.discover.state.SearchSession
 import com.pixiv.reader.feature.discover.state.SearchDelivery
 import com.pixiv.reader.shared.*
 
+internal fun workPane() = WorkPane<Work>(same = { left, right -> left.key == right.key }) { work, _ -> work }
+
 class BrowseState(val initial: Query) {
     var query by mutableStateOf(initial)
-    internal val pane = PaneSelection<Work> { left, right -> left.key == right.key }
+    internal val pane = workPane()
     val selection get() = pane.selected
     internal var following: Pair<Catalog, Following<Work>>? = null
     internal var rankings: RankingSession<Work>? = null

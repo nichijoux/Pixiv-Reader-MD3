@@ -85,10 +85,11 @@ fun PixivReaderTheme(
     PixivTheme(
         darkTheme = darkTheme,
         colorScheme = colorScheme,
-        image = { url, description, modifier, scale, progress ->
+        image = { url, description, modifier, scale, progress, transparent, loaded, failed ->
             PixivImage(
                 url = url, contentDescription = description, modifier = modifier,
-                contentScale = scale, showProgress = progress,
+                contentScale = scale, showProgress = progress, onLoaded = loaded, onFailed = failed,
+                placeholderColor = if (transparent) androidx.compose.ui.graphics.Color.Transparent else null,
             )
         },
         reverseSearch = { url, dismiss, enabled -> ReverseSearchMenuItems(url, dismiss, enabled) },

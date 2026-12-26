@@ -108,7 +108,7 @@ class FeedControllerTest {
                 else -> error("多余的关注请求")
             }
         }
-        val timeline = FollowRows<Work> { it }.timeline(null, FeedFilter(), catalog)
+        val timeline = FollowRows<Work>().timeline(null, FeedFilter(), catalog)
         timeline.load()
         assertEquals(listOf(4L, 1L, 3L, 2L, 5L), timeline.state.value.items.map { it.id })
     }
@@ -133,7 +133,7 @@ class FeedControllerTest {
                 }
             }
         }
-        val timeline = FollowRows<Work> { it }.timeline(8L, FeedFilter(), catalog)
+        val timeline = FollowRows<Work>().timeline(8L, FeedFilter(), catalog)
         timeline.load()
         assertEquals(setOf(FollowSource.NOVEL), timeline.state.value.failed)
         assertFalse(timeline.state.value.hasError(FollowType.ILLUST))
@@ -504,11 +504,11 @@ class FeedControllerTest {
             }
         }
         val prefs = Preferences(hideAi = true, mutedTags = listOf("Blocked"))
-        val dir = catalog.seriesDirectory(9, prefs)
+        val dir = catalog.seriesDirectory(9, prefs.feedFilter(Query(Feed.SERIES)))
         assertTrue(dir.filtered)
         assertEquals(listOf(1L, 3L), dir.chapters.map { it.id })
         repeat = true
-        assertTrue(runCatching { catalog.seriesDirectory(9, prefs) }.isFailure)
+        assertTrue(runCatching { catalog.seriesDirectory(9, prefs.feedFilter(Query(Feed.SERIES))) }.isFailure)
     }
 
     @Test fun directoryCountsUnfilteredDistinctRowsAndRejectsOtherSeries() = scenario { _, delegate ->
@@ -525,20 +525,20 @@ class FeedControllerTest {
             }
         }
         val prefs = Preferences(hideAi = true)
-        val visible = source.seriesDirectory(9, prefs)
+        val visible = source.seriesDirectory(9, prefs.feedFilter(Query(Feed.SERIES)))
         assertEquals(true, visible.watched)
         assertEquals(listOf(13L), visible.chapters.map(Chapter::id))
         assertFalse(visible.select(null, Chapter::id)!!.whole)
-        val all = source.seriesDirectory(9, prefs.copy(hideAi = false))
+        val all = source.seriesDirectory(9, prefs.copy(hideAi = false).feedFilter(Query(Feed.SERIES)))
         assertEquals(listOf(13L, 7L), all.chapters.map(Chapter::id))
         assertTrue(all.select(null, Chapter::id)!!.whole)
         for (entry in listOf(one, two.copy(seriesId = 10), two.copy(kind = Kind.MANGA))) {
             next = entry
-            assertTrue(runCatching { source.seriesDirectory(9, prefs) }.isFailure)
+            assertTrue(runCatching { source.seriesDirectory(9, prefs.feedFilter(Query(Feed.SERIES))) }.isFailure)
         }
         next = two
         info = header.copy(novelSeries = false)
-        assertTrue(runCatching { source.seriesDirectory(9, prefs) }.isFailure)
+        assertTrue(runCatching { source.seriesDirectory(9, prefs.feedFilter(Query(Feed.SERIES))) }.isFailure)
     }
 
     @Test fun cancelledLoadResetsBusyAndDoesNotReportFailure() = scenario { library, delegate ->

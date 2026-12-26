@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.network.novel.SeriesChapterPage
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.common.model.TagType
@@ -15,7 +16,15 @@ data class Page<T>(
     val series: Work? = null,
     // 仅畸形榜页需在投影与分页之间保留空位，不写入旧版首屏快照。
     @kotlin.jvm.Transient val rankSlots: List<T?>? = null,
-)
+    // 系列响应的首册可能不在本页。仅用于筛选封面，不参与目录计数和分册选择。
+    @kotlin.jvm.Transient val firstInSeries: T? = null,
+) {
+    fun chapterPage() = SeriesChapterPage(items, cursor, series?.pageCount ?: 0, watched)
+
+    fun seriesWorks(project: (T) -> Work) = Page(
+        items.map(project), cursor?.takeIf(String::isNotBlank), watched, series,
+    )
+}
 
 fun <T> Page<T>.window(header: T? = null) = PageBatch(rankSlots ?: items, cursor, header)
 
@@ -132,7 +141,7 @@ fun Query.page(tab: MainTab? = null): BrowsePage = when (feed) {
 fun detailPage(id: Long, kind: Kind) =
     Destination.Detail(Work(id, kind, "", Creator(if (kind == Kind.USER) id else 0, "")))
 
-open class PageActions(val navigate: (Destination) -> Unit) {
+open class PageActions(val back: () -> Unit = {}, val navigate: (Destination) -> Unit) {
     fun openList(feed: Feed, id: Long = 0) = navigate(Destination.Listing(Query(feed, id = id)))
     fun openDetail(id: Long, kind: Kind) {
         if (id > 0) navigate(detailPage(id, kind))
@@ -149,6 +158,9 @@ open class PageActions(val navigate: (Destination) -> Unit) {
     fun openIllust(id: Long) = openDetail(id, Kind.ILLUST)
     fun openNovel(id: Long) = openDetail(id, Kind.NOVEL)
     fun openUser(id: Long) = openDetail(id, Kind.USER)
+    fun openAuthor(author: Creator) {
+        if (author.id > 0) navigate(Destination.Detail(Work(author.id, Kind.USER, author.name, author, author.avatar)))
+    }
     fun openSeries(id: Long) = openList(Feed.SERIES, id)
     fun openMangaSeries(id: Long) = openList(Feed.MANGA_SERIES, id)
     fun openBookmarkUsers(id: Long) = openList(Feed.BOOKMARK_USERS, id)
@@ -158,7 +170,19 @@ open class PageActions(val navigate: (Destination) -> Unit) {
         navigate(Destination.Listing(Query(Feed.FANBOX, text = post, id = post.toLongOrNull() ?: 0)))
     fun openNotificationGroup(id: Long, title: String?) =
         navigate(Destination.Listing(Query(Feed.NOTIFICATIONS, text = title.orEmpty(), id = id)))
+    fun openViewer(work: Work, page: Int = 0) = navigate(Destination.Viewer(work, page))
     fun openReader(id: Long) = navigate(Destination.Reader(id))
+
+    fun replaceReader(id: Long, toEnd: Boolean, title: String = "") =
+        fromReader(Destination.Reader(id, title = title, toEnd = toEnd))
+
+    fun openNovelFromReader(id: Long, seed: Work? = null) {
+        val novel = seed?.takeIf { it.isNovel && it.id == id }
+        fromReader(if (novel == null) detailPage(id, Kind.NOVEL) else Destination.Detail(novel))
+    }
+
+    protected open fun fromReader(target: Destination) = navigate(target)
+
     fun openDownloads() = navigate(Destination.Downloads)
     fun openBlocked() = navigate(Destination.Settings("blocked"))
     fun addAccount() = navigate(Destination.AddAccount)
@@ -166,15 +190,6 @@ open class PageActions(val navigate: (Destination) -> Unit) {
     fun openDisclaimer() = navigate(Destination.Disclaimer)
     fun search(text: String = "", type: TagType = TagType.ILLUST) =
         navigate(Destination.Listing(Query(type.search.feed, text = text)))
-    fun searchOrOpen(input: String, target: Destination?, submit: (String) -> Unit) {
-        when {
-            target == null -> submit(input)
-            target is Destination.Listing && target.query.feed == Feed.SEARCH ->
-                target.query.text.takeIf(String::isNotBlank)?.let(submit)
-            else -> navigate(target)
-        }
-    }
-
     fun searchIllustTag(tag: String) = search(tag)
     fun searchNovelTag(tag: String) = search(tag, TagType.NOVEL)
 }

@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.ui
 
+import com.pixiv.reader.shared.design.ArtworkImage
+import com.pixiv.reader.shared.PageActions
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,7 +24,6 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.layout.*
 import com.pixiv.reader.core.ui.component.text.CaptionLayout
-import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.design.TabletText as Text
@@ -39,17 +40,15 @@ fun NovelDetailPage(
     error: String?,
     onRetry: () -> Unit,
     onBack: (() -> Unit)?,
-    onOpenNovel: (Long) -> Unit,
-    onOpenReader: (Long) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    onOpenSeries: (Long) -> Unit,
-    onSearchTag: (String) -> Unit,
+    pages: PageActions,
+    onOpenNovel: (Long) -> Unit = pages::openNovel,
+    onOpenReader: (Long) -> Unit = pages::openReader,
+    onOpenSeries: (Long) -> Unit = pages::openSeries,
+    onSearchTag: (String) -> Unit = pages::searchNovelTag,
     download: @Composable (dismiss: () -> Unit) -> Unit,
     onComments: () -> Unit,
     count: (Int) -> String,
-    image: @Composable (url: String?, title: String?, transparent: Boolean) -> Unit,
     onDownloadLongClick: (() -> Unit)? = null,
-    onOpenIllust: (Long) -> Unit = LocalCaptionLinks.current.openIllust,
     onOpenUrl: ((String) -> Unit)? = null,
     menu: Modifier = Modifier,
     messages: @Composable () -> Unit = {},
@@ -83,14 +82,14 @@ fun NovelDetailPage(
                         // 固定 Hero 容器，封面加载期间在同一位置用种子垫底。
                         NovelBannerLayout(height, menu.heroBoundsModifier(novelCoverKey(id))) {
                             val cover = seed?.coverUrl?.takeIf(String::isNotBlank)
-                            if (cover != null) image(cover, null, false)
-                            if (book != null) image(book.cover, book.title, cover != null)
+                            if (cover != null) ArtworkImage(cover, null, Modifier.fillMaxSize())
+                            if (book != null) ArtworkImage(book.cover, book.title, Modifier.fillMaxSize(), transparent = cover != null)
                         }
                     },
                 ) { expandable ->
                     if (book == null) NovelInfoSkeleton(title = seed?.title, author = seed?.author)
                     else {
-                        NovelHeader(book, controls, expandable, count, onOpenUser, onOpenIllust, onOpenNovel, onSearchTag, onOpenUrl)
+                        NovelHeader(book, controls, expandable, count, pages::openUser, pages::openIllust, onOpenNovel, onSearchTag, onOpenUrl)
                         NovelActions(exports.summary(), { onOpenReader(id) }, state.percentage)
                         if (series != null && labels.isEmpty()) {
                             TextButton(onClick = { onOpenSeries(series) }) { Text(stringResource(Res.string.novel_series_view_all)) }
