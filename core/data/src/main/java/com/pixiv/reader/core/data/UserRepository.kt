@@ -14,6 +14,8 @@ class UserRepository @Inject constructor(
     private val history: BrowseHistoryDao,
 ) : UserBlocks by WebUserBlocks({ client.web }) {
     val accountId = client.pixivApi.session.loggedInUid
+    private val generation = client.pixivApi.session.snapshot().generation
+    fun isCurrent() = generation == client.pixivApi.session.snapshot().generation
 
     suspend fun profile(userId: Long) = detail(userId).profileWork()
     suspend fun detail(userId: Long) = client.request { userProfile(userId) }

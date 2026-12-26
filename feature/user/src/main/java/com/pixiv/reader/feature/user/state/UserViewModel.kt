@@ -59,6 +59,7 @@ class UserViewModel @Inject constructor(
         fetch = authors::entries,
         enrich = { ids, target -> series.fillSeries(ids, target) },
         initialFilter = null,
+        current = authors::isCurrent,
     )
     val controls = relationControls(favoriteActions)
     val blocks = favoriteActions.remoteBlocks

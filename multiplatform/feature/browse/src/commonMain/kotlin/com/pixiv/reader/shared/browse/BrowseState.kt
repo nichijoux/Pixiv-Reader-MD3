@@ -13,6 +13,7 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.model.TrendingTags
 import com.pixiv.reader.core.ui.component.layout.WorkPane
 import com.pixiv.reader.core.common.model.RankingSession
+import com.pixiv.reader.core.common.model.UserPages
 import com.pixiv.reader.feature.discover.state.SearchSession
 import com.pixiv.reader.feature.discover.state.SearchDelivery
 import com.pixiv.reader.shared.*
@@ -25,6 +26,7 @@ class BrowseState(val initial: Query) {
     val selection get() = pane.selected
     internal var following: Pair<Catalog, Following<Work>>? = null
     internal var rankings: RankingSession<Work>? = null
+    internal var userPages: UserPages<Work>? = null
     internal var rankingSource: Pair<Catalog, FeedFilter>? = null
     val isDiscover get() = initial.page() == BrowsePage.SEARCH
     internal var novelTabApplied = false
@@ -50,6 +52,7 @@ class BrowseState(val initial: Query) {
 
     internal fun loaded() = when {
         query.feed in rankingFeeds -> rankings?.loaded(query.rankingQuery())
+        query.feed == Feed.USER_WORKS -> userPages?.loadedWorks()
         isDiscover -> search?.let { it.items(it.type.value) }
         else -> source[query]?.controller?.pages?.items?.value
     }

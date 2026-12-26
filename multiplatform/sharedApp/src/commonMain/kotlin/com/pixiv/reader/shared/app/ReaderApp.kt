@@ -175,8 +175,7 @@ fun ReaderApp(
                                             is Destination.Listing -> BrowserScreen(requireNotNull(top.listing))
                                             is Destination.Detail -> WorkDetail(target.work, back)
                                             is Destination.Reader -> ReaderScreen(target, services.books, services.fonts, scope)
-                                            is Destination.Viewer -> Viewer(target, if (nav.stack.size == 1) nav.listing()
-                                                else nav.stack.getOrNull(nav.stack.lastIndex - 1)?.listing)
+                                            is Destination.Viewer -> Viewer(target, remember(top) { nav.viewerListing(target) })
                                             is Destination.Settings -> SettingsScreen(
                                                 initial = target.section,
                                                 allowSwitch = !login,

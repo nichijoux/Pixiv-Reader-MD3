@@ -24,6 +24,18 @@ class ReaderNavigation(private val loggedIn: Boolean) {
         return listings.getOrPut(tab) { BrowseState(Query(feed)) }
     }
 
+    internal fun viewerListing(viewer: Destination.Viewer): BrowseState? {
+        val source = stack.getOrNull(stack.lastIndex - 1)
+        val detail = source?.target as? Destination.Detail
+        if (detail == null) {
+            val page = if (source == null) listing() else source.listing
+            return page?.takeIf { it.selection?.key == viewer.work.key }
+        }
+        // 窄窗在列表和查看器之间多一层详情，详情内跳转的关联作品不能借用原列表。
+        if (!detail.work.isImage || detail.work.key != viewer.work.key) return null
+        return stack.getOrNull(stack.lastIndex - 2)?.listing?.takeIf { it.selection == null }
+    }
+
     private fun syncSearch() {
         main.restoreSearch(stack.lastOrNull()?.listing?.takeIf { it.isDiscover }?.initial)
     }
@@ -32,6 +44,10 @@ class ReaderNavigation(private val loggedIn: Boolean) {
     internal fun push(destination: Destination): Long? {
         val previous = stack.lastOrNull()?.target
         if (previous == destination) return null
+        if (destination is Destination.Listing) {
+            val page = destination.query.page()
+            if (page == BrowsePage.FEED || page == BrowsePage.USER_WORKS && !loggedIn) return null
+        }
         return destination.followBook(
             current = previous.onlineBook(),
             previous = stack.getOrNull(stack.lastIndex - 1)?.target.onlineBook(),

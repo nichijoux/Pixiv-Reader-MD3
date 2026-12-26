@@ -24,6 +24,12 @@ internal data class NovelDestination(val novelId: Long)
 internal data class UserDestination(val userId: Long)
 
 @Serializable
+@SerialName("user_works")
+internal data class UserWorksDestination(val userId: Long, val contentType: String) {
+    fun query() = Query(Feed.USER_WORKS, id = userId, contentType = contentType)
+}
+
+@Serializable
 @SerialName("novel_series")
 internal data class NovelSeriesDestination(val seriesId: Long)
 
@@ -88,6 +94,7 @@ internal fun NavBackStackEntry.currentPage(): Destination? = when {
     destination.hasRoute<NovelDestination>() -> detailPage(toRoute<NovelDestination>().novelId, Kind.NOVEL)
     destination.hasRoute<ReaderDestination>() -> Destination.Reader(toRoute<ReaderDestination>().novelId)
     destination.hasRoute<UserDestination>() -> detailPage(toRoute<UserDestination>().userId, Kind.USER)
+    destination.hasRoute<UserWorksDestination>() -> Destination.Listing(toRoute<UserWorksDestination>().query())
     destination.hasRoute<NovelSeriesDestination>() ->
         Destination.Listing(Query(Feed.SERIES, id = toRoute<NovelSeriesDestination>().seriesId))
     destination.hasRoute<MangaSeriesDestination>() ->

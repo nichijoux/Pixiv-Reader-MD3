@@ -45,9 +45,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
 
 private fun viewerPages(selected: Work, listing: BrowseState?, rules: FeedFilter): List<ViewerPage> {
-    val loaded = listing?.takeIf { it.selection?.key == selected.key }
-        ?.loaded()
-        .orEmpty()
+    val loaded = listing?.loaded().orEmpty()
     val works = loaded.browseWindow(selected.key, loaded.size) { work ->
         work.key.takeIf { work.isImage && work.id > 0 && rules.allows(work) }
     }.ifEmpty { listOf(selected) }

@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.format.formatCount
+import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.core.comment.ui.MixedWorkDetailPane
 import com.pixiv.reader.core.comment.ui.NovelPaneSlot
 import com.pixiv.reader.core.comment.ui.SeriesPaneSlot
@@ -24,6 +25,7 @@ import com.pixiv.reader.feature.user.state.UserViewModel
 @Composable
 fun UserRoute(
     pages: PageActions,
+    initial: UserList,
     onOpenCover: (String) -> Unit,
     novelDetailPane: NovelPaneSlot,
     seriesDetailPane: SeriesPaneSlot,
@@ -39,6 +41,8 @@ fun UserRoute(
         profile, viewModel.pages, viewModel.isSelf, localBlocked,
         viewModel.controls, viewModel.local, viewModel.blocks, viewModel.authors, pages.back, viewModel.profile::reload,
         onOpenCover = onOpenCover,
+        initial = initial,
+        observe = { it.collectAsStateWithLifecycle().value },
         cards = userCards(pages),
         formatCount = { formatCount(it) },
         pane = pane,

@@ -27,8 +27,11 @@ fun Destination?.sameTarget(other: Destination): Boolean = when {
         (work.isImage && other.work.isImage && work.id == other.work.id)
     this is Destination.Viewer && other is Destination.Detail -> other.work.isImage && work.id == other.work.id
     this is Destination.Reader && other is Destination.Detail -> source.isEmpty() && other.work.isNovel && id == other.work.id
+    this is Destination.Listing && other is Destination.Detail ->
+        other.work.kind == Kind.USER && query.id == other.work.id && query.artistList() != null
     this is Destination.Listing && other is Destination.Listing -> query.feed == other.query.feed &&
-        query.id == other.query.id && query.text == other.query.text
+        query.id == other.query.id && query.text == other.query.text &&
+        (query.feed != Feed.USER_WORKS || query.contentType == other.query.contentType)
     else -> this == other
 }
 

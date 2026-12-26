@@ -32,6 +32,7 @@ fun WorkDetail(
     close: () -> Unit,
     onRelated: ((Work) -> Unit)? = null,
     onSeries: ((Work) -> Unit)? = null,
+    userListing: BrowseState? = null,
 ) {
     val rules = LocalFeedFilter.current
     when {
@@ -39,12 +40,18 @@ fun WorkDetail(
         seed.isNovel || seed.isImage -> WorkTour(seed.isNovel, rules.allows(seed)) {
             DetailContent(seed, close, onRelated, onSeries)
         }
-        else -> DetailContent(seed, close, onRelated, onSeries)
+        else -> DetailContent(seed, close, onRelated, onSeries, userListing)
     }
 }
 
 @Composable
-private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> Unit)?, onSeries: ((Work) -> Unit)?) {
+private fun DetailContent(
+    seed: Work,
+    close: () -> Unit,
+    onRelated: ((Work) -> Unit)?,
+    onSeries: ((Work) -> Unit)?,
+    userListing: BrowseState? = null,
+) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
     val target by rememberUpdatedState(seed)
@@ -80,7 +87,7 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
     }
     val work = requireNotNull(LocalCards.current).shown(app.latest(loaded ?: seed))
     if (work.kind == Kind.USER) {
-        UserScreen(work, state, controller::reload, close)
+        UserScreen(work, state, controller::reload, close, userListing)
         return
     }
     if (!filter.allows(work)) {

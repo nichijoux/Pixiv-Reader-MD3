@@ -71,6 +71,10 @@ private fun NavHostController.showPage(target: Destination, fromCommand: Boolean
                         navigate("main?search=${Uri.encode(text)}$sn") { launchSingleTop = !fromCommand }
                     }
                 }
+                BrowsePage.USER_WORKS -> {
+                    if ((currentBackStackEntry?.currentPage() as? Destination.Listing)?.query == this) return
+                    navigate(UserWorksDestination(id, contentType))
+                }
                 BrowsePage.USER_BOOKMARKS -> navigate(UserBookmarksDestination(id))
                 BrowsePage.USER_FOLLOWING -> navigate(UserFollowingDestination(id))
                 BrowsePage.BOOKMARK_USERS -> navigate(BookmarkUsersDestination(id))
@@ -93,7 +97,7 @@ private fun NavHostController.showPage(target: Destination, fromCommand: Boolean
                 })
                 BrowsePage.FANBOX -> route(if (text.isEmpty()) ROUTE_FANBOX_HOME else "fanbox_post/$text")
                 BrowsePage.RANKING -> route(rankingRoutes.getValue(feed))
-                BrowsePage.FEED -> error("频道不作为独立页面打开 $feed")
+                BrowsePage.FEED -> return
             }
         }
     }
@@ -108,7 +112,7 @@ private fun NavHostController.safeBack() {
     val singlePage = currentDestination?.run {
         route == ROUTE_REVERSE_SEARCH || route == ROUTE_DOWNLOADS || hasRoute<IllustDestination>() ||
             hasRoute<NovelDestination>() || hasRoute<ReaderDestination>() || hasRoute<UserDestination>() ||
-            hasRoute<NovelSeriesDestination>() || hasRoute<MangaSeriesDestination>()
+            hasRoute<UserWorksDestination>() || hasRoute<NovelSeriesDestination>() || hasRoute<MangaSeriesDestination>()
     } == true
     when (backStep(previousBackStackEntry != null, home = singlePage)) {
         BackStep.POP -> navigateUp()

@@ -33,6 +33,7 @@ class DestinationContractTest {
         checkRoute(LocalIllustPageDestination.serializer(), "local_illust_page", "illustId", "scopeKey")
         checkRoute(NovelDestination.serializer(), "novel", "novelId")
         checkRoute(UserDestination.serializer(), "user", "userId")
+        checkRoute(UserWorksDestination.serializer(), "user_works", "userId", "contentType")
         checkRoute(NovelSeriesDestination.serializer(), "novel_series", "seriesId")
         checkRoute(MangaSeriesDestination.serializer(), "illust_series", "seriesId")
         checkRoute(BookmarkUsersDestination.serializer(), "illust_bookmark_users", "illustId")

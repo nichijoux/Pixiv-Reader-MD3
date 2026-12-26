@@ -35,7 +35,6 @@ private fun Feed.listTitle(): StringResource = when (this) {
     Feed.USER_RANK -> Res.string.ranking_user_title
     Feed.FOLLOWING_USERS -> Res.string.user_following_title
     Feed.RELATED_USERS -> Res.string.user_tab_related
-    Feed.USER_WORKS -> Res.string.user_stat_illust
     Feed.RELATED -> Res.string.detail_section_related
     Feed.USER_NOVEL_SERIES -> Res.string.novel_series_title
     Feed.USER_MANGA_SERIES -> Res.string.manga_series_title
@@ -56,6 +55,7 @@ fun BrowserScreen(
         BrowsePage.FANBOX -> return FanboxScreen(q)
         BrowsePage.COMIC -> return ComicScreen(q)
         BrowsePage.ARTICLES -> return ArticleScreen(state)
+        BrowsePage.USER_WORKS -> return WorkDetail(detailPage(q.id, Kind.USER).work, app.back, userListing = state)
         BrowsePage.BOOKMARK_USERS, BrowsePage.USER_BOOKMARKS, BrowsePage.USER_FOLLOWING -> return UserListing(state)
         BrowsePage.NOTIFICATIONS -> return NotificationScreen(state)
         BrowsePage.WATCHLIST -> return WatchlistScreen(state)

@@ -86,6 +86,7 @@ import com.pixiv.reader.core.common.parse.NavigationOwner
 import com.pixiv.reader.shared.Destination
 import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.shared.Query
+import com.pixiv.reader.shared.artistList
 import com.pixiv.reader.shared.rankingBoards
 import com.pixiv.reader.core.common.model.RankingBoard
 
@@ -202,6 +203,21 @@ internal fun PixivNavGraph(
     fun isHeroDetailRoute(destination: NavDestination) =
         destination.hasRoute<IllustDestination>() || destination.hasRoute<NovelDestination>()
 
+    @Composable
+    fun Profile(initial: UserList) {
+        UserRoute(
+            pages = navigator,
+            initial = initial,
+            onOpenCover = navigator::openCover,
+            novelDetailPane = { id, novel, comments, series ->
+                navigator.NovelDetailPaneSlot(id, novel, comments, series)
+            },
+            seriesDetailPane = { id, novel, series ->
+                navigator.NovelSeriesPaneSlot(id, novel, series)
+            },
+        )
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -308,16 +324,15 @@ internal fun PixivNavGraph(
         heroComposable<UserDestination>(
             deepLinks = listOf(navDeepLink { uriPattern = "pixiv://user/{userId}" }),
         ) {
-            UserRoute(
-                pages = navigator,
-                onOpenCover = navigator::openCover,
-                novelDetailPane = { id, novel, comments, series ->
-                    navigator.NovelDetailPaneSlot(id, novel, comments, series)
-                },
-                seriesDetailPane = { id, novel, series ->
-                    navigator.NovelSeriesPaneSlot(id, novel, series)
-                },
-            )
+            Profile(UserList.ILLUSTRATIONS)
+        }
+        heroComposable<UserWorksDestination> { entry ->
+            val list = entry.toRoute<UserWorksDestination>().query().artistList()
+            if (list == null) {
+                LaunchedEffect(entry) {
+                    if (navController.currentBackStackEntry == entry) navigator.back()
+                }
+            } else if (loggedIn) Profile(list)
         }
         heroComposable<UserBookmarksDestination> {
             UserChildRoute(UserList.BOOKMARKS, navigator)

@@ -19,20 +19,25 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.model.AuthorInfo
+import com.pixiv.reader.core.common.model.PageSnapshot
 import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.core.common.model.UserPages
 import com.pixiv.reader.core.detail.state.DetailSnapshot
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
+import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.input.ConfirmDialog
 import com.pixiv.reader.core.ui.component.input.ConfirmDialogVariant
 import com.pixiv.reader.core.ui.component.layout.ListDetailScaffold
 import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.component.list.*
 import com.pixiv.reader.feature.user.state.UserSection
+import com.pixiv.reader.shared.Feed
 import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.allows
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private fun UserSection.list(manga: Boolean) = when (this) {
@@ -64,6 +69,8 @@ fun <T : WorkEntry, P : Any> UserProfilePage(
     activeBatch: @Composable () -> Boolean,
     excludeAdult: Boolean,
     startBatch: (AuthorInfo, UserBatchOptions) -> Unit,
+    initial: UserList = UserList.ILLUSTRATIONS,
+    observe: @Composable (StateFlow<PageSnapshot<T>>) -> PageSnapshot<T> = { it.collectAsState().value },
     messages: @Composable () -> Unit = {},
     webVersion: Any = Unit,
 ) {
@@ -111,9 +118,10 @@ fun <T : WorkEntry, P : Any> UserProfilePage(
     val onOpenUserFollowing = { navigation.openList(UserList.FOLLOWING.feed, pages.target) }
     var showBatchSheet by rememberSaveable(pages.target) { mutableStateOf(false) }
     var showBlockConfirm by remember(user?.id, isBlocked) { mutableStateOf(false) }
-    LaunchedEffect(user?.id) { if (user == null) pane.close() }
+    LaunchedEffect(user?.id, profile.loading) { if (!profile.loading && user == null) pane.close() }
     val sections = UserSection.entries
     val pagerState = rememberPagerState(
+        initialPage = sections.indexOfFirst { it.list(false) == initial }.coerceAtLeast(0),
         pageCount = { sections.size },
     )
     val scope = rememberCoroutineScope()
@@ -197,16 +205,20 @@ fun <T : WorkEntry, P : Any> UserProfilePage(
                             UserSection.RELATED -> Res.string.user_empty_related
                         }
                         key(pages, list) {
-                            LaunchedEffect(active) { if (active) pages.select(list) }
-                            val frame by pages.state(list).collectAsState()
+                            val frame = observe(pages.state(list))
                             val page = frame.asPage(active)
                             val retry = { pages.retry(list) }
                             val more = { if (active) pages.more(list) }
                             val motion = MaterialTheme.motionScheme
                             PullToRefreshBox(frame.refreshing, retry) {
-                                if (tab == UserSection.ILLUST || tab == UserSection.MANGA) {
-                                    PagedFeedLayout(page, stringResource(empty), retry) { rows ->
-                                        UserGrid(rows, more) { row, visible ->
+                                if (list.feed == Feed.USER_WORKS) {
+                                    val filter = pages.filters.collectAsState().value
+                                    val accepts = remember(filter) { { row: T -> filter?.allows(row.work) == true } }
+                                    PagedFeedLayout(
+                                        page, stringResource(empty), retry,
+                                        loadingContent = { IllustWaterfallSkeleton() },
+                                    ) { rows ->
+                                        UserGrid(rows, more, accepts) { row, visible ->
                                             cards.Card(row, visible = { visible }, open = open)
                                         }
                                     }

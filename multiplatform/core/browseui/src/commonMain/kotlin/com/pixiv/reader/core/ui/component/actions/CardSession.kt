@@ -164,7 +164,7 @@ class WorkCards<T, P>(
         val source = display(row)
         val work = session?.shown(source) ?: source
         val links = !localOnly || downloadLinks
-        val author = { if (links) pages.openAuthor(work.creator) }
+        val author = { if (links) pages.openAuthor(work.creator, work.kind) }
         when (work.kind) {
             Kind.USER -> {
                 val rules = LocalFeedFilter.current

@@ -5,6 +5,7 @@ import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.common.model.TagType
 import com.pixiv.reader.core.common.model.RankingBoard
+import com.pixiv.reader.core.common.model.UserList
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.feature.discover.state.SearchRequest
 import com.pixiv.reader.feature.discover.state.SearchType
@@ -115,8 +116,19 @@ sealed interface Destination {
 }
 
 enum class BrowsePage {
-    SEARCH, STORED, BOOKMARKS, USER_BOOKMARKS, USER_FOLLOWING, BOOKMARK_USERS, NOTIFICATIONS,
+    SEARCH, STORED, BOOKMARKS, USER_WORKS, USER_BOOKMARKS, USER_FOLLOWING, BOOKMARK_USERS, NOTIFICATIONS,
     WATCHLIST, NOVEL_SERIES, MANGA_SERIES, ARTICLES, COMIC, FANBOX, RANKING, FEED,
+}
+
+private val artistLists = mapOf(
+    Kind.ILLUST to UserList.ILLUSTRATIONS,
+    Kind.MANGA to UserList.MANGA,
+)
+
+// 关注时间线也使用 USER_WORKS。只有明确指定种类的公开作品列表能独立打开。
+fun Query.artistList(): UserList? {
+    if (feed != Feed.USER_WORKS || id <= 0L || this != Query(feed, id = id, contentType = contentType)) return null
+    return artistLists.values.firstOrNull { it.content == contentType }
 }
 
 fun Query.page(tab: MainTab? = null): BrowsePage = when (feed) {
@@ -124,6 +136,7 @@ fun Query.page(tab: MainTab? = null): BrowsePage = when (feed) {
     Feed.LATER, Feed.HISTORY -> BrowsePage.STORED
     Feed.BOOKMARKS -> if (id > 0) BrowsePage.USER_BOOKMARKS else BrowsePage.BOOKMARKS
     Feed.BOOKMARK_NOVELS -> BrowsePage.BOOKMARKS
+    Feed.USER_WORKS -> if (tab == null && artistList() != null) BrowsePage.USER_WORKS else BrowsePage.FEED
     Feed.FOLLOWING_USERS -> if (id > 0) BrowsePage.USER_FOLLOWING else BrowsePage.FEED
     Feed.BOOKMARK_USERS -> BrowsePage.BOOKMARK_USERS
     Feed.NOTIFICATIONS -> BrowsePage.NOTIFICATIONS
@@ -158,8 +171,11 @@ open class PageActions(val back: () -> Unit = {}, val navigate: (Destination) ->
     fun openIllust(id: Long) = openDetail(id, Kind.ILLUST)
     fun openNovel(id: Long) = openDetail(id, Kind.NOVEL)
     fun openUser(id: Long) = openDetail(id, Kind.USER)
-    fun openAuthor(author: Creator) {
-        if (author.id > 0) navigate(Destination.Detail(Work(author.id, Kind.USER, author.name, author, author.avatar)))
+    fun openAuthor(author: Creator, from: Kind = Kind.USER) {
+        if (author.id <= 0) return
+        val list = artistLists[from]
+        if (list == null) navigate(Destination.Detail(Work(author.id, Kind.USER, author.name, author, author.avatar)))
+        else navigate(Destination.Listing(Query(list.feed, id = author.id, contentType = list.content)))
     }
     fun openSeries(id: Long) = openList(Feed.SERIES, id)
     fun openMangaSeries(id: Long) = openList(Feed.MANGA_SERIES, id)

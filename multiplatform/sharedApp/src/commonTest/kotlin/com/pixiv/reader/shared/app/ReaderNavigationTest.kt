@@ -13,8 +13,40 @@ import com.pixiv.reader.shared.page
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 class ReaderNavigationTest {
+    @Test fun artistWorksKeepTheirStackEntryThroughDetailAndViewer() {
+        val nav = ReaderNavigation(true)
+        val pages = PageActions { nav.push(it) }
+        val artist = Creator(7, "artist")
+        val work = Work(3, Kind.ILLUST, "image", artist)
+        pages.openAuthor(artist, work.kind)
+        val origin = nav.stack.single()
+        val query = Query(Feed.USER_WORKS, id = artist.id, contentType = "illust")
+        assertEquals(query, origin.listing?.query)
+        assertEquals(BrowsePage.FEED, query.page(MainTab.FOLLOW))
+        pages.openAuthor(artist, work.kind)
+        pages.openWork(work)
+        pages.openViewer(work)
+        assertSame(origin.listing, nav.viewerListing(Destination.Viewer(work)))
+        assertNull(nav.viewerListing(Destination.Viewer(work.copy(id = 4))))
+        nav.pop()
+        nav.pop()
+        assertSame(origin, nav.stack.single())
+        nav.pop()
+        for (invalid in listOf(
+            query.copy(id = 0), query.copy(privateOnly = true), query.copy(contentType = ""),
+            query.copy(contentType = "unknown"), Query(Feed.HOME),
+        )) {
+            nav.push(Destination.Listing(invalid))
+        }
+        assertEquals(0, nav.stack.size)
+        val guest = ReaderNavigation(false)
+        guest.push(Destination.Listing(query))
+        assertEquals(0, guest.stack.size)
+    }
+
     @Test fun changingChaptersReleasesReplacedSlotAndReturnsToOriginalListing() {
         val nav = ReaderNavigation(true)
         val listing = Destination.Listing(Query(Feed.SERIES, id = 7))
