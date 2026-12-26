@@ -26,13 +26,12 @@ internal fun androidCardControls(
     payload: () -> Any,
     onClick: () -> Unit,
     onToggle: ((Boolean) -> Unit)?,
-    onUnknown: (() -> Unit)?,
     illust: Illust? = null,
     preview: Boolean = true,
 ): CardControls {
     return LocalCardActionsHost.current.controls(
         work, payload = { CardPayload(illust) { payloadGson.toJson(payload()) } },
-        onClick = onClick, onToggle = onToggle, onUnknown = onUnknown,
+        onClick = onClick, onToggle = onToggle,
         allowFavorite = onToggle != null, localOnly = localOnly, preview = preview,
     )
 }

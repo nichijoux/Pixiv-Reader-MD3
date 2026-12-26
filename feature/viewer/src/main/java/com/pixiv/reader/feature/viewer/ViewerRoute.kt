@@ -43,10 +43,7 @@ fun ViewerRoute(
     viewModel: ViewerViewModel = hiltViewModel(),
 ) {
     val content by viewModel.content.collectAsStateWithLifecycle()
-    val display by viewModel.display.collectAsStateWithLifecycle()
-    val orientation by viewModel.viewerOrientation.collectAsStateWithLifecycle()
-    val volumeKeyPaging by viewModel.volumeKeyPaging.collectAsStateWithLifecycle()
-    val tapPaging by viewModel.tapPaging.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
     val haptic = rememberHapticCue()
     val notificationHostState = rememberNotificationHostState()
@@ -66,10 +63,9 @@ fun ViewerRoute(
         contentKey = viewModel,
         pages = pages,
         start = viewModel.initialPage,
-        orientation = orientation,
-        display = display,
-        tapPaging = tapPaging,
-        volumePaging = volumeKeyPaging,
+        settings = settings,
+        saveSettings = viewModel::saveSettings,
+        volumeSupported = true,
         bookmarks = viewModel.bookmarks,
         bookmarkFailed = viewModel::bookmarkFailed,
         bookmarkSaved = viewModel::bookmarkSaved,
@@ -79,9 +75,6 @@ fun ViewerRoute(
         onDownload = viewModel::download,
         onWallpaper = viewModel::wallpaper,
         onOriginal = viewModel::originalChanged,
-        onOrientation = viewModel::setViewerOrientation,
-        onTapPaging = viewModel::setTapPaging,
-        onVolumePaging = viewModel::setVolumeKeyPaging,
         page = { item, window, original, _ ->
             fun menu() {
                 haptic(PixivHaptics.HapticCue.GESTURE_START)
@@ -106,7 +99,7 @@ fun ViewerRoute(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     onZoomChanged = { window.setZoomed(item.page, it) },
-                    onTapAt = { offset, size -> window.tap(offset.x, size.width, tapPaging) },
+                    onTapAt = { offset, size -> window.tap(offset.x, size.width, settings.tapPaging) },
                     onLongClick = ::menu,
                 )
             }

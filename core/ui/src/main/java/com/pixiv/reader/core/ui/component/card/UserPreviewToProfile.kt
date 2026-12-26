@@ -53,11 +53,12 @@ fun UserEntryCard(
     allowFavorite: Boolean = true,
     tag: ((String) -> Unit)? = null,
     following: Boolean = false,
+    unknown: (() -> Unit)? = null,
     series: (Long) -> Unit = pages::openSeries,
 ) {
     val host = LocalCardActionsHost.current
     if (!entry.work.isNovel && !entry.work.isImage) {
-        host.CreatorCard(entry.work.toCreatorProfile(), onClick)
+        host.CreatorCard(entry.work.toCreatorProfile(), onClick, modifier)
         return
     }
     val quality = LocalIllustDisplayConfig.current.thumbQuality
@@ -75,6 +76,6 @@ fun UserEntryCard(
         },
         formatCount = { if (card.isNovel) formatCountForNovel(it) else formatCount(it.toLong(), locale) },
         modifier = modifier, selected = selected, select = select, favorite = favorite,
-        allowFavorite = allowFavorite, onTag = tag, onSeries = series, following = following,
+        allowFavorite = allowFavorite, unknown = unknown, onTag = tag, onSeries = series, following = following,
     )
 }

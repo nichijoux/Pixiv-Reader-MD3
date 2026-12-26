@@ -69,17 +69,61 @@ class BackupImport(doc: LocalBackupDocument) {
     val searches = doc.searchHistory.orEmpty().mapNotNull { it.validSearch() }
     val positions = doc.readingProgress.orEmpty().mapNotNull { it.validProgress() }
 
-    fun historySince(local: Map<Pair<String, Long>, Long>) =
-        history.newerRecords(local, { requireNotNull(it.targetType).storedKey(it.targetId) }, { it.viewedAt })
+    // 在宿主事务中按需读取旧时间戳。偏好最后提交，避免后续写表失败导致偏好单独生效。
+    inline fun restore(
+        cardTimes: (later: Boolean) -> Map<Pair<String, Long>, Long>,
+        replaceCards: (later: Boolean, types: List<String>, ids: List<Long>) -> Unit,
+        addHistory: (List<BackupHistoryItem>) -> Unit,
+        addLater: (List<BackupReadLaterItem>) -> Unit,
+        termTimes: () -> Map<String, Long>,
+        addSearches: (List<BackupSearchHistoryItem>, existing: List<String>) -> Unit,
+        mergePositions: (List<BackupReadingProgressItem>) -> Unit,
+        applySettings: (PreferencesBackupSnapshot) -> Unit,
+        ensureActive: () -> Unit = {},
+    ) {
+        if (history.isNotEmpty()) history.restoreCards(false, cardTimes(false), replaceCards, addHistory)
+        ensureActive()
+        if (later.isNotEmpty()) later.restoreCards(true, cardTimes(true), replaceCards, addLater)
+        if (searches.isNotEmpty()) {
+            val local = termTimes()
+            val changed = searches.newerRecords(local, { requireNotNull(it.keyword) }, { it.searchedAt })
+            if (changed.isNotEmpty()) addSearches(changed, changed.mapNotNull { it.keyword }.filter { it in local })
+        }
+        if (positions.isNotEmpty()) mergePositions(positions)
+        ensureActive()
+        preferences?.let { applySettings(it) }
+    }
+}
 
-    fun laterSince(local: Map<Pair<String, Long>, Long>) =
-        later.newerRecords(local, { requireNotNull(it.targetType).storedKey(it.targetId) }, { it.addedAt })
+inline fun <T : BackupRecord> List<T>.restoreCards(
+    later: Boolean,
+    times: Map<Pair<String, Long>, Long>,
+    remove: (Boolean, List<String>, List<Long>) -> Unit,
+    insert: (List<T>) -> Unit,
+) {
+    val changed = newerRecords(times, { it.key }, { it.timestamp })
+    if (changed.isEmpty()) return
+    val existing = changed.map { it.key }.filter { it in times }.groupBy({ it.first }, { it.second })
+    for ((type, ids) in existing) {
+        // 为旧版 SQLite 的绑定参数上限留出其他条件的位置。
+        for (keys in ids.chunked(500)) remove(later, StoredCategory.aliases(type), keys)
+    }
+    insert(changed)
+}
 
-    fun searchesSince(local: Map<String, Long>) =
-        searches.newerRecords(local, { requireNotNull(it.keyword) }, { it.searchedAt })
-
-    fun positionsSince(local: Map<Long, Long>) =
-        positions.newerRecords(local, { it.novelId }, { it.updatedAt }, replaceOnEqual = true)
+inline fun <T> List<T>.mergeOnline(
+    noinline id: (T) -> Long,
+    noinline timestamp: (T) -> Long,
+    read: (List<Long>) -> Map<Long, Long>,
+    write: (List<T>) -> Unit,
+) {
+    // 同一本书在备份中可能重复，先取最后一个最新位置再分批查询，避免跨批次的旧值覆盖新值。
+    val candidates = newerRecords(emptyMap(), id, timestamp, replaceOnEqual = true)
+    for (batch in candidates.chunked(900)) {
+        val times = read(batch.map(id))
+        val changed = batch.filter { row -> (times[id(row)] ?: Long.MIN_VALUE) <= timestamp(row) }
+        if (changed.isNotEmpty()) write(changed)
+    }
 }
 
 fun <T> List<T>.latestStoredTimes(key: (T) -> Pair<String, Long>, stamp: (T) -> Long) =

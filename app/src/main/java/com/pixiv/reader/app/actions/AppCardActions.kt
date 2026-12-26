@@ -1,5 +1,6 @@
 package com.pixiv.reader.app.actions
 
+import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import com.pixiv.reader.core.ui.component.actions.CardSheetTarget
 import com.pixiv.reader.core.ui.component.actions.CardPayload
@@ -22,7 +23,6 @@ import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.download.IllustBatchEnqueueResult
 import com.pixiv.reader.core.download.IllustDownloadEnqueuer
 import com.pixiv.reader.core.network.favorite.FavoriteActions
-import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.ui.component.actions.CardActions
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineScope
@@ -53,14 +53,8 @@ class AppCardActions @Inject constructor(
     private val _readLaterIds = MutableStateFlow<Set<String>>(emptySet())
     override val readLaterIds: StateFlow<Set<String>> = _readLaterIds.asStateFlow()
 
-    private val _blockedIds = MutableStateFlow<Set<String>>(emptySet())
-    override val blockedIds: StateFlow<Set<String>> = _blockedIds.asStateFlow()
-
-    private val _blockedUserIds = MutableStateFlow<Set<Long>>(emptySet())
-    override val blockedUserIds: StateFlow<Set<Long>> = _blockedUserIds.asStateFlow()
-
-    private val _mutedTags = MutableStateFlow<Set<String>>(emptySet())
-    override val mutedTags: StateFlow<Set<String>> = _mutedTags.asStateFlow()
+    private val _blockRules = MutableStateFlow(CardBlockRules.Empty)
+    override val blockRules = _blockRules.asStateFlow()
 
     fun start(scope: CoroutineScope) {
         appScope = scope
@@ -85,20 +79,11 @@ class AppCardActions @Inject constructor(
             }
         }
         scope.launch {
-            userPreferences.blockedTargets.collect { _blockedIds.value = it }
+            userPreferences.feedFilter.collect { _blockRules.value = CardBlockRules(it) }
         }
         scope.launch {
-            userPreferences.blockedUserIds.collect { _blockedUserIds.value = it }
-        }
-        // 预先规范化为小写集合，避免卡片高频渲染期重复处理
-        scope.launch {
-            userPreferences.mutedTags.collect { tags ->
-                _mutedTags.value = FeedFilter.normalizedTags(tags.asSequence())
-            }
-        }
-        scope.launch {
-            userPreferences.defaultBookmarkPrivate.collect { isPrivate ->
-                favoriteActions.get().defaultBookmarkRestrict = if (isPrivate) {
+            userPreferences.settings.collect { saved ->
+                favoriteActions.get().defaultBookmarkRestrict = if (saved.privateBookmarks) {
                     PixivConstants.RESTRICT_PRIVATE
                 } else {
                     PixivConstants.RESTRICT_PUBLIC

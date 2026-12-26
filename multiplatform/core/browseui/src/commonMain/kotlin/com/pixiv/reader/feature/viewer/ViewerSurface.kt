@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.viewer
 
+import com.pixiv.reader.core.datastore.ViewerSettings
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -7,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
-import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
@@ -20,9 +21,8 @@ fun ViewerSurface(
     contentKey: Any,
     pages: List<ViewerPage>,
     start: Int,
-    orientation: ViewerOrientation,
-    display: IllustDisplayConfig,
-    tapPaging: Boolean,
+    settings: ViewerSettings,
+    saveSettings: (SettingsChange) -> Unit,
     bookmarks: QuickBookmarks,
     bookmarkFailed: (Throwable) -> Unit,
     showHints: Boolean,
@@ -30,8 +30,6 @@ fun ViewerSurface(
     onBack: () -> Unit,
     onDownload: (Work, Int?, UgoiraExportFormat?) -> Unit,
     onWallpaper: ((String) -> Unit)?,
-    onOrientation: (ViewerOrientation) -> Unit,
-    onTapPaging: (Boolean) -> Unit,
     page: @Composable (ViewerPage, ViewerSession, original: Boolean, current: Boolean) -> Unit,
     strip: @Composable (ViewerPage, Boolean, Boolean, Float, Int, (Int, Int) -> Unit, ViewerSession) -> Unit,
     preview: @Composable (ViewerPage) -> Unit,
@@ -39,8 +37,7 @@ fun ViewerSurface(
     shown: (Work) -> Work = { it },
     bookmarkSaved: () -> Unit = {},
     local: LocalImagePages? = null,
-    volumePaging: Boolean = false,
-    onVolumePaging: ((Boolean) -> Unit)? = null,
+    volumeSupported: Boolean = false,
     exportOriginal: Boolean = false,
     onOpenOnline: ((Work) -> Unit)? = null,
     onOriginal: (Boolean) -> Unit = {},
@@ -49,6 +46,7 @@ fun ViewerSurface(
     stripInput: @Composable (ViewerSession) -> Modifier = { Modifier },
     overlay: @Composable BoxScope.(ViewerSession, Boolean) -> Unit = { _, _ -> },
 ) {
+    val (orientation, tapPaging, volumePaging, display) = settings
     val window = rememberViewerSession(contentKey, start, pages.size, orientation)
     val position = window.position
     val measurements = remember(contentKey) { PageMeasurements() }
@@ -149,9 +147,9 @@ fun ViewerSurface(
             onWallpaper = { window.wallpaper = visible.image(true) },
             onOriginal = toggleOriginal,
             onJumpToPage = { selected.page(it)?.let { absolute -> position.jump(absolute) } },
-            onOrientation = onOrientation,
-            onTapPaging = onTapPaging,
-            onVolumeKeyPaging = onVolumePaging,
+            onOrientation = { saveSettings(SettingsChange(viewerOrientation = it.value)) },
+            onTapPaging = { saveSettings(SettingsChange(viewerTapPaging = it)) },
+            onVolumeKeyPaging = if (volumeSupported) ({ saveSettings(SettingsChange(viewerVolumeKeyPaging = it)) }) else null,
             offlinePages = local,
             remoteActions = selected.remoteActions && work.isImage,
             canWallpaper = selected.wallpaper(onWallpaper != null && visible.image(true) != null),

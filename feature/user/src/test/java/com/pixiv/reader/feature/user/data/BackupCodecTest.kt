@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.user.data
 
+import com.pixiv.reader.core.common.model.StoredPayload
+import com.pixiv.reader.core.network.model.image
+import com.pixiv.reader.core.network.model.novel
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.pixiv.api.model.Illust
@@ -39,13 +42,13 @@ class BackupCodecTest {
         val restored = BackupCodec.decode(output)
         assertNull(restored.browseHistory!!.first().coverUrl)
         val image = restored.browseHistory!!.first()
-        val art = restoreIllust(image.payloadJson, image.targetId, image.title, image.coverUrl)
+        val art = StoredPayload(image.targetId, image.title, image.coverUrl, image.payloadJson).image()
         assertEquals(720 to 960, art.width to art.height)
         assertEquals("Iris", art.user?.name)
         val slots = JsonParser.parseString(image.payloadJson).asJsonObject.getAsJsonArray("originalUrls")
         assertEquals("https://i.pximg.net/41_p1.jpg", slots[1].asString)
         val later = restored.readLater!!.single()
-        val manga = restoreIllust(later.payloadJson, Gson(), later.targetId, later.title, later.coverUrl)
+        val manga = StoredPayload(later.targetId, later.title, later.coverUrl, later.payloadJson).image(Gson())
         assertEquals("Iris", manga.user?.name)
         assertEquals(2, manga.meta_pages?.size)
         assertEquals("https://i.pximg.net/52_p1.jpg", manga.meta_pages?.get(1)?.image_urls?.original)
@@ -89,10 +92,10 @@ class BackupCodecTest {
         assertEquals(30f, prefs.readerFontSize)
         assertEquals(2f, prefs.readerLineSpacing)
         val history = doc.browseHistory!!.single().toEntityOrNull()!!
-        val art = restoreIllust(history.payloadJson, history.targetId, history.title, history.coverUrl)
+        val art = StoredPayload(history.targetId, history.title, history.coverUrl, history.payloadJson).image()
         assertEquals(720 to 960, art.width to art.height)
         val row = doc.readLater!!.single().toEntityOrNull()!!
-        val later = restoreIllust(row.payloadJson, Gson(), row.targetId, row.title, row.coverUrl)
+        val later = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson).image(Gson())
         assertEquals(600 to 800, later.width to later.height)
         assertEquals("manga", later.type)
         assertEquals(2, later.page_count)
@@ -132,12 +135,12 @@ class BackupCodecTest {
     fun desktopCardsKeepFilterMetadataButDropAccountState() {
         val payload = """{"kind":"ILLUST","id":41,"authorId":9,"authorName":"Iris","tags":["sky",null],
             "isR18":true,"isAi":true,"serverMuted":true,"isFavorite":true,"isBookmarked":true}"""
-        val art = restoreIllust(payload, 41, "海", null, includeAccountState = false)
+        val art = StoredPayload(41, "海", null, payload).image(includeAccountState = false)
         assertTrue(art.isR18() && art.isAi() && art.is_muted == true)
         assertEquals(9L, art.user?.id)
         assertEquals("sky", art.tags?.single()?.name)
         assertNull(art.is_bookmarked)
-        val book = restoreNovelCardData(payload, fallbackId = 41, fallbackTitle = "海", fallbackCoverUrl = null, includeAccountState = false)
+        val book = StoredPayload(41, "海", null, payload).novel(includeAccountState = false)
         assertTrue(book.isR18 && book.isAi && book.serverMuted)
         assertEquals(listOf("sky"), book.tags)
         assertFalse(book.isFavorite)

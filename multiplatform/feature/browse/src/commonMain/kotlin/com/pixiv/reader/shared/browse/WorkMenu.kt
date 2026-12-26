@@ -10,7 +10,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import com.pixiv.reader.core.ui.component.actions.CardBlockRules
-import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
 import com.pixiv.reader.shared.resources.*
@@ -50,8 +49,8 @@ fun DesktopCardHost(page: Any, content: @Composable () -> Unit) {
         }
         CardSession<Work>(
             quick, rules = {
-                val rules = prefs.value
-                CardBlockRules(rules.blockedWorks, rules.blockedUsers.toSet(), FeedFilter.normalizedTags(rules.mutedTags.asSequence()))
+                val saved = prefs.value
+                CardBlockRules(saved.settings.feedFilter(saved.localFilters()))
             },
             mark = { marks.value[it] }, followed = { follows.value[it] },
             toggle = { work, value -> app.bookmark(work, value, prefs.value.privateFavorites) },

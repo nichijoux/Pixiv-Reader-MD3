@@ -1,12 +1,16 @@
 package com.pixiv.reader.desktop.data
 
+import com.pixiv.reader.core.common.config.FeedSnapshot
+import com.pixiv.reader.core.common.model.BackupRecord
+import com.pixiv.reader.core.common.model.mergeOnline
+import com.pixiv.reader.core.network.model.entry
+import com.pixiv.reader.core.common.model.restoredSlots
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.pixiv.reader.core.common.config.AppFontScale
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.ImageCacheLimit
 import com.pixiv.reader.core.common.config.ReaderTypography
-import com.pixiv.reader.core.common.config.snapshotName
 import com.pixiv.reader.core.common.config.snapshotRows
 import com.pixiv.reader.core.common.model.limitedWindow
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
@@ -64,10 +68,8 @@ private val kindGroups = StoredCategory.entries.associateWith { category ->
 }
 private val imageKinds = kindGroups.getValue(StoredCategory.ILLUST)
 
-private fun List<String?>?.restoredSlots() = orEmpty().map { it.orEmpty() }
-
 // Gson 读取老快照时可能跳过非空字段的默认值，只修复读取到的展示副本。
-internal fun Work?.restoredCard(keepPageSlots: Boolean = false): Work? {
+fun Work?.restoredCard(keepPageSlots: Boolean = false): Work? {
     if (this == null || id <= 0L) return null
     val storedKind: Kind? = kind
     val owner: Creator? = creator
@@ -321,23 +323,29 @@ class DesktopLibrary internal constructor(
         return previews.clear(onlyExpired = true, confirmed = snapshot)
     }
 
+    private fun snapshotFor(query: Query, rules: FeedFilter) =
+        FeedSnapshot<Work>("snapshot:${gson.toJson(query)}", rules, pageType, pageEnvelope = true)
+
     override suspend fun restore(query: Query, rules: FeedFilter): Page<Work>? = access {
-        val name = rules.snapshotName("snapshot:${gson.toJson(query)}")
-        val raw = value(name) ?: return@access null
-        val page = runCatching { gson.fromJson<Page<Work>>(raw, pageType) }.getOrNull() ?: return@access null
-        page.copy(items = page.items.orEmpty().mapNotNull { it.restoredCard() }, series = page.series.restoredCard())
+        val page = snapshotFor(query, rules).restore(
+            read = { name -> value(name)?.let { it to null } },
+            onDamaged = { name, raw -> update("DELETE FROM config WHERE name=? AND payload=?", name, raw) },
+        ) ?: return@access null
+        page.copy(items = page.items.mapNotNull { it.restoredCard() }, series = page.series.restoredCard())
     }
 
     override suspend fun snapshot(query: Query, content: Page<Work>, rules: FeedFilter) {
         val caller = currentCoroutineContext()
         access {
-            // 等待库锁期间可能已换过滤条件，必须在删除旧行前重新检查。
-            caller.ensureActive()
-            val name = "snapshot:${gson.toJson(query)}"
+            val snapshot = snapshotFor(query, rules)
             val items = rules.snapshotRows(content.items, Work::blockKey) { rules.accepts(query, it) }
-            transaction {
-                update("DELETE FROM config WHERE name=? OR instr(name,?)=1", name, "$name:")
-                if (items.isNotEmpty()) set(rules.snapshotName(name), gson.toJson(content.copy(items = items)))
+            snapshot.save(content.copy(items = items)) { name, payload ->
+                // 等待库锁期间可能已换过滤条件，删除旧行前必须复查。
+                caller.ensureActive()
+                transaction {
+                    update("DELETE FROM config WHERE name=? OR instr(name,?)=1", snapshot.base, "${snapshot.base}:")
+                    if (payload != null) set(name, payload)
+                }
             }
         }
     }
@@ -793,9 +801,10 @@ class DesktopLibrary internal constructor(
         row.getString(1).lowercase().storedKey(row.getLong(2)) to row.getLong(3)
     }.latestStoredTimes({ it.first }, { it.second })
 
-    private fun Connection.importCard(later: Boolean, work: Work, stamp: Long) {
-        if (work.isImage) update("DELETE FROM cards WHERE later=? AND kind IN $imageKinds AND id=?", later, work.id)
-        update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)", later, work.recordKind, work.id, stamp, gson.toJson(work))
+    private fun Connection.importCard(later: Boolean, row: BackupRecord) {
+        val payload = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson)
+        val work = payload.entry(requireNotNull(row.targetType), later)?.work ?: return
+        update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)", later, work.recordKind, work.id, row.timestamp, gson.toJson(work))
     }
 
     suspend fun importJson(json: String) = access(flush = true) {
@@ -803,37 +812,42 @@ class DesktopLibrary internal constructor(
         val plan = backup.decode(json)
         val next = plan.preferences?.let { with(backup) { prefs.value.merge(it) } }
         transaction {
-            next?.let { set("preferences", gson.toJson(it)) }
-            plan.preferences?.savedSearchesJson?.let { raw ->
-                val merged = mergeSavedSearches(searchBookmarks(), raw)
-                if (merged.isNotEmpty()) set("savedSearches", gson.toJson(merged.map { it.asQuery() }))
-            }
-            if (plan.history.isNotEmpty()) {
-                for (row in plan.historySince(storedTimes(false))) {
-                    val payload = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson)
-                    backup.card(row.targetType, payload)?.let { importCard(false, it, row.viewedAt) }
-                }
-            }
-            if (plan.later.isNotEmpty()) {
-                for (row in plan.laterSince(storedTimes(true))) {
-                    val payload = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson)
-                    backup.card(row.targetType, payload)?.let { importCard(true, it, row.addedAt) }
-                }
-            }
-            if (plan.searches.isNotEmpty()) {
-                val local = query("SELECT term, stamp FROM searches") { it.getString(1) to it.getLong(2) }.toMap()
-                for (row in plan.searchesSince(local)) {
-                    update("INSERT OR REPLACE INTO searches VALUES(?,?)", row.keyword, row.searchedAt)
-                }
-            }
-            if (plan.positions.isNotEmpty()) {
-                val local = query("SELECT id, stamp FROM positions WHERE source=''") { it.getLong(1) to it.getLong(2) }.toMap()
-                for (row in plan.positionsSince(local)) {
-                    val entry = ReadingPlace(row.novelId, "", row.charOffset, row.title.orEmpty(),
-                        row.percentage, row.coverUrl, row.seriesId, row.chapterOrder)
-                    writePosition(SavedPosition(entry, row.updatedAt))
-                }
-            }
+            plan.restore(
+                cardTimes = { storedTimes(it) },
+                replaceCards = { later, types, ids ->
+                    if (types == StoredCategory.ILLUST.types) {
+                        val slots = ids.joinToString(",") { "?" }
+                        update("DELETE FROM cards WHERE later=? AND kind IN $imageKinds AND id IN ($slots)", later, *ids.toTypedArray())
+                    }
+                },
+                addHistory = { rows -> rows.forEach { importCard(false, it) } },
+                addLater = { rows -> rows.forEach { importCard(true, it) } },
+                termTimes = { query("SELECT term, stamp FROM searches") { it.getString(1) to it.getLong(2) }.toMap() },
+                addSearches = { rows, _ ->
+                    rows.forEach { update("INSERT OR REPLACE INTO searches VALUES(?,?)", it.keyword, it.searchedAt) }
+                },
+                mergePositions = { rows ->
+                    rows.mergeOnline({ it.novelId }, { it.updatedAt }, read = { ids ->
+                        val slots = ids.joinToString(",") { "?" }
+                        query("SELECT id, stamp FROM positions WHERE source='' AND id IN ($slots)", *ids.toTypedArray()) {
+                            it.getLong(1) to it.getLong(2)
+                        }.toMap()
+                    }) { latest ->
+                        for (row in latest) {
+                            val entry = ReadingPlace(row.novelId, "", row.charOffset, row.title.orEmpty(),
+                                row.percentage, row.coverUrl, row.seriesId, row.chapterOrder)
+                            writePosition(SavedPosition(entry, row.updatedAt))
+                        }
+                    }
+                },
+                applySettings = { patch ->
+                    set("preferences", gson.toJson(requireNotNull(next)))
+                    patch.savedSearchesJson?.let { raw ->
+                        val merged = mergeSavedSearches(searchBookmarks(), raw)
+                        if (merged.isNotEmpty()) set("savedSearches", gson.toJson(merged.map { it.asQuery() }))
+                    }
+                },
+            )
         }
         if (plan.positions.isNotEmpty()) readingVersion.value++
         if (plan.searches.isNotEmpty()) termsVersion.value++

@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.feature.user.state.StorageSession
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,7 +161,8 @@ fun settingsSummary(
     settings: SettingsSnapshot,
     version: String,
     translation: @Composable () -> TranslationSettings,
-    storage: @Composable () -> String,
+    storage: StorageSession,
+    directory: @Composable () -> String,
     wallpaperOff: @Composable () -> String,
     appLock: Boolean = false,
     privacyScreen: Boolean = false,
@@ -171,6 +174,6 @@ fun settingsSummary(
     MeSettingsCategory.PRIVACY -> privacySummary(settings.hideAdult, settings.hideAi, appLock, privacyScreen)
     MeSettingsCategory.DESKTOP_WALLPAPER ->
         if (settings.wallpaperEnabled) wallpaperSummary(settings.wallpaperInterval) else wallpaperOff()
-    MeSettingsCategory.STORAGE -> storage()
+    MeSettingsCategory.STORAGE -> storageSummary(storage.cacheBytes.collectAsState().value, directory())
     MeSettingsCategory.ABOUT -> stringResource(Res.string.me_settings_about_summary, version)
 }

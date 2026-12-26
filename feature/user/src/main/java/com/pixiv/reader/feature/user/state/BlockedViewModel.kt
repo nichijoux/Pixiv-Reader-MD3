@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.state
 
+import kotlinx.coroutines.flow.map
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.data.muteList
 import com.pixiv.reader.core.common.config.LocalFilters
@@ -23,10 +24,9 @@ class BlockedViewModel @Inject constructor(
 
     val localFilters = userPreferences.localFilters
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalFilters())
-    val spamFilter = userPreferences.filterSpamComments
+    val spamFilter = userPreferences.settings.map { it.spamFilter }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val session = BlockedSession(
-        viewModelScope, libraryEdits, local::refreshFilters, local::filter,
-        userPreferences::setFilterSpamComments, favorites::connectionCheck,
+        viewModelScope, libraryEdits, local, userPreferences::saveSettings, favorites::connectionCheck,
     ) { pixivRepository.request { getMutedHistory() }.muteList() }
 }

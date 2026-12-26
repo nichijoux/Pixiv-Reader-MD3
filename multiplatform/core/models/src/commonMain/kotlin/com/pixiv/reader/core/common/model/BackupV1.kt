@@ -3,23 +3,37 @@ package com.pixiv.reader.core.common.model
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
 
 // v1 的字段名直接作为 JSON 键。旧文档可缺字段，空记录在各端入库前过滤。
+sealed interface BackupRecord {
+    val targetType: String?
+    val targetId: Long
+    val title: String?
+    val coverUrl: String?
+    val payloadJson: String?
+    val timestamp: Long
+    val key get() = requireNotNull(targetType).storedKey(targetId)
+}
+
 data class BackupHistoryItem(
-    val targetType: String? = null,
-    val targetId: Long = 0L,
-    val title: String? = null,
-    val coverUrl: String? = null,
-    val payloadJson: String? = null,
+    override val targetType: String? = null,
+    override val targetId: Long = 0L,
+    override val title: String? = null,
+    override val coverUrl: String? = null,
+    override val payloadJson: String? = null,
     val viewedAt: Long = 0L,
-)
+) : BackupRecord {
+    override val timestamp get() = viewedAt
+}
 
 data class BackupReadLaterItem(
-    val targetType: String? = null,
-    val targetId: Long = 0L,
-    val title: String? = null,
-    val coverUrl: String? = null,
-    val payloadJson: String? = null,
+    override val targetType: String? = null,
+    override val targetId: Long = 0L,
+    override val title: String? = null,
+    override val coverUrl: String? = null,
+    override val payloadJson: String? = null,
     val addedAt: Long = 0L,
-)
+) : BackupRecord {
+    override val timestamp get() = addedAt
+}
 
 data class BackupSearchHistoryItem(
     val keyword: String? = null,

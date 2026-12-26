@@ -46,7 +46,7 @@ class FollowViewModel @Inject constructor(
 
     /** 与「我的」页浏览设置共用同一偏好。 */
     val followSortMode: StateFlow<FollowSortMode> =
-        userPreferences.followSortMode.stateIn(
+        userPreferences.settings.map { it.followSort }.stateIn(
             viewModelScope, SharingStarted.WhileSubscribed(5000), FollowSortMode.FOLLOW_TIME,
         )
 

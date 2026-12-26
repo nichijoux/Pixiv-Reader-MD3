@@ -22,6 +22,11 @@ interface FeedSnapshotDao {
     @Query("DELETE FROM feed_snapshot WHERE feedKey = :base OR instr(feedKey, :base || ':') = 1")
     suspend fun deleteVariants(base: String)
 
+    @Transaction
+    suspend fun deleteDamaged(feedKey: String, raw: String) {
+        if (get(feedKey)?.payloadJson == raw) delete(feedKey)
+    }
+
     // 同一账号同一信息流只留一套首屏。成功返回空页时也要淘汰旧内容。
     @Transaction
     suspend fun replaceFeed(base: String, entity: FeedSnapshotEntity?) {

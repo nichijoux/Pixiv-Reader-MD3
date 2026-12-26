@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.database.dao
 
+import com.pixiv.reader.core.common.model.mergeOnline
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Embedded
@@ -7,7 +8,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import com.pixiv.reader.core.common.model.newerRecords
 import com.pixiv.reader.core.common.model.missingRecords
 import com.pixiv.reader.core.database.entity.ReadingProgressEntity
 import kotlinx.coroutines.flow.Flow
@@ -86,14 +86,11 @@ interface ReadingProgressDao {
 
     @Transaction
     suspend fun mergeOnlineProgress(entries: List<ReadingProgressEntity>) {
-        // 避开旧版 SQLite 的 999 个绑定参数上限，比较与写入必须在同一事务内。
-        for (batch in entries.asSequence().chunked(900)) {
-            val online = batch.filter { it.sourceKey.isEmpty() }
-            if (online.isEmpty()) continue
-            val local = onlineTimestamps(online.map { it.novelId }).associate { it.novelId to it.updatedAt }
-            val latest = online.newerRecords(local, { it.novelId }, { it.updatedAt }, replaceOnEqual = true)
-            if (latest.isNotEmpty()) upsertAll(latest)
-        }
+        entries.filter { it.sourceKey.isEmpty() }.mergeOnline(
+            ReadingProgressEntity::novelId, ReadingProgressEntity::updatedAt,
+            read = { ids -> onlineTimestamps(ids).associate { it.novelId to it.updatedAt } },
+            write = { upsertAll(it) },
+        )
     }
 
     @Transaction

@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.ui.component.actions
 
+import com.pixiv.reader.core.common.config.FeedFilter
 import androidx.compose.runtime.getValue
 import com.pixiv.reader.core.common.config.matchesBlock
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +143,8 @@ class CardBlockRules(
     private val blockedUserIds: Set<Long> = emptySet(),
     val mutedTags: Set<String> = emptySet(),
 ) {
+    constructor(rules: FeedFilter) : this(rules.blockedWorks, rules.blockedUsers, rules.mutedTags)
+
     fun blocked(key: String) = key in blockedIds
     fun authorBlocked(id: Long) = id in blockedUserIds
 

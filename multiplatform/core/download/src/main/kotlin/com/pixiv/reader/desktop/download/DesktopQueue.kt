@@ -1,7 +1,6 @@
 package com.pixiv.reader.desktop.download
 
 import com.pixiv.reader.core.download.TransferFile
-import com.pixiv.reader.core.download.IllustDownloadConfig
 import com.pixiv.reader.core.download.publishedFile
 import com.pixiv.reader.core.download.executeDownload
 import com.pixiv.reader.core.download.existingBatchItem
@@ -360,7 +359,7 @@ class DesktopQueue(
         val folder = if (prefs.outputFolder.isBlank()) defaultOutput else Path.of(prefs.outputFolder)
         val root = Files.createDirectories(folder).toRealPath()
         if (work.isNovel) return root
-        val directory = IllustDownloadConfig(prefs.authorFolders, prefs.fileTemplate)
+        val directory = prefs.settings.imageDownload
             .authorFolder(work.creator.name, work.creator.id) ?: return root
         val target = root.resolve(publicationName(directory))
         require(!Files.isSymbolicLink(target) && target.normalize().parent == root)
@@ -381,8 +380,7 @@ class DesktopQueue(
         if (work.isNovel) {
             require(format in novelFormats)
             val chapters = row.exportChapters()
-            val template = if (chapters == null) prefs.novelFileTemplate else prefs.seriesFileTemplate
-            val filename = renderNovelExportName(template, work.title, work.creator.name, work.id,
+            val filename = prefs.settings.renderNovelExportName(work.title, work.creator.name, work.id,
                 work.seriesTitle, work.date, work.favorites, seriesExport = chapters != null, extension = format)
             staging.writeBook(checkConnection, write = { target ->
                 if (chapters == null) writeBook(work, books.read(work.id, ""), format, target, media)
@@ -404,7 +402,7 @@ class DesktopQueue(
                 url = { it },
             ) { catalog.detail(work).also { require(it.id == key.id && it.isImage) } }
             val item = originals.work
-            val config = IllustDownloadConfig(prefs.authorFolders, prefs.fileTemplate)
+            val config = prefs.settings.imageDownload
             originals.download(active = { checkConnection() }, saved = { row.hasFile(it, staging) }) { page, url ->
                 require(url.isNotBlank())
                 val filename = config.fileName(

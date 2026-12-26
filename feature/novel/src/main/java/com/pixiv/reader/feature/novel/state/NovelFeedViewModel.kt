@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.state
 
+import kotlinx.coroutines.flow.map
 import com.pixiv.reader.feature.watchlist.WatchlistSession
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
 import com.pixiv.reader.core.common.model.ChannelFeeds
@@ -65,7 +66,7 @@ class NovelFeedViewModel @Inject constructor(
     val controls = relationControls(favoriteActions)
     val defaultPrivate get() = favoriteActions.defaultPrivate
 
-    val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.novelDefaultLanguage
+    val novelDefaultLanguage: StateFlow<NovelLanguageFilter> = userPreferences.settings.map { it.novelLanguage }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NovelLanguageFilter.ALL)
 
     init {
@@ -77,5 +78,5 @@ class NovelFeedViewModel @Inject constructor(
     }
 
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */
-    suspend fun loadDefaultTab() = NovelChannel.initial(userPreferences.novelDefaultTab.first().value)
+    suspend fun loadDefaultTab() = NovelChannel.initial(userPreferences.settings.first().novelTab.value)
 }

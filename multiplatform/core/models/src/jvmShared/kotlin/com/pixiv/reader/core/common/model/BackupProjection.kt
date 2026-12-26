@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.common.model
 
+import com.pixiv.reader.shared.Work
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -149,17 +150,13 @@ fun Gson.decodeBackup(json: String, requireVersion: Boolean): LocalBackupDocumen
     return requireNotNull(document) { "empty_backup" }.checkedV1().projectPayloads()
 }
 
-// 扁平卡片在双端沿用相同兜底。旧版稍后再看的完整插画保留原始页槽，交由平台转换。
-fun StoredPayload.card(
-    gson: Gson,
-    fullIllust: ((JsonObject) -> BackupCard)? = null,
-): BackupCard? {
-    val raw = json ?: return null
-    val card = runCatching {
-        val tree = JsonParser.parseString(raw).asJsonObject
-        if (fullIllust != null && !tree.has("kind") &&
-            (tree.has("page_count") || tree.has("image_urls") || tree.has("illust_ai_type"))
-        ) fullIllust(tree) else gson.fromJson(tree, BackupCard::class.java)
-    }.getOrNull()?.portableCard() ?: return null
-    return card.copy(id = id, title = card.title ?: title, coverUrl = card.coverUrl ?: cover)
-}
+fun List<String?>?.restoredSlots() = orEmpty().map { it.orEmpty() }
+
+fun Work.storedFields() = BackupCard(
+    id = id, title = title, coverUrl = cover, kind = kind.name,
+    width = width, height = height, pageCount = pageCount, originalUrls = originals,
+    authorId = creator.id, authorName = creator.name, authorAvatarUrl = creator.avatar,
+    publishDate = date, seriesId = seriesId, seriesTitle = seriesTitle,
+    bookmarks = favorites, favoriteCount = favorites, wordCount = wordCount, tags = tags,
+    isR18 = adult, isAi = ai, serverMuted = muted,
+)

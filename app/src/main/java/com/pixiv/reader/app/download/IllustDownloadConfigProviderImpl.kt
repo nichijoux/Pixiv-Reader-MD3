@@ -1,7 +1,6 @@
 package com.pixiv.reader.app.download
 
 import com.pixiv.reader.core.datastore.UserPreferences
-import com.pixiv.reader.core.download.IllustDownloadConfig
 import com.pixiv.reader.core.download.IllustDownloadConfigProvider
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,8 +10,5 @@ import kotlinx.coroutines.flow.first
 class IllustDownloadConfigProviderImpl @Inject constructor(
     private val userPreferences: UserPreferences,
 ) : IllustDownloadConfigProvider {
-    override suspend fun current(): IllustDownloadConfig = IllustDownloadConfig(
-        folderByAuthor = userPreferences.illustFolderByAuthor.first(),
-        fileNameTemplate = userPreferences.illustFileNameTemplate.first(),
-    )
+    override suspend fun current() = userPreferences.settings.first().imageDownload
 }

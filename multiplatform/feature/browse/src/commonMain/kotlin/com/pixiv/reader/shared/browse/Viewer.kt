@@ -26,7 +26,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.ui.component.image.AnimationPlayer
 import com.pixiv.reader.core.ui.component.detail.ReverseSearchMenuItems
 import com.pixiv.reader.core.ui.component.detail.browseWindow
@@ -79,7 +78,8 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         val first = pages.indexOfFirst { it.work.key == route.work.key }
         first + route.page.coerceIn(0, pages[first].size - 1)
     }
-    val orientation = ViewerOrientation.from(prefs.viewerOrientation)
+    val unmetered = LocalIllustDisplayConfig.current.isUnmeteredNetwork
+    val settings = remember(prefs, unmetered) { prefs.settings.viewer(unmetered) }
     val artwork = LocalArtwork.current
     val scope = rememberCoroutineScope()
     val bookmarks = remember(app, route) {
@@ -93,14 +93,13 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     if (offline != null) DisposableEffect(key) {
         onDispose { app.runTask { app.library.flushPositions() } }
     }
-    val zoom = remember(route, orientation) { DesktopZoom() }
+    val zoom = remember(route, settings.orientation) { DesktopZoom() }
     ViewerSurface(
         contentKey = route.work.key to key,
         pages = pages,
         start = start,
-        orientation = orientation,
-        display = LocalIllustDisplayConfig.current,
-        tapPaging = prefs.viewerTapPaging,
+        settings = settings,
+        saveSettings = { change -> app.runTask { app.changePreferences { it.withSettings(change) } } },
         local = local,
         bookmarks = bookmarks, bookmarkFailed = { app.failure(it) },
         showHints = Tour.VIEWER.visible(prefs.seenTours),
@@ -116,8 +115,6 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                 failure = { app.failure(it, Res.string.viewer_msg_wallpaper_failed_generic) },
             )
         },
-        onOrientation = { mode -> app.runTask { app.changePreferences { it.copy(viewerOrientation = mode.value) } } },
-        onTapPaging = { tap -> app.runTask { app.changePreferences { it.copy(viewerTapPaging = tap) } } },
         onOpenOnline = app::openWork,
         onSettled = { item ->
             if (offline != null) {
@@ -157,7 +154,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             )
         },
         page = { item, window, original, current ->
-            zoom.Page(window, item, current, prefs.viewerTapPaging) { canvas ->
+            zoom.Page(window, item, current, settings.tapPaging) { canvas ->
                 if (item.animated && current) AnimatedWork(item.work, window.playing, canvas)
                 else PixivImage(
                     item.image(original), canvas, item.work.title, ContentScale.Fit, showProgress = true,

@@ -23,7 +23,6 @@ fun IllustWaterfallGrid(
     onOpenUser: ((Long) -> Unit)? = null,
     onTagClick: ((String) -> Unit)? = null,
     pinchToToggleCompactCard: Boolean = false,
-    onBookmarkUnknown: ((Long) -> Unit)? = null,
 ) {
     val contentFilter = LocalContentFilter.current
     WorkFeed(
@@ -32,7 +31,7 @@ fun IllustWaterfallGrid(
         modifier = modifier, pinch = pinchToToggleCompactCard, onLoadMore = onLoadMore,
         filterKey = contentFilter, visible = if (contentFilter.isActive) contentFilter::accepts else null,
     ) { item, rows, _ ->
-        GridIllustCard(item, rows, onItemClick, onToggleFavorite, onOpenUser, onTagClick, onBookmarkUnknown = onBookmarkUnknown)
+        GridIllustCard(item, rows, onItemClick, onToggleFavorite, onOpenUser, onTagClick)
     }
 }
 
@@ -48,12 +47,10 @@ fun GridIllustCard(
     selectionMode: Boolean = false,
     selectedIds: Set<Long> = emptySet(),
     onToggleSelect: ((Long) -> Unit)? = null,
-    onBookmarkUnknown: ((Long) -> Unit)? = null,
 ) {
     IllustCard(
         illust, { onItemClick(illust.id) }, Modifier.fillMaxWidth(), fallbackCoverHeight(illust.id),
         onToggleFavorite = onToggleFavorite?.let { cb -> { fav -> cb(illust.id, fav) } },
-        onBookmarkUnknown = onBookmarkUnknown?.let { cb -> { cb(illust.id) } },
         onOpenAuthor = { onOpenUser?.let { open -> illust.user?.id?.let(open) } },
         onTagClick = onTagClick, ugoiraLoader = ugoiraLoader, browseItems = { visible },
         selectionMode = selectionMode, selected = illust.id in selectedIds,

@@ -40,11 +40,7 @@ class CardPayload(val illust: Illust?, val json: () -> String?)
 interface CardActions {
     val readLaterIds: StateFlow<Set<String>>
 
-    val blockedIds: StateFlow<Set<String>>
-
-    val blockedUserIds: StateFlow<Set<Long>>
-
-    val mutedTags: StateFlow<Set<String>>
+    val blockRules: StateFlow<CardBlockRules>
 
     val quick: QuickBookmarks
 
@@ -67,9 +63,7 @@ fun CardActionsHost(
     val notificationHostState = rememberNotificationHostState()
 
     // 在宿主集中订阅，只在卡片按 ID 读值时建立重组依赖。
-    val blocked = actions.blockedIds.collectAsStateWithLifecycle()
-    val users = actions.blockedUserIds.collectAsStateWithLifecycle()
-    val muted = actions.mutedTags.collectAsStateWithLifecycle()
+    val rules = actions.blockRules.collectAsStateWithLifecycle()
     val marks = favoriteActions.marks.collectAsStateWithLifecycle()
     val follows = favoriteActions.followStates.collectAsStateWithLifecycle()
     val resets by favoriteActions.sessionResets.collectAsStateWithLifecycle()
@@ -77,7 +71,7 @@ fun CardActionsHost(
     val blockedNotice = androidx.compose.ui.res.stringResource(R.string.card_msg_blocked_no_detail)
     val controller = remember(actions, resets, blockedNotice) {
         CardSession<CardPayload>(
-            quick = actions.quick, rules = { CardBlockRules(blocked.value, users.value, muted.value) },
+            quick = actions.quick, rules = { rules.value },
             mark = { marks.value[it] }, followed = { follows.value[it] },
             toggle = { work, checked ->
                 favoriteActions.launchWrite(scope) {

@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared
 
+import com.pixiv.reader.core.datastore.commentFilters
 import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.common.parse.NavigationOwner
 import com.pixiv.reader.feature.discover.state.SearchStore
@@ -166,7 +167,7 @@ data class Preferences(
     )
 
     val settings get() = SettingsSnapshot(settingsFields().copy(
-        dynamicColor = false,
+        dynamicColor = false, filterSpamComments = spamFilter,
         clipboardLinkPrompt = clipboardLinkPrompt,
         autoWallpaperEnabled = autoWallpaper,
         autoWallpaperWifiOnly = wallpaperUnmetered,
@@ -189,6 +190,7 @@ data class Preferences(
         theme = ThemeMode.entries.firstOrNull { it.value == p.themeMode }?.preferenceName ?: theme,
         language = p.appLanguage ?: language,
         colorful = p.colorStyleEnabled ?: colorful, scale = p.appFontScale ?: scale,
+        spamFilter = p.filterSpamComments ?: spamFilter,
         hideAdult = p.hideR18 ?: hideAdult, hideAi = p.hideAi ?: hideAi,
         bottomNavBarStyle = p.bottomNavBarStyle ?: bottomNavBarStyle,
         fontFollowsSystem = p.appFontFollowsSystem ?: fontFollowsSystem,
@@ -250,6 +252,8 @@ data class Preferences(
         blockedWorks, blockedUsers.associateWith { blockedNames[it].orEmpty() }, mutedTags, commentFilterRules,
     )
 
+    fun commentFilters() = localFilters().commentFilters(spamFilter)
+
     fun editFilters(edit: (LocalFilters) -> LocalFilters): Preferences {
         val before = localFilters()
         val after = edit(before)
@@ -273,15 +277,7 @@ data class Preferences(
         else -> DetailImageQuality.LARGE
     }
 
-    fun imageDisplay(unmetered: Boolean) = IllustDisplayConfig.fromPreferences(
-        portrait = portraitColumns,
-        landscape = columns,
-        compact = compact,
-        thumb = thumbQuality,
-        detail = detailQuality.value,
-        doubleTap = doubleTapBookmark,
-        unmetered = unmetered,
-    )
+    fun imageDisplay(unmetered: Boolean) = settings.display.copy(isUnmeteredNetwork = unmetered)
 }
 
 interface Library : SearchStore, ReadingStore, StorageStore {

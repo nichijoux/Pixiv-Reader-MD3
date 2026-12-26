@@ -23,13 +23,18 @@ class WorkActions private constructor(
     }
 }
 
-// 重复 add 会改写现有公开性和标签，必须先确认当前会话尚未收藏。
 sealed class FilterTarget(val key: String) {
     class Work(val work: String) : FilterTarget("work:$work")
     class Author(val id: Long, val name: String? = null) : FilterTarget("user:$id")
     class Tag(val label: String) : FilterTarget("tag:${label.trim().lowercase()}")
     class Comment(val rule: String) : FilterTarget("comment:${rule.trim()}")
     data object AllTags : FilterTarget("tags")
+}
+
+interface LibraryActions {
+    fun refreshFilters()
+    suspend fun filter(target: FilterTarget, enabled: Boolean): LocalResult?
+    suspend fun <T> restoreBackup(restore: suspend () -> T): T
 }
 
 class LocalResult(val count: Int = 1, val undo: suspend () -> Unit)

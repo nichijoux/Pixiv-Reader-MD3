@@ -25,7 +25,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -97,21 +96,17 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory, Star
         appScope.launch(Dispatchers.IO) {
             val prefs = userPreferences.get()
             launch {
-                prefs.widgetSource.distinctUntilChanged().drop(1).collect {
+                prefs.settings.map { it.widgetSource }.distinctUntilChanged().drop(1).collect {
                     runCatching { DailyRankingWidgetProvider.enqueueRefresh(this@PixivApp, advance = false) }
                 }
             }
             launch {
-                prefs.widgetShowInfo.distinctUntilChanged().collect { show ->
+                prefs.settings.map { it.widgetShowInfo }.distinctUntilChanged().collect { show ->
                     runCatching { DailyRankingWidgetProvider.updateShowInfo(this@PixivApp, show) }
                 }
             }
             launch {
-                combine(
-                    prefs.autoWallpaperEnabled,
-                    prefs.autoWallpaperInterval,
-                    prefs.autoWallpaperWifiOnly,
-                ) { enabled, interval, wifiOnly -> Triple(enabled, interval, wifiOnly) }
+                prefs.settings.map { Triple(it.wallpaperEnabled, it.wallpaperInterval, it.wallpaperUnmetered) }
                     .distinctUntilChanged()
                     .collect { (enabled, interval, wifiOnly) ->
                         runCatching {

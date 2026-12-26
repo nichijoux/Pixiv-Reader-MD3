@@ -5,7 +5,7 @@ import com.pixiv.reader.feature.user.state.SettingsEditor
 import com.pixiv.reader.feature.user.state.StorageSession
 import com.pixiv.reader.shared.design.rememberLibraryEdits
 import com.pixiv.reader.core.common.MessageType
-import com.pixiv.reader.feature.user.ui.BackupConfirmation
+import com.pixiv.reader.feature.user.ui.rememberBackupImport
 import com.pixiv.reader.feature.user.ui.MeSystemLayout
 import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.shared.design.LocalApp
@@ -18,7 +18,7 @@ internal fun rememberStorageSession(): StorageSession {
     val edits = app.rememberLibraryEdits()
     return remember(app, edits) {
         StorageSession(
-            app.library, edits, failure = { app.message(it, MessageType.ERROR) },
+            app.library, edits, app.localActions, failure = { app.message(it, MessageType.ERROR) },
             cleaned = { confirmed, removed ->
                 val changed = confirmed != null && removed != confirmed.reclaimable
                 app.message(if (changed) Res.string.desktop_cache_changed else Res.string.me_cache_cleared)
@@ -30,7 +30,9 @@ internal fun rememberStorageSession(): StorageSession {
 @Composable
 internal fun StoragePanel(saved: Preferences, editor: SettingsEditor, storage: StorageSession) {
     val app = LocalApp.current
-    var pendingImport by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    val confirmImport = rememberBackupImport<suspend () -> Unit>(storage, stringResource(Res.string.desktop_backup_hint)) {
+        storage.backup(importing = true, action = it) { app.message(Res.string.desktop_import_done) }
+    }
     val output = saved.outputFolder.ifBlank { app.actions.defaultOutput }
 
     LaunchedEffect(storage, saved.imageCacheLimit) { storage.refresh() }
@@ -48,17 +50,10 @@ internal fun StoragePanel(saved: Preferences, editor: SettingsEditor, storage: S
         },
         onResetExportDir = { app.runTask { app.changePreferences { it.copy(outputFolder = "") } } },
         onExportBackup = {
-            storage.backup { if (app.actions.exportBackup()) app.message(Res.string.desktop_export_done) }
-        },
-        onRequestImportBackup = { storage.backup { pendingImport = app.actions.chooseBackup() } },
-    )
-    pendingImport?.let { restore ->
-        BackupConfirmation(stringResource(Res.string.desktop_backup_hint), dismiss = { pendingImport = null }) {
-            storage.backup {
-                app.localActions.restoreBackup { restore() }
-                storage.refresh()
-                app.message(Res.string.desktop_import_done)
+            storage.backup(importing = false, action = app.actions::exportBackup) {
+                if (it) app.message(Res.string.desktop_export_done)
             }
-        }
-    }
+        },
+        onRequestImportBackup = { storage.choose(app.actions::chooseBackup, confirmImport) },
+    )
 }

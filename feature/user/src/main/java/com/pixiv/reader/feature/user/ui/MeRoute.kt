@@ -47,9 +47,9 @@ fun MeRoute(
             MeAccountSection(
                 accounts = viewModel.otherAccounts.map { it.id to (it.name ?: it.account.orEmpty()) },
                 onSwitch = viewModel::switchAccount,
-                onAdd = pages::addAccount,
+                pages = pages,
                 profile = ProfileHeaderData(user),
-                onClickProfile = user?.id?.let { uid -> { pages.openUser(uid) } },
+                active = user?.id,
                 onLogout = requestLogout,
             )
         },
@@ -74,10 +74,10 @@ fun MeRoute(
             settingsSummary(
                 category, device.values, viewModel.versionName,
                 translation = { viewModel.translations.settings.collectAsStateWithLifecycle().value },
-                storage = {
+                storage = viewModel.storage,
+                directory = {
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.storage.refreshPreview() }
-                    val bytes by viewModel.storage.cacheBytes.collectAsStateWithLifecycle()
-                    storageSummary(bytes, rememberExportDirName(device.novelExportDir))
+                    rememberExportDirName(device.novelExportDir)
                 },
                 wallpaperOff = {
                     stringResource(R.string.me_settings_desktop_summary_widget, widgetSourceLabel(device.values.widgetSource))

@@ -31,7 +31,7 @@ class NovelRankingViewModel @Inject constructor(
 
     // 默认读取「我的 → 小说默认显示语言」；页内临时切换不覆盖全局偏好
     init {
-        viewModelScope.launch { session.defaultLanguage(userPreferences.novelDefaultLanguage.first()) }
+        viewModelScope.launch { session.defaultLanguage(userPreferences.settings.first().novelLanguage) }
     }
 
     override suspend fun fetch(query: RankingQuery, cursor: String?) =

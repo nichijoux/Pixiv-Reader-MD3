@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.pixiv.reader.core.common.model.LocalBackupDocument
-import com.pixiv.reader.core.common.model.StoredCategory
 import com.pixiv.reader.core.common.model.BackupImport
 import com.pixiv.reader.core.common.model.latestStoredTimes
 import com.pixiv.reader.core.common.model.storedKey
@@ -28,9 +27,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-// 为旧版 SQLite 的绑定参数上限留出其他条件的位置。
-private const val IMPORT_KEY_BATCH = 500
-
 data class BackupSummary(
     val historyCount: Int,
     val readLaterCount: Int,
@@ -42,20 +38,6 @@ data class BackupSummary(
 
 private fun List<TargetTimestamp>.times() =
     latestStoredTimes({ it.targetType.storedKey(it.targetId) }, { it.timestamp })
-
-private suspend fun <T> List<T>.mergeCards(
-    local: Map<Pair<String, Long>, Long>,
-    key: (T) -> Pair<String, Long>,
-    delete: suspend (List<String>, List<Long>) -> Unit,
-    insert: suspend (List<T>) -> Unit,
-) {
-    val changed = this
-    val existing = changed.map(key).filter { it in local }.groupBy({ it.first }, { it.second })
-    for ((type, ids) in existing) {
-        for (keys in ids.chunked(IMPORT_KEY_BATCH)) delete(StoredCategory.aliases(type), keys)
-    }
-    if (changed.isNotEmpty()) insert(changed)
-}
 
 @Singleton
 class LocalDataBackupManager @Inject constructor(
@@ -112,33 +94,24 @@ class LocalDataBackupManager @Inject constructor(
             // 提交偏好后不再响应取消，避免在 DataStore 写入和 Room 提交之间仅回滚数据库。
             withContext(NonCancellable) {
                 database.withTransaction {
-                    if (plan.history.isNotEmpty()) {
-                        val local = browseHistoryDao.latestTimestamps().times()
-                        plan.historySince(local).mapNotNull { it.toEntityOrNull() }.mergeCards(
-                            local, { it.targetType.storedKey(it.targetId) },
-                            browseHistoryDao::deleteByTargets, browseHistoryDao::upsertAll,
-                        )
-                    }
-                    caller.ensureActive()
-                    if (plan.later.isNotEmpty()) {
-                        val local = readLaterDao.latestTimestamps().times()
-                        plan.laterSince(local).mapNotNull { it.toEntityOrNull() }.mergeCards(
-                            local, { it.targetType.storedKey(it.targetId) },
-                            readLaterDao::deleteByTargets, readLaterDao::upsertAll,
-                        )
-                    }
-                    if (plan.searches.isNotEmpty()) {
-                        val local = searchHistoryDao.latestTimestamps().associate { it.keyword to it.timestamp }
-                        val changed = plan.searchesSince(local).mapNotNull { it.toEntityOrNull() }
-                        val existing = changed.asSequence().map { it.keyword }.filter { it in local }
-                        for (keys in existing.chunked(IMPORT_KEY_BATCH)) searchHistoryDao.deleteByKeywords(keys)
-                        if (changed.isNotEmpty()) searchHistoryDao.upsertAll(changed)
-                    }
-                    if (plan.positions.isNotEmpty()) {
-                        readingProgressDao.mergeOnlineProgress(plan.positionsSince(emptyMap()).mapNotNull { it.toEntityOrNull() })
-                    }
-                    caller.ensureActive()
-                    plan.preferences?.let { userPreferences.importBackupSnapshot(it) }
+                    plan.restore(
+                        cardTimes = { later ->
+                            if (later) readLaterDao.latestTimestamps().times() else browseHistoryDao.latestTimestamps().times()
+                        },
+                        replaceCards = { later, types, ids ->
+                            if (later) readLaterDao.deleteByTargets(types, ids) else browseHistoryDao.deleteByTargets(types, ids)
+                        },
+                        addHistory = { rows -> browseHistoryDao.upsertAll(rows.mapNotNull { it.toEntityOrNull() }) },
+                        addLater = { rows -> readLaterDao.upsertAll(rows.mapNotNull { it.toEntityOrNull() }) },
+                        termTimes = { searchHistoryDao.latestTimestamps().associate { it.keyword to it.timestamp } },
+                        addSearches = { rows, existing ->
+                            for (keys in existing.chunked(500)) searchHistoryDao.deleteByKeywords(keys)
+                            searchHistoryDao.upsertAll(rows.mapNotNull { it.toEntityOrNull() })
+                        },
+                        mergePositions = { rows -> readingProgressDao.mergeOnlineProgress(rows.mapNotNull { it.toEntityOrNull() }) },
+                        applySettings = { userPreferences.importBackupSnapshot(it) },
+                        ensureActive = { caller.ensureActive() },
+                    )
                 }
             }
 

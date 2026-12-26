@@ -17,26 +17,10 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.pixiv.reader.core.common.config.AppLanguage
-import com.pixiv.reader.core.common.config.AutoWallpaperInterval
-import com.pixiv.reader.core.common.config.AutoWallpaperSource
-import com.pixiv.reader.core.common.config.AutoWallpaperTarget
-import com.pixiv.reader.core.common.config.ContentFilterConfig
-import com.pixiv.reader.core.common.config.DetailImageQuality
-import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.common.config.FollowSortMode
-import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.model.WallpaperPlan
-import com.pixiv.reader.core.common.config.NovelDefaultTab
-import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.common.config.ReaderPrefsState
 import com.pixiv.reader.core.common.config.ThemeMode
-import com.pixiv.reader.core.common.config.ThumbImageQuality
-import com.pixiv.reader.core.common.config.UpdateChannel
-import com.pixiv.reader.core.common.config.WidgetSource
-import com.pixiv.reader.core.common.format.IllustFileNameTemplate
-import com.pixiv.reader.core.common.format.NovelFileNameTemplate
-import com.pixiv.reader.core.common.config.ViewerOrientation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -57,13 +41,12 @@ private val KEY_THUMB_IMAGE_QUALITY = intPreferencesKey("thumb_image_quality")
 private val KEY_DETAIL_IMAGE_QUALITY = intPreferencesKey("detail_image_quality")
 
 // 同一次导入中的列数、画质和卡片样式必须来自一份 DataStore 快照。
-internal fun Preferences.imageDisplay() = IllustDisplayConfig.fromPreferences(
-    portrait = this[KEY_WATERFALL_COLUMNS_PORTRAIT] ?: 0,
-    landscape = this[KEY_WATERFALL_COLUMNS_LANDSCAPE] ?: 0,
-    compact = this[KEY_ILLUST_COMPACT_CARD] ?: false,
-    thumb = this[KEY_THUMB_IMAGE_QUALITY] ?: ThumbImageQuality.MEDIUM.value,
-    detail = this[KEY_DETAIL_IMAGE_QUALITY] ?: DetailImageQuality.LARGE.value,
-    doubleTap = this[KEY_DOUBLE_TAP_BOOKMARK] ?: true,
+internal fun Preferences.imageFields() = appearance().copy(
+    waterfallColumnsPortrait = this[KEY_WATERFALL_COLUMNS_PORTRAIT],
+    waterfallColumnsLandscape = this[KEY_WATERFALL_COLUMNS_LANDSCAPE],
+    thumbImageQuality = this[KEY_THUMB_IMAGE_QUALITY],
+    detailImageQuality = this[KEY_DETAIL_IMAGE_QUALITY],
+    doubleTapBookmark = this[KEY_DOUBLE_TAP_BOOKMARK],
 )
 
 @Singleton
@@ -80,8 +63,6 @@ class UserPreferences @Inject constructor(
     }
 
     private fun <T> pref(key: Preferences.Key<T>, default: T): Flow<T> = data.map { it[key] ?: default }.distinctUntilChanged()
-    private fun <E> enumPref(key: Preferences.Key<Int>, default: Int, from: (Int) -> E): Flow<E> =
-        pref(key, default).map { from(it) }
     private fun lineListPref(key: Preferences.Key<String>): Flow<List<String>> =
         pref(key, "").map { it.splitToSequence('\n').filter(String::isNotBlank).toList() }
     private suspend fun <T> setPref(key: Preferences.Key<T>, value: T) {
@@ -157,15 +138,11 @@ class UserPreferences @Inject constructor(
     val readerSettings = data.map { it.readReaderSettings() }.distinctUntilChanged()
     val readerFontSize = readerSettings.map { it.fontSize }.distinctUntilChanged()
 
-    private fun Preferences.settings() = appearance().copy(
-        waterfallColumnsPortrait = this[KEY_WATERFALL_COLUMNS_PORTRAIT],
-        waterfallColumnsLandscape = this[KEY_WATERFALL_COLUMNS_LANDSCAPE],
-        thumbImageQuality = this[KEY_THUMB_IMAGE_QUALITY],
-        detailImageQuality = this[KEY_DETAIL_IMAGE_QUALITY],
+    private fun Preferences.settings() = imageFields().copy(
         hideR18 = this[KEY_HIDE_R18],
         hideAi = this[KEY_HIDE_AI],
+        filterSpamComments = this[KEY_FILTER_SPAM_COMMENTS],
         defaultBookmarkPrivate = this[KEY_DEFAULT_BOOKMARK_PRIVATE],
-        doubleTapBookmark = this[KEY_DOUBLE_TAP_BOOKMARK],
         viewerOrientation = this[KEY_VIEWER_ORIENTATION],
         viewerVolumeKeyPaging = this[KEY_VIEWER_VOLUME_KEY_PAGING],
         viewerTapPaging = this[KEY_VIEWER_TAP_PAGING],
@@ -197,6 +174,14 @@ class UserPreferences @Inject constructor(
         )
     }.distinctUntilChanged()
 
+    val settings = deviceSettings.map { it.values }.distinctUntilChanged()
+    private fun currentContent(prefs: Preferences) = SettingsSnapshot(prefs.settings()) to prefs.localFilters()
+    suspend fun currentContent() = currentContent(data.first())
+
+    val commentFilters = data.map { prefs ->
+        prefs.localFilters().commentFilters(prefs[KEY_FILTER_SPAM_COMMENTS] ?: false)
+    }.distinctUntilChanged()
+
     val savedSearches: Flow<String?> = data.map { it[KEY_SAVED_SEARCHES] }
 
     suspend fun updateSavedSearches(update: (String?) -> String?) {
@@ -213,22 +198,8 @@ class UserPreferences @Inject constructor(
         }
         emitAll(data.map { it.seenTours(uid) }.distinctUntilChanged())
     }
-    val autoUpdate: Flow<Boolean> = pref(KEY_AUTO_UPDATE, true)
-    val updateChannel: Flow<UpdateChannel> =
-        enumPref(KEY_UPDATE_CHANNEL, UpdateChannel.STABLE.value, UpdateChannel::from)
-    val novelDefaultTab: Flow<NovelDefaultTab> =
-        enumPref(KEY_NOVEL_DEFAULT_TAB, NovelDefaultTab.RECOMMEND.value, NovelDefaultTab::from)
-    val novelDefaultLanguage: Flow<NovelLanguageFilter> =
-        enumPref(KEY_NOVEL_DEFAULT_LANGUAGE, NovelLanguageFilter.ALL.value, NovelLanguageFilter::from)
-    val viewerOrientation: Flow<ViewerOrientation> =
-        enumPref(KEY_VIEWER_ORIENTATION, ViewerOrientation.HORIZONTAL.value, ViewerOrientation::from)
-    val viewerVolumeKeyPaging: Flow<Boolean> = pref(KEY_VIEWER_VOLUME_KEY_PAGING, false)
-    val viewerTapPaging: Flow<Boolean> = pref(KEY_VIEWER_TAP_PAGING, false)
-    val followSortMode: Flow<FollowSortMode> =
-        enumPref(KEY_FOLLOW_SORT_MODE, FollowSortMode.FOLLOW_TIME.value, FollowSortMode::from)
     val hotTags: Flow<List<String>> = lineListPref(KEY_HOT_TAGS)
     val hotTagsUpdatedAt: Flow<Long> = pref(KEY_HOT_TAGS_AT, 0L)
-    val mutedTags: Flow<List<String>> = lineListPref(KEY_MUTED_TAGS)
 
     /** 纯本地就地屏蔽集合，条目格式 `illust:123` / `novel:456`，不上报服务端。 */
     val blockedTargets: Flow<Set<String>> = pref(KEY_BLOCKED_TARGETS, emptySet())
@@ -244,9 +215,6 @@ class UserPreferences @Inject constructor(
     }
 
     val blockedUserIds: Flow<Set<Long>> = blockedUsers.map { it.keys }
-
-    val filterSpamComments: Flow<Boolean> = pref(KEY_FILTER_SPAM_COMMENTS, false)
-    val commentFilterRules: Flow<List<String>> = lineListPref(KEY_COMMENT_FILTER_RULES)
 
     suspend fun searchFilters(): SearchFilters {
         val prefs = data.first()
@@ -272,57 +240,29 @@ class UserPreferences @Inject constructor(
 
     /** SAF tree URI；空串表示回退应用私有目录 `filesDir/Downloads/novels`。 */
     val novelExportDir: Flow<String> = pref(KEY_NOVEL_EXPORT_DIR, "")
-    val novelFileNameTemplate: Flow<String> = pref(KEY_NOVEL_FILE_NAME_TEMPLATE, NovelFileNameTemplate.DEFAULT_SINGLE)
-    val novelFileNameTemplateSeries: Flow<String> =
-        pref(KEY_NOVEL_FILE_NAME_TEMPLATE_SERIES, NovelFileNameTemplate.DEFAULT_SERIES)
-
     val hideAi: Flow<Boolean> = pref(KEY_HIDE_AI, false)
     // 一次备份导入可同时改变多项过滤偏好，不能用不同批次的值拼出临时快照键。
-    val feedFilter: Flow<FeedFilter> = data.map { filters(it) }.distinctUntilChanged()
-
-    private fun filters(prefs: Preferences) = FeedFilter(
-        content = ContentFilterConfig(prefs[KEY_HIDE_R18] ?: false, prefs[KEY_HIDE_AI] ?: false),
-        mutedTags = FeedFilter.normalizedTags(prefs[KEY_MUTED_TAGS].orEmpty().lineSequence()),
-        blockedUsers = prefs[KEY_BLOCKED_USERS].orEmpty().mapNotNullTo(mutableSetOf()) {
-            it.substringBefore('|').toLongOrNull()?.takeIf { id -> id > 0 }
-        },
-        language = NovelLanguageFilter.from(prefs[KEY_NOVEL_DEFAULT_LANGUAGE] ?: NovelLanguageFilter.ALL.value),
-        blockedWorks = prefs[KEY_BLOCKED_TARGETS].orEmpty(),
-    )
+    val feedFilter = data.map { prefs ->
+        val (settings, local) = currentContent(prefs)
+        settings.feedFilter(local)
+    }.distinctUntilChanged()
 
     suspend fun wallpaperPlan(uid: Long, generation: Long): WallpaperPlan? {
-        val prefs = data.first()
-        if (prefs[KEY_AUTO_WALLPAPER_ENABLED] != true) return null
-        return WallpaperPlan(
-            uid, generation,
-            AutoWallpaperSource.from(prefs[KEY_AUTO_WALLPAPER_SOURCE] ?: AutoWallpaperSource.DAILY_RANKING.value),
-            AutoWallpaperTarget.from(prefs[KEY_AUTO_WALLPAPER_TARGET] ?: AutoWallpaperTarget.BOTH.value),
-            AutoWallpaperInterval.from(prefs[KEY_AUTO_WALLPAPER_INTERVAL] ?: AutoWallpaperInterval.HOURS_24.value),
-            prefs[KEY_AUTO_WALLPAPER_WIFI_ONLY] ?: true,
-            filters(prefs).withoutNovelLanguage(),
-        )
+        val (settings, local) = currentContent()
+        return settings.wallpaperPlan(uid, generation, local)
     }
 
-    val defaultBookmarkPrivate: Flow<Boolean> = pref(KEY_DEFAULT_BOOKMARK_PRIVATE, false)
     val saucenaoApiKey: Flow<String> = pref(KEY_SAUCENAO_API_KEY, "")
-    val widgetSource: Flow<WidgetSource> =
-        enumPref(KEY_WIDGET_SOURCE, WidgetSource.DAILY_RANKING.value, WidgetSource::from)
-    val widgetShowInfo: Flow<Boolean> = pref(KEY_WIDGET_SHOW_INFO, true)
-    val autoWallpaperEnabled: Flow<Boolean> = pref(KEY_AUTO_WALLPAPER_ENABLED, false)
-    val autoWallpaperInterval: Flow<AutoWallpaperInterval> =
-        enumPref(KEY_AUTO_WALLPAPER_INTERVAL, AutoWallpaperInterval.HOURS_24.value, AutoWallpaperInterval::from)
-    val autoWallpaperWifiOnly: Flow<Boolean> = pref(KEY_AUTO_WALLPAPER_WIFI_ONLY, true)
-    val illustFolderByAuthor: Flow<Boolean> = pref(KEY_ILLUST_FOLDER_BY_AUTHOR, false)
-    val illustFileNameTemplate: Flow<String> = pref(KEY_ILLUST_FILE_NAME_TEMPLATE, IllustFileNameTemplate.DEFAULT)
     val notificationPermissionPrompted: Flow<Boolean> = pref(KEY_NOTIFICATION_PERMISSION_PROMPTED, false)
-    val illustDisplay: Flow<IllustDisplayConfig> = data.map { it.imageDisplay() }.distinctUntilChanged()
 
     suspend fun setReaderFontSize(value: Float) = setPref(KEY_FONT_SIZE, value)
     suspend fun setReaderCustomFontPath(value: String) = setPref(KEY_CUSTOM_FONT_PATH, value)
 
     suspend fun editReader(change: ReaderEdit) {
         context.dataStore.edit { prefs ->
-            if (change === ReaderEdit.ResetTypography) {
+            val old = prefs.readReaderSettings()
+            val update = ReaderUpdate(old, change)
+            if (update.reset) {
                 prefs.remove(KEY_FONT_SIZE)
                 prefs.remove(KEY_LINE_HEIGHT)
                 prefs.remove(KEY_FONT_FAMILY)
@@ -333,13 +273,11 @@ class UserPreferences @Inject constructor(
                 prefs.remove(KEY_DUAL_PAGE)
                 return@edit
             }
-            // 在同一事务中重放单次编辑，未修改的旧行距、字体路径等原值按原样保留。
-            val old = prefs.readReaderSettings()
-            val next = change.apply(old)
-            prefs.applyReaderPatch(next.changesFrom(old))
+            val next = update.next
+            prefs.applyReaderPatch(update.changes)
             if (old.brightness != next.brightness) prefs[KEY_BRIGHTNESS] = next.brightness
             if (old.followSystem != next.followSystem) prefs[KEY_FOLLOW_SYSTEM] = next.followSystem
-            if (old.volumeKeyPaging != next.volumeKeyPaging) prefs[KEY_VIEWER_VOLUME_KEY_PAGING] = next.volumeKeyPaging
+            update.changes.viewerVolumeKeyPaging?.let { prefs[KEY_VIEWER_VOLUME_KEY_PAGING] = it }
         }
     }
 
@@ -357,9 +295,6 @@ class UserPreferences @Inject constructor(
         patch.readerLetterSpacing?.let { this[KEY_LETTER_SPACING] = it }
     }
 
-    suspend fun setViewerOrientation(value: ViewerOrientation) = setPref(KEY_VIEWER_ORIENTATION, value.value)
-    suspend fun setViewerVolumeKeyPaging(value: Boolean) = setPref(KEY_VIEWER_VOLUME_KEY_PAGING, value)
-    suspend fun setViewerTapPaging(value: Boolean) = setPref(KEY_VIEWER_TAP_PAGING, value)
     suspend fun setDisclaimerAcceptedVersion(value: Int) = editStartup { it[KEY_DISCLAIMER_ACCEPTED_VERSION] = value }
     suspend fun setAppearanceSetupComplete(value: Boolean) = editStartup { it[KEY_APPEARANCE_SETUP_COMPLETE] = value }
 
@@ -379,7 +314,6 @@ class UserPreferences @Inject constructor(
     suspend fun setHotTagsUpdatedAt(value: Long) = setPref(KEY_HOT_TAGS_AT, value)
     suspend fun setAppLockEnabled(value: Boolean) = editStartup { it[KEY_APP_LOCK_ENABLED] = value }
     suspend fun setPrivacyScreenEnabled(value: Boolean) = editStartup { it[KEY_PRIVACY_SCREEN_ENABLED] = value }
-    suspend fun setFilterSpamComments(value: Boolean) = setPref(KEY_FILTER_SPAM_COMMENTS, value)
     suspend fun setNovelExportDir(value: String) = setPref(KEY_NOVEL_EXPORT_DIR, value)
     suspend fun setHideAi(value: Boolean) = setPref(KEY_HIDE_AI, value)
     suspend fun setSaucenaoApiKey(value: String) = setPref(KEY_SAUCENAO_API_KEY, value)

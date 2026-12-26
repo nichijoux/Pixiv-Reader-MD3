@@ -1,8 +1,10 @@
 package com.pixiv.reader.feature.user
 
+import com.pixiv.reader.core.common.model.NovelCardData
+import com.pixiv.reader.core.common.model.StoredPayload
+import com.pixiv.reader.core.network.model.image
+import com.pixiv.reader.core.network.model.novel
 import com.google.gson.Gson
-import com.pixiv.reader.feature.user.data.restoreIllust
-import com.pixiv.reader.feature.user.data.restoreNovelCardData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,23 +14,22 @@ import org.junit.Test
 class SnapshotRestoreTest {
     @Test
     fun zeroDimensionsUseDownloadSnapshot() {
-        val item = com.pixiv.reader.feature.user.data.restoreIllust(
-            """{"id":7,"width":0,"height":0}""", 7L, null, null, 640, 960,
-        )
+        val item = StoredPayload(7L, null, null, """{"id":7,"width":0,"height":0}""")
+            .image(width = 640, height = 960)
         assertEquals(640, item.width)
         assertEquals(960, item.height)
     }
 
     @Test fun dimensionsComeFromOneSourceAndMissingHistoryFieldsUseTheRow() {
         for (raw in listOf("""{"id":7,"width":320}""", """{"id":7,"kind":"ILLUST","height":1200}""")) {
-            val item = restoreIllust(raw, 7L, null, null, 640, 960)
+            val item = StoredPayload(7L, null, null, raw).image(width = 640, height = 960)
             assertEquals(640, item.width)
             assertEquals(960, item.height)
         }
-        val history = restoreIllust(
+        val history = StoredPayload(
+            7L, "old title", "old cover",
             """{"id":7,"tags":[null],"user":{"id":31},"width":640,"height":960,"is_bookmarked":true}""",
-            gson, 7L, "old title", "old cover",
-        )
+        ).image(gson)
         assertEquals("old title", history.title)
         assertEquals("old cover", history.image_urls?.medium)
         assertEquals(31L, history.user?.id)
@@ -42,21 +43,11 @@ class SnapshotRestoreTest {
 
     @Test
     fun sharedSnapshotsDoNotRestorePreviousAccountState() {
-        val historyIllust = restoreIllust(
-            """{"id":7,"title":"History","isBookmarked":true}""",
-            7L, null, null, includeAccountState = false,
-        )
-        val savedForLater = restoreIllust(
-            """{"id":8,"title":"Later","is_bookmarked":true}""",
-            gson, 8L, null, null,
-        )
-        val novel = restoreNovelCardData(
-            payloadJson = """{"id":9,"title":"Novel","isFavorite":true}""",
-            fallbackId = 9L,
-            fallbackTitle = null,
-            fallbackCoverUrl = null,
-            includeAccountState = false,
-        )
+        val historyIllust = StoredPayload(7L, null, null, """{"id":7,"title":"History","isBookmarked":true}""")
+            .image(includeAccountState = false)
+        val savedForLater = StoredPayload(8L, null, null, """{"id":8,"title":"Later","is_bookmarked":true}""").image(gson)
+        val novel = StoredPayload(9L, null, null, """{"id":9,"title":"Novel","isFavorite":true}""")
+            .novel(includeAccountState = false)
 
         assertEquals("History", historyIllust.title)
         assertNull(historyIllust.is_bookmarked)
@@ -78,14 +69,8 @@ class SnapshotRestoreTest {
             }
         """.trimIndent()
 
-        val restoredMuted = restoreNovelCardData(
-            payloadJson = jsonWithZeroAndMuted,
-            gson = gson,
-            fallbackId = 1001L,
-            fallbackTitle = "兜底标题",
-            fallbackCoverUrl = null,
-            fallbackFavoriteCount = 88,
-            fallbackWordCount = 3200,
+        val restoredMuted = StoredPayload(1001L, "兜底标题", null, jsonWithZeroAndMuted).novel(
+            gson, NovelCardData(1001L, "兜底标题", null, 0, "", null, null, null, null, 88, 3200),
         )
         assertEquals(88, restoredMuted.favoriteCount)
         assertEquals(3200, restoredMuted.wordCount)
@@ -99,14 +84,8 @@ class SnapshotRestoreTest {
               "wordCount": 4500
             }
         """.trimIndent()
-        val restoredUnmuted = restoreNovelCardData(
-            payloadJson = jsonWithPositiveAndMissingMuted,
-            gson = gson,
-            fallbackId = 1002L,
-            fallbackTitle = "兜底标题",
-            fallbackCoverUrl = null,
-            fallbackFavoriteCount = 10,
-            fallbackWordCount = 20,
+        val restoredUnmuted = StoredPayload(1002L, "兜底标题", null, jsonWithPositiveAndMissingMuted).novel(
+            gson, NovelCardData(1002L, "兜底标题", null, 0, "", null, null, null, null, 10, 20),
         )
         assertEquals(120, restoredUnmuted.favoriteCount)
         assertEquals(4500, restoredUnmuted.wordCount)

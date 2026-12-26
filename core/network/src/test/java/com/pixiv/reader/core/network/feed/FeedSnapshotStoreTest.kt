@@ -35,6 +35,19 @@ class FeedSnapshotStoreTest {
     private fun store() = FeedSnapshotStore(FakeDao())
 
     @Test
+    fun repairingOldPayloadKeepsAnOverlappingRefresh() = runTest {
+        val dao = FakeDao()
+        val store = FeedSnapshotStore(dao)
+        val key = FeedSnapshotStore.KEY_HOME_FOLLOW
+        val type = object : TypeToken<List<Illust>>() {}.type
+        dao.upsert(FeedSnapshotEntity(key, "{broken"))
+        val old = requireNotNull(dao.get(key))
+        store.save(key, listOf(Illust(id = 21)), type, nextUrl = "current")
+        dao.deleteDamaged(key, old.payloadJson)
+        assertEquals(listOf(Illust(id = 21)) to "current", store.restore<Illust>(key, type))
+    }
+
+    @Test
     fun lateWriteKeepsOriginalOwner() = runTest {
         val dao = FakeDao()
         val old = FeedSnapshotStore(dao, 1L)

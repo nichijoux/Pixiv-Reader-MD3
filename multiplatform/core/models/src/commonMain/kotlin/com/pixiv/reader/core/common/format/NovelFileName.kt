@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.common.format
 
+import com.pixiv.reader.core.datastore.SettingsSnapshot
+
 private val invalidFileNameChars = Regex("""[\\/:*?"<>|\r\n]""")
 
 fun sanitizeFileName(name: String): String =
@@ -40,8 +42,7 @@ fun renderNovelFileName(
     }
 }
 
-fun renderNovelExportName(
-    template: String,
+fun SettingsSnapshot.renderNovelExportName(
     title: String,
     author: String?,
     id: Long,
@@ -51,6 +52,7 @@ fun renderNovelExportName(
     seriesExport: Boolean,
     extension: String,
 ): String {
+    val template = if (seriesExport) seriesTemplate else novelTemplate
     val fallback = if (seriesExport) NovelFileNameTemplate.DEFAULT_SERIES else NovelFileNameTemplate.DEFAULT_SINGLE
     val name = renderNovelFileName(template, title, author, id, seriesTitle, publishDate, favoriteCount, fallback)
     return "$name.$extension"

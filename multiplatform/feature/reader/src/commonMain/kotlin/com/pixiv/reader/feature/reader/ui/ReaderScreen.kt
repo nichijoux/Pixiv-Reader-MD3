@@ -1,6 +1,6 @@
 package com.pixiv.reader.feature.reader.ui
 
-import com.pixiv.reader.core.datastore.changesFrom
+import com.pixiv.reader.core.datastore.ReaderUpdate
 import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.common.config.Tour
 import androidx.compose.foundation.background
@@ -156,18 +156,14 @@ fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFon
 }
 
 private fun Preferences.editReader(edit: ReaderEdit): Preferences {
-    val old = readerPreferences()
-    val next = edit.apply(old)
-    val reset = edit === ReaderEdit.ResetTypography
-    val patch = next.changesFrom(old)
-    return applyFields(patch.copy(
-        readerFontSize = patch.readerFontSize?.roundToInt()?.toFloat(),
-        readerDualPageMode = if (reset) next.dualPageMode.value else patch.readerDualPageMode,
-    )).copy(
+    val update = ReaderUpdate(readerPreferences(), edit)
+    val patch = update.changes
+    val next = update.next
+    return applyFields(patch.copy(readerFontSize = patch.readerFontSize?.roundToInt()?.toFloat())).copy(
         readerBrightness = next.brightness,
         readerManualBrightness = next.manualBrightness,
         readerFollowSystem = next.followSystem,
-        importedReaderSize = if (reset || next.fontSize != old.fontSize) null else importedReaderSize,
-        importedLineSpacing = if (reset || next.lineHeight != old.lineHeight) null else importedLineSpacing,
+        importedReaderSize = if (patch.readerFontSize != null) null else importedReaderSize,
+        importedLineSpacing = if (patch.readerLineSpacing != null) null else importedLineSpacing,
     )
 }

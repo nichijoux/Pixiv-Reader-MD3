@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.common.model.StoredCategory
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.interaction.LocalResult
@@ -27,7 +28,7 @@ class StoredItems<T>(
     val later: Boolean,
     private val actions: LocalActions,
     private val edits: LibraryEdits,
-    val id: (T) -> Long,
+    val work: (T) -> Work,
     observe: (String) -> Flow<List<T>>,
     private val take: suspend (String) -> LocalResult?,
 ) {

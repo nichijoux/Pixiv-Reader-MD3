@@ -5,7 +5,6 @@ import com.pixiv.reader.core.datastore.SettingsSnapshot
 import androidx.compose.runtime.*
 import com.pixiv.reader.core.common.config.AutoWallpaperInterval
 import com.pixiv.reader.core.common.config.AutoWallpaperSource
-import com.pixiv.reader.core.common.config.AutoWallpaperTarget
 import com.pixiv.reader.core.common.config.detailImage
 import com.pixiv.reader.core.common.model.WallpaperEntry
 import com.pixiv.reader.core.common.model.WallpaperPlan
@@ -42,12 +41,8 @@ class WallpaperRotation internal constructor(
         val session = app.accounts.state.value
         val uid = session.active?.uid ?: return null
         val saved = app.library.preferences.value
-        if (!supported || !saved.autoWallpaper) return null
-        return WallpaperPlan(
-            uid, session.generation, AutoWallpaperSource.from(saved.wallpaperSource), AutoWallpaperTarget.HOME,
-            AutoWallpaperInterval.from(saved.wallpaperInterval), saved.wallpaperUnmetered,
-            saved.feedFilter(Query(Feed.ILLUST_RANK)),
-        )
+        if (!supported) return null
+        return saved.settings.wallpaperPlan(uid, session.generation, saved.localFilters())
     }
 
     internal suspend fun apply(automatic: Boolean) {

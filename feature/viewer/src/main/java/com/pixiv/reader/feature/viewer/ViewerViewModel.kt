@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.viewer
 
+import com.pixiv.reader.core.datastore.SettingsSnapshot
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.core.ui.component.actions.QuickBookmarks
 import com.pixiv.reader.core.common.MessageType
 import android.content.Context
@@ -11,8 +13,6 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.WebIllustPage
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.common.config.IllustDisplayConfig
-import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.network.download.imageActions
 import com.pixiv.reader.shared.Work
@@ -74,19 +74,11 @@ class ViewerViewModel @Inject constructor(
     private val _content = MutableStateFlow<LoadState<List<ViewerPage>>>(LoadState.Loading)
     val content = _content.asStateFlow()
 
-    val display = combine(
-        userPreferences.illustDisplay.catch { emit(IllustDisplayConfig()) }, networkMonitor.isUnmetered,
-    ) { display, unmetered ->
-        display.copy(isUnmeteredNetwork = unmetered)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), IllustDisplayConfig())
+    val settings = combine(
+        userPreferences.settings.catch { emit(SettingsSnapshot()) }, networkMonitor.isUnmetered,
+    ) { saved, unmetered -> saved.viewer(unmetered) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsSnapshot().viewer(false))
 
-    /** 与「我的」页浏览设置共用同一偏好。 */
-    val viewerOrientation: StateFlow<ViewerOrientation> =
-        userPreferences.viewerOrientation.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewerOrientation.HORIZONTAL)
-    val volumeKeyPaging: StateFlow<Boolean> =
-        userPreferences.viewerVolumeKeyPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-    val tapPaging: StateFlow<Boolean> =
-        userPreferences.viewerTapPaging.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val ownerGeneration = session.snapshot().generation
     private val tourOwner = session.loggedInUid
     val gestureHintComplete: StateFlow<Boolean> = userPreferences.tours(tourOwner)
@@ -165,22 +157,8 @@ class ViewerViewModel @Inject constructor(
         }
     }
 
-    fun setViewerOrientation(orientation: ViewerOrientation) {
-        viewModelScope.launch {
-            userPreferences.setViewerOrientation(orientation)
-        }
-    }
-
-    fun setVolumeKeyPaging(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setViewerVolumeKeyPaging(enabled)
-        }
-    }
-
-    fun setTapPaging(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferences.setViewerTapPaging(enabled)
-        }
+    fun saveSettings(change: SettingsChange) {
+        viewModelScope.launch { userPreferences.saveSettings(change) }
     }
 
     fun dismissGestureHint() {

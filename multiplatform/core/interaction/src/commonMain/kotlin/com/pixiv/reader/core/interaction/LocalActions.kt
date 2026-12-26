@@ -11,11 +11,11 @@ import kotlinx.coroutines.sync.withLock
 class LocalActions(
     private val version: () -> InteractionVersion,
     private val edit: suspend ((LocalFilters) -> LocalFilters) -> Unit,
-) {
+) : LibraryActions {
     private val lock = Mutex()
     private val history = UndoHistory<Any>(version)
 
-    fun refreshFilters() = history.invalidateWhere { it is String && it.startsWith("filter:") }
+    override fun refreshFilters() = history.invalidateWhere { it is String && it.startsWith("filter:") }
 
     suspend fun clearStored(type: String, later: Boolean, apply: suspend () -> LocalResult?): LocalResult? =
         change("clear:$later:$type") {
@@ -23,7 +23,7 @@ class LocalActions(
             apply()
         }
 
-    suspend fun <T> restoreBackup(restore: suspend () -> T): T = withOwner {
+    override suspend fun <T> restoreBackup(restore: suspend () -> T): T = withOwner {
         restore().also { history.clear() }
     }
 
@@ -46,7 +46,7 @@ class LocalActions(
         }
     }
 
-    suspend fun filter(target: FilterTarget, enabled: Boolean): LocalResult? = change("filter:${target.key}") {
+    override suspend fun filter(target: FilterTarget, enabled: Boolean): LocalResult? = change("filter:${target.key}") {
         var result: LocalResult? = null
         val source = version()
         edit { before ->

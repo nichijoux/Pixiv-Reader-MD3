@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.core.common.model.NovelCardData
+import com.pixiv.reader.core.common.model.StoredPayload
+import com.pixiv.reader.core.network.model.image
+import com.pixiv.reader.core.network.model.novel
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -17,8 +21,6 @@ import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.card.NovelCard
 import com.pixiv.reader.feature.user.R
 import com.pixiv.reader.feature.user.data.localIllustPages
-import com.pixiv.reader.feature.user.data.restoreIllust
-import com.pixiv.reader.feature.user.data.restoreNovelCardData
 import com.pixiv.reader.feature.user.data.useLocalImages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,19 +46,14 @@ internal fun DownloadCard(
     if (entry.targetType == "novel") {
         val title = entry.title ?: stringResource(R.string.untitled)
         val card = remember(entry, title) {
-            restoreNovelCardData(
-                entry.payloadJson,
-                fallbackId = entry.targetId,
-                fallbackTitle = title,
-                fallbackCoverUrl = entry.coverUrl,
-                // 快照缺键回填实体旧字段（旧条目 payloadJson 为 null 时的结构字段快照）
-                fallbackAuthorName = entry.authorName,
-                fallbackAuthorAvatarUrl = entry.authorAvatarUrl,
-                fallbackPublishDate = entry.publishDate,
-                fallbackSeriesTitle = entry.seriesTitle,
-                fallbackSeriesId = entry.seriesId,
-                fallbackFavoriteCount = entry.favoriteCount,
-                fallbackWordCount = entry.wordCount,
+            val fallback = NovelCardData(
+                id = entry.targetId, title = title, coverUrl = entry.coverUrl, authorId = entry.authorId ?: 0L,
+                authorName = entry.authorName.orEmpty(), authorAvatarUrl = entry.authorAvatarUrl,
+                publishDate = entry.publishDate, seriesTitle = entry.seriesTitle, seriesId = entry.seriesId,
+                favoriteCount = entry.favoriteCount, wordCount = entry.wordCount,
+            )
+            StoredPayload(entry.targetId, title, entry.coverUrl, entry.payloadJson).novel(
+                fallback = fallback, includeAccountState = true,
             )
         }
         NovelCard(
@@ -74,7 +71,9 @@ internal fun DownloadCard(
         IllustCard(
             coverPreview = if (entry.useLocalImages()) { { localIllustCover(entry) } } else null,
             illust = remember(entry) {
-                restoreIllust(entry.payloadJson, entry.targetId, entry.title, entry.coverUrl, entry.width, entry.height)
+                StoredPayload(entry.targetId, entry.title, entry.coverUrl, entry.payloadJson).image(
+                    width = entry.width, height = entry.height, includeAccountState = true,
+                )
             },
             onClick = onOpen,
             download = badge,

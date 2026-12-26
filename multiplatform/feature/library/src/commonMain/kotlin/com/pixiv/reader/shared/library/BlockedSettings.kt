@@ -15,8 +15,7 @@ internal fun BlockedSettings(saved: Preferences) {
         val scope = rememberCoroutineScope()
         remember {
             BlockedSession(
-                scope, edits, app.localActions::refreshFilters, app.localActions::filter,
-                { enabled -> app.changePreferences { it.copy(spamFilter = enabled) } },
+                scope, edits, app.localActions, { patch -> app.changePreferences { it.withSettings(patch) } },
                 app::connectionCheck, app.catalog::mutedHistory,
             )
         }
@@ -24,7 +23,7 @@ internal fun BlockedSettings(saved: Preferences) {
     BlockedLayout(
         session = session,
         local = remember(saved) { saved.localFilters() },
-        filterSpamComments = saved.spamFilter,
+        filterSpamComments = saved.settings.spamFilter,
         onBack = app.back,
         onOpenUser = app::openUser, onOpenIllust = app::openIllust, onOpenNovel = app::openNovel,
     )

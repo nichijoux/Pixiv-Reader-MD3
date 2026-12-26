@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.interaction.LibraryActions
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.model.StorageStore
 import com.pixiv.reader.core.common.model.StorageUsage
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class StorageSession(
     private val store: StorageStore,
     private val edits: LibraryEdits,
+    private val local: LibraryActions,
     private val failure: suspend (UiStringId) -> Unit,
     private val cleaned: suspend (confirmed: StorageUsage?, bytes: Long) -> Unit,
 ) {
@@ -42,7 +44,25 @@ class StorageSession(
         }
     }
 
-    fun backup(action: suspend () -> Unit) {
+    fun <T> backup(
+        importing: Boolean,
+        action: suspend () -> T,
+        failed: suspend (Exception) -> Unit = { throw it },
+        completed: suspend (T) -> Unit,
+    ) = transfer {
+        try {
+            val result = if (importing) local.restoreBackup(action).also { refresh() } else action()
+            completed(result)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed(e)
+        }
+    }
+
+    fun <T : Any> choose(pick: suspend () -> T?, confirm: (T) -> Unit) = transfer { pick()?.let(confirm) }
+
+    private fun transfer(action: suspend () -> Unit) {
         if (!transferring.compareAndSet(false, true)) return
         edits.launch {
             try {

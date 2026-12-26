@@ -1,7 +1,8 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.interaction.LibraryActions
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.core.interaction.FilterTarget
-import com.pixiv.reader.core.interaction.LocalResult
 import com.pixiv.reader.core.ui.component.feedback.LibraryEdits
 import com.pixiv.reader.shared.MutedHistory
 import com.pixiv.reader.shared.resources.*
@@ -24,9 +25,8 @@ data class MuteState(
 class BlockedSession(
     private val scope: CoroutineScope,
     private val edits: LibraryEdits,
-    private val invalidate: () -> Unit,
-    private val change: suspend (FilterTarget, Boolean) -> LocalResult?,
-    private val saveSpam: suspend (Boolean) -> Unit,
+    private val actions: LibraryActions,
+    private val save: suspend (SettingsChange) -> Unit,
     private val connected: () -> () -> Boolean,
     private val fetch: suspend () -> MutedHistory,
 ) {
@@ -40,7 +40,7 @@ class BlockedSession(
 
     fun load() {
         request?.cancel()
-        invalidate()
+        actions.refreshFilters()
         val current = connected()
         mutable.value = mutable.value.copy(loading = true, failed = false)
         request = scope.launch {
@@ -59,8 +59,8 @@ class BlockedSession(
         }
     }
 
-    fun spam(enabled: Boolean) = edits.launch { saveSpam(enabled) }
-    fun add(target: FilterTarget) = edits.launch { change(target, true) }
+    fun spam(enabled: Boolean) = edits.launch { save(SettingsChange(filterSpamComments = enabled)) }
+    fun add(target: FilterTarget) = edits.launch { actions.filter(target, true) }
 
     fun remove(target: FilterTarget) {
         val message = when (target) {
@@ -77,6 +77,6 @@ class BlockedSession(
                 is FilterTarget.Comment -> listOf(target.rule)
                 else -> emptyList()
             }
-        }) { change(target, false) }
+        }) { actions.filter(target, false) }
     }
 }

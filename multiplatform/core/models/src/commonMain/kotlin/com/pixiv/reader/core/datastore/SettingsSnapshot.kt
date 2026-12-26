@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.datastore
 
+import com.pixiv.reader.core.download.IllustDownloadConfig
+import com.pixiv.reader.core.common.model.WallpaperPlan
 import com.pixiv.reader.core.common.config.*
 import com.pixiv.reader.core.common.format.IllustFileNameTemplate
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
@@ -84,7 +86,41 @@ data class SettingsSnapshot(private val fields: PreferencesBackupSnapshot = Pref
     val widgetShowInfo = fields.widgetShowInfo ?: true
     val autoUpdate = fields.autoUpdate ?: true
     val updateChannel = UpdateChannel.from(fields.updateChannel ?: UpdateChannel.STABLE.value)
+    val spamFilter = fields.filterSpamComments ?: false
+
+    fun viewer(unmetered: Boolean) = ViewerSettings(
+        orientation, tapPaging, volumePaging, display.copy(isUnmeteredNetwork = unmetered),
+    )
+
+    val imageDownload get() = IllustDownloadConfig(folderByAuthor, imageTemplate)
+
+    fun feedFilter(local: LocalFilters) = FeedFilter(
+        content = ContentFilterConfig(hideAdult, hideAi),
+        mutedTags = FeedFilter.normalizedTags(local.tags.asSequence()),
+        blockedUsers = local.users.keys.filterTo(mutableSetOf()) { it > 0L },
+        language = novelLanguage,
+        blockedWorks = local.works,
+    )
+
+    fun wallpaperPlan(uid: Long, generation: Long, local: LocalFilters): WallpaperPlan? {
+        if (!wallpaperEnabled) return null
+        return WallpaperPlan(
+            uid, generation, wallpaperSource, wallpaperTarget, wallpaperInterval, wallpaperUnmetered,
+            feedFilter(local).withoutNovelLanguage(),
+        )
+    }
 }
+
+data class ViewerSettings(
+    val orientation: ViewerOrientation,
+    val tapPaging: Boolean,
+    val volumePaging: Boolean,
+    val display: IllustDisplayConfig,
+)
+
+data class CommentFilters(val blocked: Set<Long>, val spam: Boolean, val rules: List<String>)
+
+fun LocalFilters.commentFilters(filterSpam: Boolean) = CommentFilters(users.keys, filterSpam, commentRules)
 
 fun PreferencesBackupSnapshot.readerSettings(
     brightness: Float,
@@ -113,16 +149,23 @@ fun PreferencesBackupSnapshot.readerSettings(
 )
 
 // 不把限幅后的显示值写回未编辑的字段，尤其是旧版行高与导入的小数字号。
-fun ReaderPrefsState.changesFrom(old: ReaderPrefsState) = PreferencesBackupSnapshot(
-    readerFontSize = fontSize.takeIf { it != old.fontSize },
-    readerLineSpacing = lineHeight.takeIf { it != old.lineHeight },
-    readerFontFamily = fontFamily.takeIf { it != old.fontFamily },
-    readerTheme = readerTheme.takeIf { it != old.readerTheme }?.value,
-    readerPageMode = pageMode.takeIf { it != old.pageMode }?.value,
-    readerDualPageMode = dualPageMode.takeIf { it != old.dualPageMode }?.value,
-    readerFontWeight = fontWeight.takeIf { it != old.fontWeight },
-    readerChineseConvert = chineseConvert.takeIf { it != old.chineseConvert },
-    readerParagraphIndent = paragraphIndent.takeIf { it != old.paragraphIndent },
-    readerParagraphSpacing = paragraphSpacing.takeIf { it != old.paragraphSpacing },
-    readerLetterSpacing = letterSpacing.takeIf { it != old.letterSpacing },
-)
+class ReaderUpdate(old: ReaderPrefsState, edit: ReaderEdit) {
+    val reset = edit === ReaderEdit.ResetTypography
+    val next = edit.apply(old)
+    val changes = with(next) {
+        PreferencesBackupSnapshot(
+            readerFontSize = fontSize.takeIf { reset || it != old.fontSize },
+            readerLineSpacing = lineHeight.takeIf { reset || it != old.lineHeight },
+            readerFontFamily = fontFamily.takeIf { reset || it != old.fontFamily },
+            readerTheme = readerTheme.takeIf { it != old.readerTheme }?.value,
+            readerPageMode = pageMode.takeIf { it != old.pageMode }?.value,
+            readerDualPageMode = dualPageMode.takeIf { reset || it != old.dualPageMode }?.value,
+            readerFontWeight = fontWeight.takeIf { reset || it != old.fontWeight },
+            readerChineseConvert = chineseConvert.takeIf { it != old.chineseConvert },
+            readerParagraphIndent = paragraphIndent.takeIf { reset || it != old.paragraphIndent },
+            readerParagraphSpacing = paragraphSpacing.takeIf { reset || it != old.paragraphSpacing },
+            readerLetterSpacing = letterSpacing.takeIf { reset || it != old.letterSpacing },
+            viewerVolumeKeyPaging = volumeKeyPaging.takeIf { it != old.volumeKeyPaging },
+        )
+    }
+}

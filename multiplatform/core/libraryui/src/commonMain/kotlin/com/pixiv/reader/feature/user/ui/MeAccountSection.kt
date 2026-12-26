@@ -1,5 +1,9 @@
 package com.pixiv.reader.feature.user.ui
 
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Creator
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,12 +43,11 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
 fun MeAccountSection(
     accounts: List<Pair<Long, String>>,
     onSwitch: (Long) -> Unit,
-    onAdd: () -> Unit,
+    pages: PageActions,
     profile: ProfileHeaderData,
-    onClickProfile: (() -> Unit)?,
+    active: Long?,
     onLogout: () -> Unit,
 ) {
-    // 组合期无条件捕获触觉，避免在条件修饰链里调 @Composable
     val haptic = rememberHapticCue()
     val interactionSource = remember { MutableInteractionSource() }
     MeGroupCard {
@@ -54,7 +57,7 @@ fun MeAccountSection(
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .then(
-                    if (onClickProfile != null) {
+                    if (active != null) {
                         Modifier
                             .pressScale(interactionSource = interactionSource)
                             .clickable(
@@ -63,7 +66,8 @@ fun MeAccountSection(
                                 role = Role.Button,
                                 onClick = {
                                     haptic(PixivHaptics.HapticCue.SELECT)
-                                    onClickProfile()
+                                    val user = Creator(active, profile.name, profile.avatarUrl)
+                                    pages.openWork(Work(active, Kind.USER, user.name, user, user.avatar))
                                 },
                             )
                     } else {
@@ -93,7 +97,7 @@ fun MeAccountSection(
                 )
                 val subtitleText = when {
                     !profile.account.isNullOrBlank() -> "@${profile.account}"
-                    onClickProfile != null -> stringResource(Res.string.me_account_view_profile)
+                    active != null -> stringResource(Res.string.me_account_view_profile)
                     else -> null
                 }
                 if (subtitleText != null) {
@@ -107,11 +111,12 @@ fun MeAccountSection(
                     )
                 }
             }
-            if (onClickProfile != null) {
+            if (active != null) {
                 MeArrowTrailing()
             }
         }
         accounts.forEach { (id, name) ->
+            if (id == active) return@forEach
             MeRow(
                 icon = Icons.Filled.SwitchAccount,
                 title = stringResource(Res.string.me_switch_account, name),
@@ -127,7 +132,7 @@ fun MeAccountSection(
             subtitle = stringResource(Res.string.me_switch_hint),
             accent = SettingAccentBlue,
             trailing = { MeArrowTrailing() },
-            onClick = onAdd,
+            onClick = pages::addAccount,
         )
         MeRow(
             icon = Icons.AutoMirrored.Filled.Logout,

@@ -36,7 +36,6 @@ fun IllustCard(
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
-    onBookmarkUnknown: (() -> Unit)? = null,
     localOnly: Boolean = false,
     browseItems: (() -> List<Illust>)? = null,
     coverPreview: (@Composable () -> String?)? = null,
@@ -54,7 +53,7 @@ fun IllustCard(
             }
             onClick()
         },
-        onToggle = onToggleFavorite, onUnknown = onBookmarkUnknown, illust = illust,
+        onToggle = onToggleFavorite, illust = illust,
         preview = coverPreview == null,
     )
     ArtworkCard(

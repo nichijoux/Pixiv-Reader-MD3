@@ -1,15 +1,10 @@
 package com.pixiv.reader.desktop.data
 
+import com.pixiv.reader.core.common.model.storedFields
 import com.google.gson.Gson
-import com.google.gson.JsonObject
-import com.pixiv.reader.core.common.model.StoredPayload
 import com.pixiv.reader.core.common.model.BackupImport
-import com.pixiv.reader.core.common.model.card
 import com.pixiv.reader.core.common.model.decodeBackup
 import com.pixiv.reader.core.common.model.encodeBackup
-import com.pixiv.api.model.Illust
-import com.pixiv.api.model.MetaPage
-import com.pixiv.reader.core.common.model.BackupCard
 import com.pixiv.reader.core.common.model.BackupHistoryItem
 import com.pixiv.reader.core.common.model.BackupReadLaterItem
 import com.pixiv.reader.core.common.model.BackupReadingProgressItem
@@ -20,8 +15,6 @@ import com.pixiv.reader.core.common.model.mergeBackup
 import com.pixiv.reader.core.common.model.portableCard
 import com.pixiv.reader.core.common.model.portableImage
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
-import com.pixiv.reader.shared.Creator
-import com.pixiv.reader.shared.Kind
 import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.ReadingPlace
@@ -40,15 +33,7 @@ internal class DesktopBackup(private val gson: Gson) {
                 .restoredCard(keepPageSlots = true) ?: return@query
             val type = StoredCategory.find(work.kind.name.lowercase())?.type ?: return@query
             val cover = portableImage(work.cover)
-            val payload = gson.toJson(BackupCard(
-                id = work.id, title = work.title, coverUrl = cover,
-                width = work.width, height = work.height, pageCount = work.pageCount,
-                authorId = work.creator.id, authorName = work.creator.name, authorAvatarUrl = work.creator.avatar,
-                publishDate = work.date, seriesId = work.seriesId, seriesTitle = work.seriesTitle,
-                bookmarks = work.favorites, favoriteCount = work.favorites, wordCount = work.wordCount, tags = work.tags,
-                isR18 = work.adult, isAi = work.ai, serverMuted = work.muted, originalUrls = work.originals,
-                kind = work.kind.name,
-            ).portableCard())
+            val payload = gson.toJson(work.storedFields().portableCard())
             val stamp = row.getLong(2)
             if (row.getInt(1) == 1) later.add(BackupReadLaterItem(type, work.id, work.title, cover, payload, stamp))
             else history.add(BackupHistoryItem(type, work.id, work.title, cover, payload, stamp))
@@ -87,44 +72,6 @@ internal class DesktopBackup(private val gson: Gson) {
         importedScale = p.appFontScale ?: importedScale,
         importedReaderSize = p.readerFontSize ?: importedReaderSize,
         importedLineSpacing = p.readerLineSpacing ?: importedLineSpacing,
-        spamFilter = p.filterSpamComments ?: spamFilter,
     ).editFilters { it.mergeBackup(p) }.normalized()
 
-    fun card(type: String?, row: StoredPayload): Work? {
-        val category = type?.let(StoredCategory::find) ?: return null
-        val card = row.card(gson, if (category == StoredCategory.ILLUST) ::parseIllust else null) ?: BackupCard()
-        val kind = when (category) {
-            StoredCategory.USER -> Kind.USER
-            StoredCategory.NOVEL -> Kind.NOVEL
-            StoredCategory.ILLUST -> when (card.kind ?: type.uppercase()) {
-                "MANGA" -> Kind.MANGA
-                "UGOIRA" -> Kind.UGOIRA
-                else -> Kind.ILLUST
-            }
-        }
-        val image = row.cover ?: card.coverUrl
-        val creator = if (kind == Kind.USER) Creator(row.id, row.title.orEmpty(), image)
-            else Creator(card.authorId, card.authorName.orEmpty(), card.authorAvatarUrl)
-        return Work(row.id, kind, row.title ?: card.title.orEmpty(), creator, image,
-            card.width, card.height,
-            tags = card.tags.orEmpty(), date = card.publishDate.orEmpty(),
-            originals = card.originalUrls.orEmpty(), pageCount = card.pageCount,
-            wordCount = card.wordCount, favorites = card.favoriteCount ?: card.bookmarks,
-            seriesId = card.seriesId, seriesTitle = card.seriesTitle, adult = card.isR18, ai = card.isAi, muted = card.serverMuted)
-    }
-
-    private fun parseIllust(tree: JsonObject): BackupCard {
-        val art = gson.fromJson(tree, Illust::class.java)
-        val pages: List<MetaPage?> = art.meta_pages.orEmpty()
-        return BackupCard(
-            id = art.id, title = art.title, kind = art.type?.uppercase(), coverUrl = art.image_urls?.medium ?: art.image_urls?.best(),
-            width = art.width, height = art.height, pageCount = art.page_count, bookmarks = art.total_bookmarks ?: 0,
-            authorId = art.user?.id ?: 0, authorName = art.user?.name, authorAvatarUrl = art.user?.profile_image_urls?.best(),
-            publishDate = art.create_date, seriesId = art.series?.id, seriesTitle = art.series?.title,
-            tags = art.tags.orEmpty().filterNotNull().mapNotNull { it.displayName },
-            originalUrls = pages.map { it?.image_urls?.original.orEmpty() }
-                .ifEmpty { listOfNotNull(art.meta_single_page?.original_image_url ?: art.image_urls?.original) },
-            isR18 = art.isR18(), isAi = art.isAi(), serverMuted = art.is_muted == true || art.visible == false,
-        )
-    }
 }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.favorite
 
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.bookmarkWork
 import com.pixiv.reader.core.common.model.selectState
 import com.pixiv.reader.core.interaction.RemoteBlocks
@@ -55,6 +56,8 @@ class FavoriteActions private constructor(
     }
 
     suspend fun bookmarkDetail(id: Long, illust: Boolean): BookmarkDetail? = currentApi().readBookmark(id, !illust)
+
+    suspend fun bookmarkFromRecord(work: Work) = bookmarkStored(work, defaultPrivate) { uid() > 0L }
 
     fun setIllustBookmarkState(illustId: Long, isBookmarked: Boolean) =
         initial(bookmarkWork(illustId, false), isBookmarked)

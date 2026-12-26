@@ -187,16 +187,21 @@ fun MeSystemLayout(
 }
 
 @Composable
-fun BackupConfirmation(message: String, dismiss: () -> Unit, restore: () -> Unit) {
-    ConfirmDialog(
-        title = stringResource(Res.string.me_backup_import_confirm_title),
-        message = message,
-        confirmText = stringResource(Res.string.me_backup_import_confirm_action),
-        variant = ConfirmDialogVariant.WARNING,
-        onConfirm = {
-            dismiss()
-            restore()
-        },
-        onDismiss = dismiss,
-    )
+fun <T : Any> rememberBackupImport(storage: StorageSession, message: String, restore: (T) -> Unit): (T) -> Unit {
+    // 文件或 URI 只在当前宿主等待确认。换账号和离开设置后不能继续提交。
+    var pending by remember(storage) { mutableStateOf<T?>(null) }
+    pending?.let { selected ->
+        ConfirmDialog(
+            title = stringResource(Res.string.me_backup_import_confirm_title),
+            message = message,
+            confirmText = stringResource(Res.string.me_backup_import_confirm_action),
+            variant = ConfirmDialogVariant.WARNING,
+            onConfirm = {
+                pending = null
+                restore(selected)
+            },
+            onDismiss = { pending = null },
+        )
+    }
+    return { pending = it }
 }

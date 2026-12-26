@@ -26,7 +26,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -60,14 +59,12 @@ class DailyRankingWidgetWorker(
         val advance = inputData.getBoolean(KEY_ADVANCE, false)
 
         val result = runCatching {
-            val hideAi = preferences.hideAi.first()
-            val blockedUsers = preferences.blockedUserIds.first()
-            val blockedWorks = preferences.blockedTargets.first()
-            val widgetSource = preferences.widgetSource.first()
-            val showInfo = preferences.widgetShowInfo.first()
+            val (settings, local) = preferences.currentContent()
+            val widgetSource = settings.widgetSource
+            val showInfo = settings.widgetShowInfo
 
             val rawIllusts: List<Illust> = fetchIllustsForSource(repository, widgetSource, account.uid)
-            val safePool = selectWidgetRanking(rawIllusts, hideAi, blockedUsers, blockedWorks)
+            val safePool = selectWidgetRanking(rawIllusts, settings.hideAi, local.users.keys, local.works)
 
             if (safePool.isEmpty()) return@runCatching false
 

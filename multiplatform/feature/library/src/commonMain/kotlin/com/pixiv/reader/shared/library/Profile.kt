@@ -34,14 +34,11 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
                 }
             } else {
                 MeAccountSection(
-                    accounts = session.accounts.filterNot { it.uid == user.uid }.map { it.uid to it.name },
+                    accounts = session.accounts.map { it.uid to it.name },
                     onSwitch = { uid -> app.runTask { app.accounts.activate(uid) } },
-                    onAdd = app::addAccount,
+                    pages = app,
                     profile = ProfileHeaderData(name = user.name, avatarUrl = user.avatar),
-                    onClickProfile = {
-                        app.navigate(Destination.Detail(Work(user.uid, Kind.USER, user.name,
-                            Creator(user.uid, user.name, user.avatar), user.avatar)))
-                    },
+                    active = user.uid,
                     onLogout = requestLogout,
                 )
                 if (!session.persistent) Text(stringResource(Res.string.desktop_memory),
@@ -52,11 +49,10 @@ fun Profile(reselectKey: Int, drafts: SettingsDrafts) {
             settingsSummary(
                 category, remember(prefs) { prefs.settings }, app.actions.version,
                 translation = { app.translations.settings.collectAsState().value },
-                storage = {
+                storage = storage,
+                directory = {
                     LaunchedEffect(storage) { storage.refreshPreview() }
-                    val bytes by storage.cacheBytes.collectAsState()
-                    val dir = prefs.outputFolder.ifBlank { app.actions.defaultOutput }.replace('\\', '/').substringAfterLast('/')
-                    storageSummary(bytes, dir)
+                    prefs.outputFolder.ifBlank { app.actions.defaultOutput }.replace('\\', '/').substringAfterLast('/')
                 },
                 wallpaperOff = { stringResource(Res.string.desktop_wallpaper_disabled) },
             )

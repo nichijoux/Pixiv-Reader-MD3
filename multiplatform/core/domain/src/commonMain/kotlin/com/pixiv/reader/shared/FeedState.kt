@@ -10,13 +10,7 @@ import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.core.common.model.selectState
 
-fun Preferences.feedFilter(query: Query) = FeedFilter(
-    content = ContentFilterConfig(hideAdult, hideAi),
-    mutedTags = FeedFilter.normalizedTags(mutedTags.asSequence()),
-    blockedUsers = blockedUsers.toSet(),
-    language = NovelLanguageFilter.from(novelDefaultLanguage),
-    blockedWorks = blockedWorks,
-).let { rules ->
+fun Preferences.feedFilter(query: Query) = settings.feedFilter(localFilters()).let { rules ->
     when (query.feed) {
         Feed.NOVELS -> NovelChannel.RECOMMEND.filter(rules)
         Feed.NOVEL_FOLLOWING -> NovelChannel.FOLLOW.filter(rules)

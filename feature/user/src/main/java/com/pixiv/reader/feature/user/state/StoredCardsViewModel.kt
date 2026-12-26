@@ -1,5 +1,10 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.network.feed.UserEntry
+import com.pixiv.reader.core.network.model.entry
+import com.pixiv.reader.shared.Work
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.model.StoredPayload
 import com.pixiv.reader.core.database.dao.BrowseHistoryDao
@@ -19,37 +24,29 @@ class StoredCardsViewModel @Inject constructor(
     laterDao: ReadLaterDao,
     local: LocalActions,
     private val favoriteActions: FavoriteActions,
-    private val storedBookmarks: StoredCardBookmarks,
 ) : MessageViewModel() {
-    val history = StoredItems(
-        viewModelScope, false, local, libraryEdits, StoredPayload::id,
+    val history = StoredItems<UserEntry>(
+        viewModelScope, false, local, libraryEdits, UserEntry::work,
         observe = { type ->
             historyDao.observeByType(type, 200).map { rows ->
-                rows.map { StoredPayload(it.targetId, it.title, it.coverUrl, it.payloadJson) }
-            }
+                rows.mapNotNull { StoredPayload(it.targetId, it.title, it.coverUrl, it.payloadJson).entry(type, later = false) }
+                    .distinctBy { it.work.id }
+            }.flowOn(Dispatchers.Default)
         },
         take = { type -> historyDao.takeByType(type).removal(historyDao::restoreRemoved) },
     )
-    val later = StoredItems(
-        viewModelScope, true, local, libraryEdits, StoredPayload::id,
+    val later = StoredItems<UserEntry>(
+        viewModelScope, true, local, libraryEdits, UserEntry::work,
         observe = { type ->
             laterDao.observeByType(type).map { rows ->
-                rows.map { StoredPayload(it.targetId, it.title, it.coverUrl, it.payloadJson) }
-            }
+                rows.mapNotNull { StoredPayload(it.targetId, it.title, it.coverUrl, it.payloadJson).entry(type, later = true) }
+                    .distinctBy { it.work.id }
+            }.flowOn(Dispatchers.Default)
         },
         take = { type -> laterDao.takeByType(type).removal(laterDao::restoreRemoved) },
     )
 
-    fun toggleFollowUser(userId: Long, nowFollowed: Boolean) =
-        favoriteActions.toggleFollowUserSilent(viewModelScope, userId, nowFollowed)
-
-    fun bookmarkFromUnknown(type: String, id: Long) = libraryEdits.launch {
-        storedBookmarks.bookmarkIfAbsent(type, id).getOrThrow()
+    fun bookmarkFromUnknown(work: Work) = libraryEdits.launch {
+        favoriteActions.bookmarkFromRecord(work).getOrThrow()
     }
-
-    fun toggleIllustFavorite(illustId: Long, nowFavorite: Boolean) =
-        favoriteActions.toggleIllustFavoriteSilent(viewModelScope, illustId, nowFavorite)
-
-    fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) =
-        favoriteActions.toggleNovelFavoriteSilent(viewModelScope, novelId, nowFavorite)
 }

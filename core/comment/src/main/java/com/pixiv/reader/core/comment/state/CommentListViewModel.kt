@@ -77,12 +77,9 @@ class CommentListViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(
-                userPreferences.filterSpamComments,
-                userPreferences.commentFilterRules,
-                userPreferences.blockedUserIds,
-                sessionRepository.activeUid,
-            ) { spam, rules, blocked, uid -> comments.thread.filter(uid, blocked, spam, rules) }.collect()
+            combine(userPreferences.commentFilters, sessionRepository.activeUid) { filters, uid ->
+                comments.thread.filter(uid, filters.blocked, filters.spam, filters.rules)
+            }.collect()
         }
         switchTo(CommentTarget.from(savedStateHandle.get<String>("type")), savedStateHandle.get<Long>("targetId") ?: 0L)
     }

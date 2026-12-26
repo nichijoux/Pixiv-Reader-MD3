@@ -351,8 +351,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(startupReady) {
                 if (!startupReady || autoUpdateChecked) return@LaunchedEffect
                 autoUpdateChecked = true
-                if (!userPreferences.autoUpdate.first()) return@LaunchedEffect
-                val channel = userPreferences.updateChannel.first()
+                val saved = userPreferences.settings.first()
+                if (!saved.autoUpdate) return@LaunchedEffect
+                val channel = saved.updateChannel
                 updateChecker.latestRelease(channel).onSuccess { release ->
                     // release == null 表示仓库尚无 Release（404）
                     if (release != null && AppUpdateVersion.isNewer(installedVersion, release.tagName)) {

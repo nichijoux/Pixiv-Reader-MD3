@@ -281,13 +281,7 @@ class NovelExporter @Inject constructor(
 
     private suspend fun fileName(novel: Novel, seriesTitle: String?, scopeKey: String, extension: String): String {
         val isSingle = scopeKey.isEmpty()
-        val template = if (isSingle) {
-            userPreferences.novelFileNameTemplate.first()
-        } else {
-            userPreferences.novelFileNameTemplateSeries.first()
-        }
-        return renderNovelExportName(
-            template = template,
+        return userPreferences.settings.first().renderNovelExportName(
             title = novel.title.orEmpty(),
             author = novel.user?.name,
             id = novel.id,

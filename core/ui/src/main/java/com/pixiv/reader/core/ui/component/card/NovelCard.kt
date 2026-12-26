@@ -26,13 +26,12 @@ fun NovelCard(
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
-    onBookmarkUnknown: (() -> Unit)? = null,
     localOnly: Boolean = false,
 ) {
     val controls = androidCardControls(
         remember(novel) { novel.cardWork() },
         localOnly = localOnly, payload = { novel.copy(isFavorite = false) },
-        onClick = onClick, onToggle = onToggleFavorite, onUnknown = onBookmarkUnknown,
+        onClick = onClick, onToggle = onToggleFavorite,
     )
     NovelCardContent(
         novel, controls, onOpenAuthor, onTagClick, onSeriesClick, { formatCountForNovel(it) },

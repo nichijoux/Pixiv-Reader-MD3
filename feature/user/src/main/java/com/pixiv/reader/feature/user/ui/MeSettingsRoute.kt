@@ -5,10 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -54,7 +51,9 @@ fun MeSettingsRoute(
     val activity = context as? Activity
     val exportDirPermFailed = stringResource(R.string.me_export_dir_permission_failed)
     val appLockUnavailableMsg = stringResource(R.string.me_app_lock_unavailable)
-    var pendingImport by remember { mutableStateOf<Uri?>(null) }
+    val confirmImport = rememberBackupImport(
+        viewModel.storage, stringResource(R.string.me_backup_import_confirm_message), viewModel::importBackup,
+    )
 
     // 嵌入「我的」时由外层收集消息。
     if (!embedded) UiMessageEffect(viewModel.message, notificationHostState)
@@ -127,17 +126,11 @@ fun MeSettingsRoute(
                 },
                 onResetExportDir = { viewModel.setNovelExportDir("") },
                 onExportBackup = viewModel::exportBackup,
-                onRequestImportBackup = { pendingImport = it },
+                onRequestImportBackup = confirmImport,
             )
         },
         notifications = { NotificationHost(notificationHostState, modifier = it) },
     )
-    pendingImport?.let { uri ->
-        BackupConfirmation(stringResource(R.string.me_backup_import_confirm_message), dismiss = { pendingImport = null }) {
-            viewModel.importBackup(uri)
-        }
-    }
-
     updateRelease?.let { release ->
         UpdateReleaseDialog(
             release = release,

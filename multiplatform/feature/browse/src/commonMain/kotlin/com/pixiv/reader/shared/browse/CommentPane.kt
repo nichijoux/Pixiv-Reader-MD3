@@ -24,8 +24,9 @@ internal fun CommentPane(work: Work, inline: Boolean, onClose: () -> Unit) = key
             app.message(Res.string.comment_translate_failed, MessageType.ERROR)
         }
     }
-    LaunchedEffect(comments, uid, prefs.blockedUsers, prefs.spamFilter, prefs.commentFilterRules) {
-        comments.thread.filter(uid, prefs.blockedUsers, prefs.spamFilter, prefs.commentFilterRules)
+    val filters = remember(prefs) { prefs.commentFilters() }
+    LaunchedEffect(comments, uid, filters) {
+        comments.thread.filter(uid, filters.blocked, filters.spam, filters.rules)
     }
     LaunchedEffect(comments, readOnly, session.connectionVersion) {
         comments.select(work, readOnly)

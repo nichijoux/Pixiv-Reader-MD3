@@ -1,5 +1,12 @@
 package com.pixiv.reader.feature.user.ui
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import com.pixiv.reader.shared.PageActions
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.core.ui.component.layout.WorkPaneKind
+import com.pixiv.reader.core.ui.component.list.FeedPage
+import com.pixiv.reader.core.common.config.ContentFilterConfig
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.pager.rememberPagerState
@@ -44,7 +51,14 @@ fun <T, D : Any> StoredWorkLayout(
     detail: @Composable (D) -> Unit,
     initialType: String = "",
     onSelect: (HistoryFilter) -> Unit = {},
-    content: @Composable (HistoryFilter, StateFlow<List<T>>, paneEnabled: Boolean) -> Unit,
+    pages: PageActions,
+    preview: (Work, WorkPaneKind) -> D,
+    feed: @Composable (HistoryFilter, StateFlow<List<T>>) -> FeedPage<T>,
+    grid: (HistoryFilter) -> LazyStaggeredGridState? = { null },
+    list: (HistoryFilter) -> LazyListState? = { null },
+    refresh: ((HistoryFilter) -> Unit)? = null,
+    filter: ContentFilterConfig = ContentFilterConfig(),
+    card: @Composable (T, List<T>, Modifier, (Work) -> Unit) -> Unit,
 ) {
     val tabs = items.tabs
     val pager = rememberPagerState(tabs.indexOfFirst { it.targetType == initialType }.coerceAtLeast(0)) { tabs.size }
@@ -56,7 +70,7 @@ fun <T, D : Any> StoredWorkLayout(
     LaunchedEffect(page, selected) {
         if (selected == null) return@LaunchedEffect
         val id = selectedId(selected) ?: return@LaunchedEffect
-        page.awaitRemovalOf(id, items.id)
+        page.awaitRemovalOf(id) { items.work(it).id }
         if (pane.selected === selected) pane.close()
     }
     val back = detailPaneBackAction(selected, onBack)
@@ -91,7 +105,27 @@ fun <T, D : Any> StoredWorkLayout(
                     tabLabel = { it.labelRes },
                     pagerModifier = Modifier.weight(1f),
                 ) { _, tab ->
-                    content(tab, items.page(tab), enabled)
+                    val current = feed(tab, items.page(tab))
+                    val images = tab == HistoryFilter.ILLUST
+                    WorkFeed(
+                        page = current.state, key = { items.work(it).key },
+                        images = images, novels = tab == HistoryFilter.NOVEL,
+                        grid = grid(tab), list = list(tab), pinch = images && refresh != null,
+                        contentType = { items.work(it).kind },
+                        filterKey = filter, visible = if (!images || !filter.isActive) null else ({ row ->
+                            val work = items.work(row)
+                            filter.acceptsWork(work.adult, work.ai)
+                        }),
+                        onRetry = current.retry, onLoadMore = current.more, refreshing = current.refreshing,
+                        refresh = refresh?.let { reload ->
+                            { if (!current.state.isLoading && !current.state.isLoadingMore) reload(tab) }
+                        },
+                        empty = { scroll ->
+                            StoredEmpty(tab.empty(items.later), items.later, images, if (items.later) Modifier else scroll)
+                        },
+                    ) { row, visible, modifier ->
+                        card(row, visible, modifier) { pane.openWork(it, enabled, pages, preview = preview) }
+                    }
                 }
             }
         }
@@ -99,7 +133,7 @@ fun <T, D : Any> StoredWorkLayout(
 }
 
 @Composable
-fun StoredEmpty(label: UiStringId, later: Boolean, images: Boolean, modifier: Modifier = Modifier) {
+private fun StoredEmpty(label: UiStringId, later: Boolean, images: Boolean, modifier: Modifier = Modifier) {
     val title = stringResource(label)
     if (later) {
         EmptyBox(

@@ -30,7 +30,6 @@ import com.pixiv.reader.feature.user.data.storageSize
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,7 +52,7 @@ class MeViewModel @Inject constructor(
     storageStore: AndroidStorage,
     private val fanboxRepository: FanboxRepository,
     private val localDataBackupManager: LocalDataBackupManager,
-    private val localActions: LocalActions,
+    localActions: LocalActions,
     textTranslator: TextTranslator,
 ) : MessageViewModel() {
 
@@ -129,7 +128,7 @@ class MeViewModel @Inject constructor(
     val updateDialog: StateFlow<AppRelease?> = _updateDialog.asStateFlow()
 
     val storage = StorageSession(
-        storageStore, libraryEdits,
+        storageStore, libraryEdits, localActions,
         failure = { sendMessage(UiMessage(it.androidResourceId(), type = MessageType.ERROR)) },
         cleaned = { confirmed, bytes ->
             if (confirmed == null) {
@@ -150,7 +149,7 @@ class MeViewModel @Inject constructor(
     /** 启动自动检查（已最新/失败均静默）与手动点击（三态全反馈）走不同提示分支，按当前更新通道检查。 */
     fun checkUpdate(auto: Boolean = false) {
         viewModelScope.launch {
-            val channel = userPreferences.updateChannel.first()
+            val channel = userPreferences.settings.first().updateChannel
             updateChecker.latestRelease(channel)
                 .onSuccess { release ->
                     // 404（仓库尚无发布）与「已最新」同路径提示
@@ -216,19 +215,18 @@ class MeViewModel @Inject constructor(
     fun exportBackup(uri: Uri) = backup(uri, importing = false)
     fun importBackup(uri: Uri) = backup(uri, importing = true)
 
-    private fun backup(uri: Uri, importing: Boolean) = storage.backup {
-        try {
-            val summary = if (importing) {
-                localActions.restoreBackup { localDataBackupManager.importFromUri(uri).getOrThrow() }
-                    .also { storage.refresh() }
-            } else localDataBackupManager.exportToUri(uri, versionName).getOrThrow()
-            val message = if (importing) R.string.me_backup_import_success else R.string.me_backup_export_success
-            sendMessage(UiMessage(message, listOf(summary.totalRecords), MessageType.SUCCESS))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+    private fun backup(uri: Uri, importing: Boolean) = storage.backup(
+        importing,
+        action = {
+            if (importing) localDataBackupManager.importFromUri(uri).getOrThrow()
+            else localDataBackupManager.exportToUri(uri, versionName).getOrThrow()
+        },
+        failed = { error ->
             val message = if (importing) R.string.me_backup_import_failed else R.string.me_backup_export_failed
-            sendMessage(UiMessage(message, listOf(e.message.orEmpty()), MessageType.ERROR))
-        }
+            sendMessage(UiMessage(message, listOf(error.message.orEmpty()), MessageType.ERROR))
+        },
+    ) { summary ->
+        val message = if (importing) R.string.me_backup_import_success else R.string.me_backup_export_success
+        sendMessage(UiMessage(message, listOf(summary.totalRecords), MessageType.SUCCESS))
     }
 }

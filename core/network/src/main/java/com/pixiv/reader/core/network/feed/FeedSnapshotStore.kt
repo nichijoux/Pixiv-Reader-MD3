@@ -1,9 +1,9 @@
 package com.pixiv.reader.core.network.feed
 
-import com.google.gson.Gson
+import com.pixiv.reader.core.common.config.FeedSnapshot
+import com.pixiv.reader.shared.Page
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.reader.core.common.config.FeedFilter
-import com.pixiv.reader.core.common.config.snapshotName
 import com.pixiv.reader.core.database.dao.FeedSnapshotDao
 import com.pixiv.reader.core.database.entity.FeedSnapshotEntity
 import java.lang.reflect.Type
@@ -22,22 +22,17 @@ class FeedSnapshotStore internal constructor(
 
     private fun key(name: String) = if (owner == 0L) name else "$owner:$name"
 
-    private val gson = Gson()
-
     suspend fun <T> save(
         feedKey: String, items: List<T>, elementType: Type, nextUrl: String? = null, rules: FeedFilter? = null,
     ) {
-        if (items.isEmpty() && rules == null) return
         withContext(Dispatchers.IO) {
             try {
-                val base = key(feedKey)
-                val entity = if (items.isEmpty()) null else FeedSnapshotEntity(
-                    feedKey = rules.snapshotName(base),
-                    payloadJson = gson.toJson(items, elementType),
-                    nextUrl = nextUrl,
-                )
-                if (rules == null) feedSnapshotDao.upsert(requireNotNull(entity))
-                else feedSnapshotDao.replaceFeed(base, entity)
+                val snapshot = FeedSnapshot<T>(key(feedKey), rules, elementType)
+                snapshot.save(Page(items, nextUrl)) { name, json ->
+                    val entity = json?.let { FeedSnapshotEntity(name, it, nextUrl) }
+                    if (rules == null) feedSnapshotDao.upsert(requireNotNull(entity))
+                    else feedSnapshotDao.replaceFeed(snapshot.base, entity)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -48,20 +43,11 @@ class FeedSnapshotStore internal constructor(
 
     suspend fun <T> restore(feedKey: String, elementType: Type, rules: FeedFilter? = null): Pair<List<T>, String?>? {
         return withContext(Dispatchers.IO) {
-            val base = key(feedKey)
-            val name = rules.snapshotName(base)
-            val entity = feedSnapshotDao.get(name) ?: return@withContext null
-            try {
-                val items = gson.fromJson<List<T?>>(entity.payloadJson, elementType).orEmpty().filterNotNull()
-                if (items.isEmpty()) error("empty snapshot")
-                items to entity.nextUrl
-            } catch (e: CancellationException) {
-                // 协程取消不是数据损坏，透传取消且不删快照
-                throw e
-            } catch (e: Exception) {
-                runCatching { feedSnapshotDao.delete(name) }
-                null
-            }
+            val page = FeedSnapshot<T>(key(feedKey), rules, elementType).restore(
+                read = { name -> feedSnapshotDao.get(name)?.let { it.payloadJson to it.nextUrl } },
+                onDamaged = { name, raw -> feedSnapshotDao.deleteDamaged(name, raw) },
+            )
+            page?.let { it.items to it.cursor }
         }
     }
 
