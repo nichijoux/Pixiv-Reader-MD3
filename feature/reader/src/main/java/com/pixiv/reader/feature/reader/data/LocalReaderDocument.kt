@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.data
 
+import kotlinx.coroutines.ensureActive
 import android.content.Context
 import android.net.Uri
 import com.pixiv.reader.core.database.entity.DownloadEntryEntity
@@ -20,18 +21,13 @@ internal suspend fun loadLocalDocument(context: Context, entry: DownloadEntryEnt
         val file = if (uri == null) File(path).takeIf(File::isFile) ?: return@withContext null else null
         try {
             when (ExportFormat.from(entry.format)) {
-                ExportFormat.EPUB -> if (file != null) {
-                    EpubNovelParser.parse(file)
-                } else {
-                    uri ?: return@withContext null
-                    val copy = File.createTempFile("local_reader_", ".epub", context.cacheDir)
+                ExportFormat.EPUB -> {
+                    val check = { ensureActive() }
+                    val source = file ?: context.cacheEpub(requireNotNull(uri), Long.MAX_VALUE, check)
                     try {
-                        context.contentResolver.openInputStream(uri)?.use { source ->
-                            copy.outputStream().use { source.copyTo(it) }
-                        } ?: return@withContext null
-                        EpubNovelParser.parse(copy)
+                        EpubNovelParser.parse(source, checkActive = check)
                     } finally {
-                        copy.delete()
+                        if (file == null) source.delete()
                     }
                 }
                 ExportFormat.TXT, ExportFormat.MARKDOWN -> {

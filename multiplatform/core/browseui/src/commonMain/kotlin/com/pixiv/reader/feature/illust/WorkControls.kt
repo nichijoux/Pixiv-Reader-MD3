@@ -3,7 +3,6 @@ package com.pixiv.reader.feature.illust
 import kotlinx.coroutines.CoroutineScope
 import com.pixiv.reader.core.interaction.RelationControls
 import androidx.compose.runtime.*
-import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.ui.component.bookmark.BookmarkEditSheet
 import com.pixiv.reader.core.ui.component.detail.DetailControls
 import com.pixiv.reader.shared.Work
@@ -13,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.StringResource
 
 /** 每次换作品换一份绑定。后台写入仍按作品回填，旧页的提示和弹窗不能跟随右栏切换。 */
 class WorkControls(
@@ -59,20 +57,17 @@ class WorkControls(
         }
     }
 
-    private fun submit(work: Work, message: StringResource?, action: suspend () -> Result<Unit>) {
-        if (target.value !== work) return
-        actions.submit(current = { target.value === work }) {
-            action().getOrThrow()
-            if (message != null && target.value === work) actions.success(message)
-        }
-    }
-
     @Composable
     fun Editor() {
         BookmarkEditSheet(editor) {
             val work = target.value ?: return@BookmarkEditSheet
-            if (!editor.state.value.saving) submit(work, Res.string.core_msg_bookmark_updated) {
-                editor.save().onSuccess { if (target.value === work) editor.close() }
+            if (editor.state.value.saving) return@BookmarkEditSheet
+            actions.submit(current = { target.value === work }) {
+                editor.save().getOrThrow()
+                if (target.value === work) {
+                    editor.close()
+                    actions.success(Res.string.core_msg_bookmark_updated)
+                }
             }
         }
     }
@@ -91,16 +86,7 @@ class WorkControls(
         return DetailControls(
             enabled, mark?.busy == true, enabled && (mark?.privateOnly ?: privacy),
             follow.isOn, !actions.canFollow(author), watch,
-            bookmark = {
-                if (mark?.busy != true) {
-                    val notice = when {
-                        !work.isNovel -> null
-                        enabled -> Res.string.core_msg_unbookmarked
-                        else -> Res.string.core_msg_bookmarked
-                    }
-                    submit(work, notice) { relations.save(work, !enabled, BookmarkDraft(defaultPrivate())) }
-                }
-            },
+            bookmark = { actions.bookmark(work, !enabled, defaultPrivate()) { target.value === work } },
             edit = editor::open,
             follow = { actions.follow(author, current = { target.value === work }) },
             toggleWatch = {

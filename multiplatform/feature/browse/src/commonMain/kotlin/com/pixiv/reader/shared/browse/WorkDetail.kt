@@ -9,24 +9,15 @@ import com.pixiv.reader.core.detail.state.RelatedWorks
 import com.pixiv.reader.core.detail.state.detailType
 import com.pixiv.reader.core.ui.component.detail.DetailWithComments
 import com.pixiv.reader.core.common.config.Tour
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.download.NovelExports
-import com.pixiv.reader.core.ui.component.input.CompactFilterChip
 import com.pixiv.reader.core.ui.theme.*
 import com.pixiv.reader.feature.onboarding.ui.IllustDetailTourHost
 import com.pixiv.reader.feature.onboarding.ui.NovelDetailTourHost
@@ -90,129 +81,79 @@ private fun DetailContent(seed: Work, close: () -> Unit, onRelated: ((Work) -> U
     val result by key(controller) { controller.state.collectAsState() }
     val state = result.takeIf { it.id == seed.id && it.type == seed.detailType } ?: DetailSnapshot<Work>(seed.id, seed.detailType)
     val loaded = state.work
-    val failed = state.error != null
     val filter = remember(prefs) { prefs.feedFilter(Query(Feed.RELATED)) }
     LaunchedEffect(controller, seed.key, filter) {
         controller.switchTo(seed.id, seed.detailType)
         controller.related?.filter(filter)
     }
-    var menu by remember(seed.key, session.generation) { mutableStateOf(false) }
-    var download by remember(seed.key, session.generation) { mutableStateOf(false) }
     val work = app.shown(loaded ?: seed)
-    val blocked = !work.allowedBy(prefs)
-    val book = work.isNovel
-    val exports = if (book && !blocked) rememberNovelExports(work.id, work.seriesId) else NovelExports()
-    val content = book || work.isImage
-    val inPane = onRelated != null && content
     if (work.kind == Kind.USER) {
         UserScreen(work, state, controller::reload, close)
         return
     }
-    val listState = rememberLazyListState()
-    val actions = key(controller, seed.key, blocked) {
+    if (!work.allowedBy(prefs)) {
+        FilteredWork(work, close, onRelated != null)
+        return
+    }
+    val list = rememberLazyListState()
+    val actions = key(controller, seed.key) {
         val scope = rememberCoroutineScope()
         remember { WorkControls(app.controls, { app.library.preferences.value.privateFavorites }, app.catalog::bookmarkTags, scope = scope) }
     }
     LaunchedEffect(actions, loaded, seed) {
-        actions.bind((loaded ?: seed).takeIf { content && !blocked })
+        actions.bind(loaded ?: seed)
     }
     DetailWithComments(
         work.key, openComments = {},
         comments = { onClose -> CommentPane(work, inline = onRelated != null, onClose = onClose) },
     ) { showComments ->
         actions.Editor()
-        if (download) {
-            if (work.isNovel) NovelExportSheet(work, exports, seriesPage = false) { download = false }
-            else DownloadDialog(work) { download = false }
-        }
-        if (content && !blocked) {
-            val controls = actions.controls(state.series?.watching == true)
-            if (book) NovelDetail(
-                work, state, seed, controls, listState, exports, onRelated, onSeries, close,
-                onDownload = { download = true }, onComments = showComments, onRetry = controller::reload,
-            ) else IllustrationDetail(
-                work, state, controls, requireNotNull(controller.related), onRelated, showComments, close, controller::reload,
+        val controls = actions.controls(state.series?.watching == true)
+        if (work.isNovel) {
+            val exports = rememberNovelExports(work.id, work.seriesId)
+            NovelDetail(
+                work, state, seed, controls, list, exports, onRelated, onSeries, close, showComments, controller::reload,
             )
-            return@DetailWithComments
-        }
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                if (!inPane) {
-                    Row(Modifier.fillMaxWidth().padding(end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                        BackButton(close)
-                        Text(stringResource(when {
-                            book -> Res.string.novel_title
-                            else -> Res.string.illust_title
-                        }), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                        Box {
-                            Action(Icons.Filled.MoreVert, Res.string.illust_cd_more) { menu = true }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                work.link?.let { url ->
-                                    DropdownMenuItem(text = { Text(stringResource(Res.string.card_action_copy_link)) }, onClick = {
-                                        menu = false
-                                        app.runTask { app.actions.copy(url); app.message(Res.string.desktop_copy_ok) }
-                                    })
-                                    DropdownMenuItem(text = { Text(stringResource(Res.string.desktop_browser)) }, onClick = {
-                                        menu = false
-                                        app.runTask { app.actions.openLink(url) }
-                                    })
-                                }
+        } else IllustrationDetail(
+            work, state, controls, requireNotNull(controller.related), onRelated, showComments, close, controller::reload,
+        )
+    }
+}
+
+@Composable
+private fun FilteredWork(work: Work, close: () -> Unit, inline: Boolean) {
+    val app = LocalApp.current
+    var menu by remember(work.key) { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (!inline) {
+                Row(Modifier.fillMaxWidth().padding(end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                    BackButton(close)
+                    Text(
+                        stringResource(if (work.isNovel) Res.string.novel_title else Res.string.illust_title),
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Box {
+                        Action(Icons.Filled.MoreVert, Res.string.illust_cd_more) { menu = true }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                            shape = AppShapes.large, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            work.link?.let { url ->
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.card_action_copy_link)) }, onClick = {
+                                    menu = false
+                                    app.runTask { app.actions.copy(url); app.message(Res.string.desktop_copy_ok) }
+                                })
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.desktop_browser)) }, onClick = {
+                                    menu = false
+                                    app.runTask { app.actions.openLink(url) }
+                                })
                             }
                         }
                     }
-                }
-                if (blocked) {
-                    Feedback(Res.string.content_filtered_empty)
-                    return@Column
-                }
-                if (loaded == null && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (failed) {
-                    TextButton(onClick = controller::reload) { Text(stringResource(Res.string.detail_load_retry)) }
-                }
-                LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).align(Alignment.CenterHorizontally), state = listState,
-                    contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    if (work.cover != null || work.pages.isNotEmpty()) item {
-                        val image = Modifier.fillMaxWidth().heightIn(max = 540.dp).clip(AppShapes.large)
-                            .clickable { app.navigate(Destination.Viewer(work)) }
-                        Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                            PixivImage(work.pages.firstOrNull()?.takeIf(String::isNotBlank) ?: work.cover, image,
-                                work.title, ContentScale.Fit, showProgress = true)
-                        }
-                    }
-                    item {
-                        SelectionContainer {
-                            Text(work.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) {
-                                Byline(work.creator, large = true)
-                            }
-                            val author = work.creator
-                            if (author.id > 0 && author.id != session.active?.uid) {
-                                FilledTonalButton(onClick = { app.follow(author) }, enabled = !app.busy("follow:${author.id}")) {
-                                    Text(stringResource(if (author.followed) Res.string.following else Res.string.follow))
-                                }
-                            }
-                        }
-                    }
-                    if (work.tags.isNotEmpty()) item {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus)) {
-                            work.tags.forEach { tag ->
-                                CompactFilterChip("#$tag", false, { app.navigate(Destination.Listing(Query(
-                                    Feed.SEARCH, text = tag))) })
-                            }
-                        }
-                    }
-                    if (work.caption.isNotBlank()) item {
-                        SelectionContainer { Text(work.caption, style = MaterialTheme.typography.bodyMedium) }
-                    }
-                    work.seriesId?.let { series -> item { SeriesLink(work, series) } }
                 }
             }
+
+            Feedback(Res.string.content_filtered_empty)
         }
     }
 }

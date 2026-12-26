@@ -1,8 +1,8 @@
 package com.pixiv.reader.feature.reader.data
 
+import com.pixiv.reader.core.network.novel.LoadedNovel
 import com.pixiv.api.auth.SessionManager
 import com.pixiv.api.model.Novel
-import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.util.ChapterCache
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,18 +23,8 @@ class ReaderSessionCaches internal constructor(private val generation: () -> Lon
 
 class ReaderChapterCache internal constructor(internal val generation: Long) {
 
-    data class Entry(val novel: Novel, val document: NovelDocument, val current: () -> Boolean = { true })
-
-    private val chapters = ChapterCache<Entry>(6)
+    val chapters = ChapterCache<LoadedNovel>(6)
     private val directories = ChapterCache<List<Novel>>(6)
-
-    suspend fun load(novelId: Long, read: suspend (Long) -> Entry?) =
-        chapters.load(novelId, { it.current() }, read)
-
-    fun getChapter(novelId: Long): Entry? = chapters[novelId]
-
-    fun putChapter(novelId: Long, entry: Entry, current: () -> Boolean = { true }) =
-        chapters.put(novelId, entry, current)
 
     fun getToc(seriesId: Long): List<Novel>? = directories[seriesId]
 

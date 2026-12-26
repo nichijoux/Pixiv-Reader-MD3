@@ -9,8 +9,8 @@ import org.junit.Test
 class GifFrameEncoderTest {
     @Test fun cumulativeCentisecondsPreserveShortFramesAndTheLoop() = runBlocking {
         val output = ByteArrayOutputStream()
-        GifFrameEncoder().encodePixels(4, 4, intArrayOf(75, 15, 130), { i ->
-            IntArray(16) { 0xff000000.toInt() or (0xff shl (i * 8)) }
+        GifWriter.encodePixels(intArrayOf(75, 15, 130), { i ->
+            GifPixels(4, 4).apply { argb.fill(0xff000000.toInt() or (0xff shl (i * 8))) }
         }, output)
         val bytes = output.toByteArray()
         val controls = (0..bytes.size - 8).filter { i ->
@@ -45,11 +45,9 @@ class GifFrameEncoderTest {
         val out = ByteArrayOutputStream()
         val progress = mutableListOf<Pair<Int, Int>>()
 
-        GifFrameEncoder().encodePixels(
-            width = width,
-            height = height,
+        GifWriter.encodePixels(
             delaysMs = delays,
-            frameAt = { frames[it] },
+            frameAt = { i -> GifPixels(width, height).apply { frames[i].copyInto(argb) } },
             out = out,
             onProgress = { done, total -> progress += done to total },
         )

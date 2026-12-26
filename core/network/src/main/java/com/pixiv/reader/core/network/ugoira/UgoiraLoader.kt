@@ -1,23 +1,20 @@
 package com.pixiv.reader.core.network.ugoira
 
+import com.pixiv.reader.core.network.download.receiveImage
+import com.pixiv.reader.core.common.media.ImageMemory
 import android.content.Context
 import android.util.Log
 import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
-import com.pixiv.reader.core.common.media.ANIMATION_FRAME_LIMIT
 import com.pixiv.reader.core.network.session.PixivRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class UgoiraFrame(val file: File, val delayMs: Int)
@@ -29,8 +26,7 @@ class UgoiraLoader @Inject constructor(
     private val pixivRepository: PixivRepository,
 ) {
 
-    private val locks = Array(16) { Mutex() }
-    private val completed = LinkedHashMap<Pair<Long, Long>, List<UgoiraFrame>>(16, 0.75f, true)
+    private val completed = ImageMemory<Pair<Long, Long>, List<UgoiraFrame>>(slots = 16, limit = 64)
 
     /**
      * 失败返回 null；成功结果进程内缓存，同 id 重复调用不重新请求。
@@ -41,19 +37,9 @@ class UgoiraLoader @Inject constructor(
             pixivRepository.imageRequests.load(pixivRepository::interactionVersion) { active ->
                 withContext(Dispatchers.IO) {
                     val uid = pixivRepository.pixivApi.session.loggedInUid
-                    val key = uid to illustId
-                    locks[illustId.hashCode() and 15].withLock {
-                        active()
-                        val cached = synchronized(completed) { completed[key] }
-                        if (cached != null && cached.all { it.file.isFile && it.file.length() > 0L }) return@withLock cached
-                        val frames = load(uid, illustId, active, onProgress) ?: return@withLock null
-                        active()
-                        synchronized(completed) {
-                            completed[key] = frames
-                            if (completed.size > 64) completed.remove(completed.keys.first())
-                        }
-                        frames
-                    }
+                    completed.load(uid to illustId, active, valid = { frames ->
+                        frames.all { it.file.isFile && it.file.length() > 0L }
+                    }) { load(uid, illustId, active, onProgress) }
                 }
             }
         } catch (e: CancellationException) {
@@ -71,23 +57,21 @@ class UgoiraLoader @Inject constructor(
         val dir = File(context.cacheDir, "ugoira/$uid/$illustId").apply { mkdirs() }
         val zipFile = File(dir, "data.zip")
 
-        // 元数据获取失败/缺帧列表：无本地现场可清理，直接返回
-        val (frames, zipUrl) = runCatching {
+        val (zipUrl, frames) = try {
             val meta = pixivRepository.request { getUgoiraMetadata(illustId) }
-            val metadata = meta.ugoira_metadata ?: return@runCatching null
-            val zipUrl = metadata.archiveUrl(highQuality = false) ?: return@runCatching null
-            val frames = metadata.frames.orEmpty()
-            if (frames.size !in 1..ANIMATION_FRAME_LIMIT) return@runCatching null
-            frames to zipUrl
-        }.getOrElse { error ->
-            // 元数据请求允许取消，取消时交由调用方协程结束。
+            meta.ugoira_metadata?.animationInfo(highQuality = false) ?: return null
+        } catch (error: Exception) {
             if (error is CancellationException) throw error
-            null
-        } ?: return null
+            currentCoroutineContext().ensureActive()
+            return null
+        }
 
         if (!zipFile.exists() || zipFile.length() == 0L) {
             try {
-                downloadZip(zipUrl, zipFile, active, onProgress)
+                zipFile.publishCache("data-", active) { output ->
+                    val bytes = pixivRepository.media.receiveImage(zipUrl, ANIMATION_ARCHIVE_BYTES, output, active, onProgress)
+                    if (bytes == 0L) throw IOException("Empty animation archive")
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 // 直接调用 prepare 的界面依赖 null 表示失败，且取消优先于 I/O 错误。
@@ -105,57 +89,6 @@ class UgoiraLoader @Inject constructor(
             Log.w(TAG, "ugoira 解压失败，删除损坏 zip（下次重新下载）illustId=$illustId", e)
             runCatching { zipFile.delete() }
             null
-        }
-    }
-
-    /** 写入同目录独立临时文件，完整接收后原子发布（ATOMIC_MOVE 不支持时降级为普通覆盖）。 */
-    private suspend fun downloadZip(
-        zipUrl: String, zipFile: File, active: () -> Unit, onProgress: ((Float) -> Unit)?,
-    ) {
-        val coroutineContext = currentCoroutineContext()
-        // 并发下载使用各自的临时文件，避免互相覆盖或清理对方的写入。
-        val temporary = File.createTempFile("data-", ".part", zipFile.parentFile)
-        try {
-            var read = 0L
-            var lastPercent = -1
-            temporary.outputStream().use { output ->
-                pixivRepository.media.stream(zipUrl, 0) { bytes, count, total, _ ->
-                    coroutineContext.ensureActive()
-                    active()
-                    if (total > ANIMATION_ARCHIVE_BYTES || count > ANIMATION_ARCHIVE_BYTES - read) {
-                        throw IOException("Animation archive too large")
-                    }
-                    output.write(bytes, 0, count)
-                    read += count
-                    if (total > 0) {
-                        val percent = (read * 100 / total).toInt()
-                        if (percent != lastPercent) {
-                            lastPercent = percent
-                            onProgress?.invoke(read.toFloat() / total)
-                        }
-                    }
-                }
-            }
-            if (read == 0L) throw IOException("Empty animation archive")
-            // 优先使用原子覆盖移动；若文件系统不支持 ATOMIC_MOVE 则降级为普通覆盖移动。
-            active()
-            try {
-                Files.move(
-                    temporary.toPath(),
-                    zipFile.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                Files.move(
-                    temporary.toPath(),
-                    zipFile.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                )
-            }
-        } finally {
-            // 失败或取消仅清理本次下载，保留并发调用已发布的缓存。
-            temporary.delete()
         }
     }
 

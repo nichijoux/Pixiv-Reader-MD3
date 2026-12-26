@@ -34,6 +34,6 @@ internal fun UserListing(state: BrowseState) {
     val prefs by app.library.preferences.collectAsState()
     val list = requireNotNull(q.userRequest(app.accounts.state.value.active?.uid ?: 0L)).list
     UserChildPage(pages, list, app.back) { row, _ ->
-        FeedCard(row, prefs, false, null, { app.navigate(Destination.Detail(it)) })
+        FeedCard(row, prefs, false, null, app::openWork)
     }
 }

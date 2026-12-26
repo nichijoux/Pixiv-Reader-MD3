@@ -2,7 +2,6 @@ package com.pixiv.reader.feature.bookmark
 
 import com.pixiv.reader.core.ui.component.card.UserEntryCard
 import com.pixiv.reader.shared.PageActions
-import com.pixiv.reader.shared.Destination
 import androidx.compose.runtime.Composable
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
@@ -23,7 +22,7 @@ fun BookmarkRoute(
     val filter = LocalContentFilter.current
     BookmarkScreen(
         viewModel.collection, viewModel.scope, viewModel.batch, onBack,
-        onOpen = { pages.navigate(Destination.Detail(it.work)) },
+        onOpen = { pages.openWork(it.work) },
         loadTags = viewModel::tagsFor, removed = viewModel::removed, failed = viewModel::failed,
         report = viewModel::report, detailPane = { target, _, _ -> detailPane(target) },
         notifications = { NotificationHost(host, modifier = it) },

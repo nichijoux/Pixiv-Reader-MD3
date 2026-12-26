@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.common.media.ImageMemory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
@@ -20,9 +21,7 @@ import com.pixiv.reader.shared.AnimationInfo
 import com.pixiv.reader.desktop.download.AnimationArchive
 import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Data
@@ -48,12 +47,13 @@ internal class DesktopArtwork(
     }
 
     private val requests = previews?.requests ?: ImageRequests()
-    private val cache = LinkedHashMap<String, ImageBitmap>(128, 0.75f, true)
-    private var cacheGeneration = 0L
-    private val locks = Array(128) { Mutex() }
     private val permits = Semaphore(10)
-    private val maxBytes = (Runtime.getRuntime().maxMemory() / 6).coerceIn(32L shl 20, 192L shl 20)
-    private var used = 0L
+    private val cache = ImageMemory<String, ImageBitmap>(
+        slots = 128,
+        limit = (Runtime.getRuntime().maxMemory() / 6).coerceIn(32L shl 20, 192L shl 20),
+        generation = { previews?.generation ?: 0L },
+        weight = { it.width.toLong() * it.height * 4 },
+    )
 
     override suspend fun animation(info: AnimationInfo): Frames = requests.load(connection) { check ->
         val bytes = media.read(info.zip, ANIMATION_ARCHIVE_BYTES)
@@ -81,7 +81,7 @@ internal class DesktopArtwork(
 
     override suspend fun load(url: String): ImageBitmap {
         val key = "remote:$url"
-        return requests.image(url, connection, cached = { memoryImage(key) }) { policy, check ->
+        return requests.image(url, connection, cached = { cache[key] }) { policy, check ->
             withContext(Dispatchers.IO) {
                 check()
                 if (policy == ImageCache.NONE) {
@@ -127,61 +127,35 @@ internal class DesktopArtwork(
         decodeBitmap(bytes, 80_000_000L)
     }
 
-    private fun memoryImage(key: String) = synchronized(cache) {
-        val generation = previews?.generation ?: 0L
-        if (generation != cacheGeneration) {
-            cache.clear()
-            used = 0
-            cacheGeneration = generation
-        }
-        cache[key]
-    }
-
     private suspend fun decode(
         key: String,
         remote: String? = null,
         check: () -> Unit = {},
         read: suspend () -> ByteArray,
-    ): ImageBitmap =
-        locks[key.hashCode().and(127)].withLock {
+    ): ImageBitmap = requireNotNull(cache.load(key, check) { generation ->
+        permits.withPermit {
             check()
-            memoryImage(key) ?: permits.withPermit {
-                val generation = previews?.generation ?: 0L
+            val saved = remote?.let { previews?.read(it) }
+            val cached = saved?.let {
+                try {
+                    bitmap(it)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            cached ?: run {
                 check()
-                val saved = remote?.let { previews?.read(it) }
-                val cached = saved?.let {
-                    try {
-                        bitmap(it)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                val result = cached ?: run {
-                    check()
-                    val bytes = read()
-                    check()
-                    val decoded = bitmap(bytes)
-                    check()
-                    if (remote != null) previews?.write(remote, bytes, generation)
-                    decoded
-                }
-                synchronized(cache) {
-                    check()
-                    val size = result.width.toLong() * result.height * 4
-                    if (size <= maxBytes && generation == cacheGeneration) {
-                        while (used + size > maxBytes && cache.isNotEmpty()) {
-                            val removed = cache.remove(cache.keys.first()) ?: break
-                            used -= removed.width.toLong() * removed.height * 4
-                        }
-                        cache[key] = result
-                        used += size
-                    }
-                }
-                result
+                val bytes = read()
+                check()
+                val decoded = bitmap(bytes)
+                check()
+                if (remote != null) previews?.write(remote, bytes, generation)
+                decoded
             }
         }
+    })
 }
 
 private fun decodeBitmap(bytes: ByteArray, maxPixels: Long): ImageBitmap =

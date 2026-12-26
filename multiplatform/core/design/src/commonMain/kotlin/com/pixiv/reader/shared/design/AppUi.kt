@@ -1,5 +1,8 @@
 package com.pixiv.reader.shared.design
 
+import com.pixiv.reader.core.common.download.ImageActions
+import com.pixiv.reader.core.common.download.pageNumber
+import com.pixiv.reader.core.network.download.UgoiraExportFormat
 import com.pixiv.reader.core.interaction.RelationControls
 import com.pixiv.reader.core.interaction.BookmarkStatus
 import com.pixiv.reader.core.common.config.Tour
@@ -75,6 +78,21 @@ class AppUi(
         changePreferences { it.editFilters(edit) }
     }
     private val ownerGeneration = accounts.state.value.generation
+    val images = ImageActions<Work>(
+        scope, current = { accounts.state.value.generation == ownerGeneration },
+        submit = { work, target, _ ->
+            val format = target.format.lowercase().ifEmpty { "original" }
+            downloads.enqueue(work, format, pageNumber(target.scope)?.toString().orEmpty())
+            true
+        },
+        queued = { _, _ -> message(Res.string.desktop_queue_added) },
+        failed = { failure(it) },
+    )
+
+    fun downloadImage(work: Work, page: Int? = null, format: UgoiraExportFormat? = null) {
+        images.download(work, work.id, work.pageCount, page, format.takeIf { work.kind == Kind.UGOIRA })
+    }
+
     val remoteBlocks = RemoteBlocks {
         val session = accounts.state.value
         InteractionVersion(session.generation, session.connectionVersion to session.webVersion)

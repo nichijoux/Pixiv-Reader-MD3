@@ -44,6 +44,10 @@ fun UserPreview.creatorWork(): Work? = user?.work()?.copy(
     },
 )
 
+// 只有详情携带原始富文本，列表快照和下载记录沿用旧投影。
+fun Illust.detailWork() = work().copy(captionHtml = caption)
+fun Novel.detailWork() = work().copy(captionHtml = caption)
+
 fun Illust.work() = project(ThumbImageQuality.MEDIUM, includePages = true)
 
 fun Illust.cardWork(quality: ThumbImageQuality) = project(quality, includePages = false)

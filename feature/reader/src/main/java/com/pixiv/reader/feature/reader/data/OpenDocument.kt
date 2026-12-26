@@ -1,5 +1,8 @@
 package com.pixiv.reader.feature.reader.data
 
+import com.pixiv.reader.core.novel.parser.documentFormat
+import com.pixiv.reader.core.novel.parser.readSelectedDocument
+import com.pixiv.reader.core.novel.parser.copyDocumentTo
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
@@ -14,15 +17,9 @@ import com.pixiv.reader.core.database.dao.DownloadEntryDao
 import com.pixiv.reader.core.database.dao.DownloadFileRef
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.core.novel.model.NovelDocument
-import com.pixiv.reader.core.novel.parser.EpubNovelParser
-import com.pixiv.reader.core.novel.parser.parseDocumentText
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStream
-import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -32,31 +29,16 @@ private const val TEXT_LIMIT = 8L * 1024 * 1024
 private const val EPUB_LIMIT = 64L * 1024 * 1024
 private const val EPUB_TEXT_LIMIT = 16L * 1024 * 1024
 
-internal fun documentFormat(name: String?, mime: String?): ExportFormat? =
-    when (name?.substringAfterLast('.', "")?.lowercase().orEmpty()) {
-        "epub" -> ExportFormat.EPUB
-        "txt" -> ExportFormat.TXT
-        "markdown", "md" -> ExportFormat.MARKDOWN
-        "" -> when (mime?.substringBefore(';')?.trim()?.lowercase()) {
-            "application/epub+zip" -> ExportFormat.EPUB
-            "text/plain" -> ExportFormat.TXT
-            "text/markdown", "text/x-markdown" -> ExportFormat.MARKDOWN
-            else -> null
+internal fun Context.cacheEpub(uri: Uri, limit: Long, checkActive: () -> Unit): File {
+    val copy = File.createTempFile("open_reader_", ".epub", cacheDir)
+    try {
+        requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+            copy.outputStream().use { input.copyDocumentTo(it, limit, checkActive) }
         }
-        else -> null
-    }
-
-// 不依赖第三方文件提供器对 SIZE 的声明；即便未知大小也限制实际读取量。
-internal suspend fun InputStream.copyDocumentTo(output: OutputStream, limit: Long) {
-    var remaining = limit
-    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-    while (true) {
-        currentCoroutineContext().ensureActive()
-        val count = read(buffer)
-        if (count < 0) break
-        remaining -= count
-        require(remaining >= 0)
-        output.write(buffer, 0, count)
+        return copy
+    } catch (error: Throwable) {
+        copy.delete()
+        throw error
     }
 }
 
@@ -72,33 +54,17 @@ internal suspend fun openDocument(context: Context, rawUri: String): OpenDocumen
             }
             val format = documentFormat(name, resolver.getType(uri)) ?: return@withContext null
             var compatible = true
-            val document = resolver.openInputStream(uri)?.use { input ->
-                when (format) {
-                    ExportFormat.EPUB -> {
-                        val copy = File.createTempFile("open_reader_", ".epub", context.cacheDir)
-                        try {
-                            copy.outputStream().use { input.copyDocumentTo(it, EPUB_LIMIT) }
-                            val job = currentCoroutineContext()
-                            EpubNovelParser.parse(copy, maxTextBytes = EPUB_TEXT_LIMIT) { job.ensureActive() }
-                        } finally {
-                            copy.delete()
-                        }
-                    }
-                    ExportFormat.TXT, ExportFormat.MARKDOWN -> {
-                        val bytes = ByteArrayOutputStream()
-                        input.copyDocumentTo(bytes, TEXT_LIMIT)
-                        val job = currentCoroutineContext()
-                        parseDocumentText(
-                            bytes.toByteArray(), format == ExportFormat.MARKDOWN,
-                            checkActive = { job.ensureActive() }, maxLines = 150_000,
-                            onAdjusted = { compatible = false },
-                        )
-                    }
-                    else -> null
-                }
+            var temporary: File? = null
+            val check = { ensureActive() }
+            val document = try {
+                readSelectedDocument(
+                    format, TEXT_LIMIT, check, input = { requireNotNull(resolver.openInputStream(uri)) },
+                    epub = { context.cacheEpub(uri, EPUB_LIMIT, check).also { temporary = it } },
+                    epubTextLimit = EPUB_TEXT_LIMIT, maxLines = 150_000, onAdjusted = { compatible = false },
+                )
+            } finally {
+                temporary?.delete()
             } ?: return@withContext null
-            currentCoroutineContext().ensureActive()
-            if (document.blocks.isEmpty()) return@withContext null
             OpenDocument(name?.take(256)?.takeIf { it.isNotBlank() }, document, format.takeIf { compatible })
         } catch (e: CancellationException) {
             throw e

@@ -5,6 +5,7 @@ extensions.configure<KotlinMultiplatformExtension> {
         implementation(project(":core:domain"))
         implementation(project(":core:design"))
         implementation(project(":core:readerui"))
+        implementation(project(":core:browseui"))
         implementation(project(":core:novel"))
     }
 }

@@ -9,14 +9,12 @@ import com.pixiv.reader.core.common.MessageType
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.network.novel.novelDirectory
 import com.pixiv.reader.core.network.novel.ChapterDirectory
-import com.pixiv.reader.core.network.novel.book
+import com.pixiv.reader.core.network.novel.readBook
 import com.pixiv.reader.core.network.novel.findNovelMarkerPage
 import com.pixiv.reader.shared.Book
 import com.pixiv.reader.shared.ReadingPlace
-import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.loadFailureMessage
-import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.model.ReadingCandidate
 import com.pixiv.reader.core.common.model.latestReading
 import com.pixiv.reader.core.database.dao.DownloadFileRef
@@ -35,7 +33,6 @@ import com.pixiv.reader.core.network.session.SessionRepository
 import com.pixiv.reader.core.network.translate.TextTranslator
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.feature.reader.R
-import com.pixiv.reader.feature.reader.data.ReaderChapterCache
 import com.pixiv.reader.feature.reader.data.ReaderSessionCaches
 import com.pixiv.reader.feature.reader.data.loadLocalDocument
 import com.pixiv.reader.feature.reader.data.openDocument
@@ -50,10 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -144,10 +138,8 @@ class ReaderViewModel @Inject constructor(
         else readingClient.api.addNovelMarker(novelId, page, owner)
     }
 
-    private val _bookmarkState = MutableStateFlow(ToggleUiState.OFF)
-    val bookmarkState = _bookmarkState.asStateFlow()
-    private val _watchlistState = MutableStateFlow(ToggleUiState.OFF)
-    val watchlistState = _watchlistState.asStateFlow()
+    val controls = relationControls(favoriteActions)
+    val defaultPrivate get() = favoriteActions.defaultPrivate
 
     internal val session = ReaderSession(
         parent = viewModelScope,
@@ -190,38 +182,20 @@ class ReaderViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { sessionRepository.activeUid.collect { session.translation.refreshConsent() } }
-        if (!isOffline) {
-            observeToggle(
-                session.state.map { (it as? ReaderLoadState.Ready)?.book?.seriesId },
-                favoriteActions.novelWatchlist,
-                _watchlistState,
-            )
-            viewModelScope.launch {
-                favoriteActions.novelBookmarks.map { it[novelId] }.distinctUntilChanged().collect { bookmarked ->
-                    if (bookmarked != null && currentAccount() && !_bookmarkState.value.inFlight) {
-                        _bookmarkState.value = ToggleUiState.from(bookmarked)
-                    }
-                }
-            }
-        }
     }
 
     private suspend fun read(id: Long): Book? {
         if (isOffline) return openLocal()
-        check(id > 0L && currentConnection())
-        val cached = readerChapterCache.load(id) {
-            val (detail, document, valid) = contentLoader.load(it).getOrThrow()
-            if (detail == null) return@load null
+        check(currentConnection())
+        val book = readerChapterCache.chapters.readBook(id) {
+            val chapter = contentLoader.load(it).getOrThrow()
             check(currentConnection())
-            ReaderChapterCache.Entry(detail, document, valid)
+            chapter.takeIf { loaded -> loaded.novel != null }
         } ?: return null
-        val novel = cached.novel
-        if (id == novelId) {
-            val bookmarked = favoriteActions.novelBookmarks.value[id] ?: (novel.is_bookmarked == true)
-            _bookmarkState.value = ToggleUiState.from(bookmarked)
-            favoriteActions.setNovelBookmarkState(id, bookmarked)
+        if (id == novelId && currentConnection()) book.work?.let { work ->
+            if (favoriteActions.known(work) == null) favoriteActions.initial(work, work.bookmarked)
         }
-        return novel.book(cached.document)
+        return book
     }
 
     private suspend fun openLocal(): Book {
@@ -285,11 +259,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     private fun directory(seriesId: Long): ChapterDirectory<Novel> {
-        fun watched(value: Boolean) {
-            if (currentConnection() && !_watchlistState.value.inFlight) {
-                _watchlistState.value = favoriteActions.novelWatchlist.value[seriesId] ?: ToggleUiState.from(value)
-            }
-        }
+        fun watched(value: Boolean) = session.watched(seriesId, value)
         return novelDirectory {
             val cached = readerChapterCache.getToc(seriesId)
             if (cached != null) {
@@ -310,72 +280,39 @@ class ReaderViewModel @Inject constructor(
 
     // 字体路径也是排版缓存键，每次成功导入都发布新路径。
     fun importCustomFont(uri: Uri) {
-        viewModelScope.launch {
-            val old = File(session.prefs.value.customFontPath)
-            val path = withContext(Dispatchers.IO) {
-                readerResult {
-                    val dir = File(context.filesDir, "fonts").apply { mkdirs() }
-                    val temp = File.createTempFile("custom_font", ".ttf", dir)
-                    try {
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            temp.outputStream().use { input.copyTo(it) }
-                        } ?: throw IllegalStateException(
-                            context.getString(R.string.reader_error_font_read_failed),
-                        )
-                        userPreferences.setReaderCustomFontPath(temp.absolutePath)
-                        temp.absolutePath
-                    } catch (t: Throwable) {
-                        temp.delete()
-                        throw t
-                    }
-                }
-            }
-            path.onSuccess {
-                if (old.parentFile == File(context.filesDir, "fonts") && old.name.startsWith("custom_font")) {
-                    withContext(Dispatchers.IO) { old.delete() }
-                }
+        val old = File(session.prefs.value.customFontPath)
+        session.editFont(finish = { result ->
+            result.onSuccess {
                 sendMessage(UiMessage(R.string.reader_msg_font_set))
             }.onFailure {
                 Log.w(TAG, "importCustomFont failed", it)
-                sendMessage(UiMessage(
-                    R.string.reader_msg_font_import_failed,
-                    listOf(it.message ?: "")
-                ))
+                sendMessage(UiMessage(R.string.reader_msg_font_import_failed, listOf(it.message.orEmpty())))
+            }
+        }) {
+            withContext(Dispatchers.IO) {
+                val dir = File(context.filesDir, "fonts").apply { mkdirs() }
+                val temp = File.createTempFile("custom_font", ".ttf", dir)
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        temp.outputStream().use { input.copyTo(it) }
+                    } ?: throw IllegalStateException(
+                        context.getString(R.string.reader_error_font_read_failed),
+                    )
+                    userPreferences.setReaderCustomFontPath(temp.absolutePath)
+                } catch (t: Throwable) {
+                    temp.delete()
+                    throw t
+                }
+                if (old.parentFile == dir && old.name.startsWith("custom_font")) old.delete()
             }
         }
     }
 
     fun clearCustomFont() {
-        viewModelScope.launch {
-            readerResult { userPreferences.setReaderCustomFontPath("") }
-                .onSuccess { sendMessage(UiMessage(R.string.reader_msg_font_cleared)) }
+        session.editFont(finish = { result ->
+            result.onSuccess { sendMessage(UiMessage(R.string.reader_msg_font_cleared)) }
                 .onFailure { notifyFailure(it) }
-        }
-    }
-
-    fun toggleBookmark() {
-        if (isOffline || novelId <= 0L) return
-        runToggle(
-            _bookmarkState,
-            CoreR.string.core_msg_bookmarked,
-            CoreR.string.core_msg_unbookmarked,
-            isCurrent = ::currentConnection,
-        ) { favoriteActions.toggleNovelFavorite(novelId, it) }
-    }
-
-    /** 不在系列内或本地模式时忽略。 */
-    fun toggleWatchlist() {
-        if (isOffline) return
-        val seriesId = session.book?.seriesId?.takeIf { it > 0 } ?: run {
-            trySendMessage(UiMessage(R.string.reader_msg_not_in_series))
-            return
-        }
-        runToggle(
-            _watchlistState,
-            R.string.reader_msg_watching_added,
-            R.string.reader_msg_watching_removed,
-            isCurrent = ::currentConnection,
-        ) { favoriteActions.toggleNovelWatchlist(seriesId, it) }
+        }) { userPreferences.setReaderCustomFontPath("") }
     }
 
     fun dismissGestureHint() {

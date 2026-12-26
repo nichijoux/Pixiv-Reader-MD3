@@ -62,6 +62,38 @@ class RelationControls(
         }
     }
 
+    fun bookmark(work: Work, enabled: Boolean, privateOnly: Boolean, current: () -> Boolean = { true }) {
+        val mark = relations.marks.value[work.blockKey]
+        if (work.id <= 0L || mark?.busy == true || mark?.enabled == enabled) return
+        submit(current) {
+            relations.save(work, enabled, BookmarkDraft(privateOnly)).getOrThrow()
+            if (work.isNovel && current()) success(
+                if (enabled) Res.string.core_msg_bookmarked else Res.string.core_msg_unbookmarked,
+            )
+        }
+    }
+
+    @Composable
+    fun reading(
+        work: Work?,
+        initialWatch: Boolean?,
+        defaultPrivate: () -> Boolean,
+        current: () -> Boolean,
+        requireWatchLookup: Boolean = false,
+    ): ReadingActions {
+        val marks by relations.marks.collectAsState()
+        val mark = work?.let { marks[it.blockKey] }
+        val bookmarked = mark?.enabled ?: (work?.bookmarked == true)
+        val series = work?.seriesId?.takeIf { it > 0 }
+        val watch = watchState(series, novel = true, initial = initialWatch == true)
+        val available = series != null && (!requireWatchLookup || initialWatch != null && !watch.inFlight)
+        return ReadingActions(
+            bookmarked, watch.isOn.takeIf { available },
+            bookmark = { if (work != null) bookmark(work, !bookmarked, defaultPrivate(), current) },
+            watch = { if (available && series != null) watch(series, true, !watch.isOn, current) },
+        )
+    }
+
     @Composable
     fun watchState(id: Long?, novel: Boolean, initial: Boolean = false): ToggleUiState {
         val states by key(novel) { relations.watchlist(novel).states.collectAsState() }
@@ -97,3 +129,10 @@ class RelationControls(
         }
     }
 }
+
+class ReadingActions(
+    val bookmarked: Boolean,
+    val watching: Boolean?,
+    val bookmark: () -> Unit,
+    val watch: () -> Unit,
+)

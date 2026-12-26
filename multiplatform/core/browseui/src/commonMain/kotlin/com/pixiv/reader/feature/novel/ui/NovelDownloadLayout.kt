@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -165,10 +166,69 @@ fun <T> NovelDownloadLayout(
     exports: NovelExports = NovelExports(),
     partialScope: (List<T>) -> String = { "" },
 ) {
+    ChapterPicker(
+        isSeriesPage, hasSeries, loadDirectory, chapterId, chapterLabel, screenHeightDp,
+    ) { selectable, selection, picker ->
+        val range = remember(selection, exports.seriesId) { selection.exportRange(partialScope) }
+        PixivBottomSheet(onDismissRequest = onDismiss) {
+            // 外层 Column 不可挂 verticalScroll：同轴嵌套 LazyColumn 会与 ModalBottomSheet 拖拽手势冲突导致抖动重影
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = Spacing.lg),
+            ) {
+                PixivSheetHeader(
+                    title = stringResource(Res.string.novel_download),
+                    icon = Icons.Filled.Download,
+                    accent = SettingAccentBlue,
+                    modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
+                )
+                picker()
+                // 与上方 LazyColumn 平级：竖屏无须滚动，矮屏/横屏下导出项独立可滚而不嵌套章节列表
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    DialogGroupTitle(stringResource(Res.string.novel_download_group_export))
+                    DOWNLOAD_FORMATS.forEach { info ->
+                        val status = if (selectable) exports.status(info.format.name, range) else null
+                        DownloadOption(
+                            icon = info.icon,
+                            accent = info.accent,
+                            title = stringResource(info.titleRes),
+                            subtitle = when {
+                                status == DownloadStatus.FAILED -> "${status.exportLabel()} · ${stringResource(Res.string.downloads_retry)}"
+                                status != null -> status.exportLabel()
+                                else -> stringResource(info.descRes)
+                            },
+                            enabled = selectable && status?.active != true,
+                            onClick = { onFormat(info.format, selection) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun <T> ChapterPicker(
+    isSeriesPage: Boolean,
+    hasSeries: Boolean,
+    loadDirectory: suspend () -> SeriesContents<T>,
+    chapterId: (T) -> Long,
+    chapterLabel: (T) -> PartialChapter,
+    screenHeightDp: Int = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height.value.toInt(),
+    initialChapter: Long? = null,
+    summary: (@Composable (count: Int, total: Int, filtered: Boolean) -> Unit)? = null,
+    content: @Composable (ready: Boolean, selection: SeriesSelection<T>?, picker: @Composable ColumnScope.() -> Unit) -> Unit,
+) {
     // 默认值由页面类型决定，与分册数据加载状态无关
     val defaultScope = if (isSeriesPage) NovelDownloadScope.SERIES else NovelDownloadScope.SINGLE
     var scope by rememberSaveable { mutableStateOf(defaultScope) }
-    var excludedIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    var changedIds by rememberSaveable(initialChapter) { mutableStateOf(emptySet<Long>()) }
     val needsSeries = scope != NovelDownloadScope.SINGLE
     var directory by remember { mutableStateOf<SeriesContents<T>?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -187,122 +247,83 @@ fun <T> NovelDownloadLayout(
             failed = true
         }
     }
-    val partialChapters = remember(directory) {
-        if (isSeriesPage) directory?.chapters.orEmpty().map(chapterLabel) else emptyList()
+    val partialChapters = remember(directory, scope) {
+        if (scope == NovelDownloadScope.PARTIAL) directory?.chapters.orEmpty().map(chapterLabel) else emptyList()
     }
-    val selectedIds = remember(partialChapters, excludedIds) {
-        partialChapters.map { it.id }.toSet() - excludedIds
+    // 系列页默认全选；从当前章节发起离线下载时只预选当前章。变更只作用于本次仍可见的分册。
+    val selectedIds = remember(partialChapters, initialChapter, changedIds) {
+        partialChapters.mapNotNullTo(linkedSetOf()) { row ->
+            val initial = initialChapter == null || row.id == initialChapter
+            row.id.takeIf { initial != (it in changedIds) }
+        }
     }
     val selection = remember(directory, selectedIds, scope) {
         if (!needsSeries) null else directory?.select(selectedIds.takeIf { scope == NovelDownloadScope.PARTIAL }, chapterId)
     }
-    val range = remember(selection, exports.seriesId) {
-        selection.exportRange(partialScope)
-    }
     val partialListMaxHeight = partialChapterListMaxHeight(screenHeightDp)
     val partialListScrollConnection = remember { createPartialListScrollConnection() }
-    PixivBottomSheet(onDismissRequest = onDismiss) {
-        // 外层 Column 不可挂 verticalScroll：同轴嵌套 LazyColumn 会与 ModalBottomSheet 拖拽手势冲突导致抖动重影
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = Spacing.lg),
-        ) {
-            PixivSheetHeader(
-                title = stringResource(Res.string.novel_download),
-                icon = Icons.Filled.Download,
-                accent = SettingAccentBlue,
-                modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
-            )
-            if (isSeriesPage || hasSeries) {
-                val seriesLabel = if (directory?.filtered == true) Res.string.novel_download_visible_chapters
-                    else Res.string.novel_download_scope_series
-                val options = if (isSeriesPage) {
-                    listOf(
-                        NovelDownloadScope.SERIES to seriesLabel,
-                        NovelDownloadScope.PARTIAL to Res.string.novel_download_scope_partial,
-                    )
-                } else {
-                    listOf(
-                        NovelDownloadScope.SINGLE to Res.string.novel_download_scope_single,
-                        NovelDownloadScope.SERIES to seriesLabel,
-                    )
-                }
-                PillSegmentedRow(
-                    options = options,
-                    selected = scope,
-                    onSelect = { scope = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
-                )
+    content(!needsSeries || selection != null, selection) {
+        if (isSeriesPage || hasSeries) {
+            val seriesLabel = if (directory?.filtered == true) Res.string.novel_download_visible_chapters
+                else Res.string.novel_download_scope_series
+            val options = buildList {
+                if (!isSeriesPage) add(NovelDownloadScope.SINGLE to Res.string.novel_download_scope_single)
+                add(NovelDownloadScope.SERIES to seriesLabel)
+                if (isSeriesPage || initialChapter != null) add(NovelDownloadScope.PARTIAL to Res.string.novel_download_scope_partial)
             }
-            if (needsSeries && directory?.chapters.isNullOrEmpty()) {
-                when {
-                    failed -> TextButton(
-                        onClick = { attempt++ },
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    ) { Text(stringResource(Res.string.detail_load_retry)) }
-                    directory == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    else -> Text(
-                        text = stringResource(Res.string.novel_export_series_empty),
-                        modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
-                    )
-                }
-            } else if (isSeriesPage && scope == NovelDownloadScope.PARTIAL) {
-                Text(
-                    text = stringResource(
-                        Res.string.novel_download_select_hint,
-                        selectedIds.size,
-                        partialChapters.size
-                    ),
-                    style = novelMetaStyle(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
-                )
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = partialListMaxHeight)
-                        .nestedScroll(partialListScrollConnection),
-                ) {
-                    items(partialChapters, key = { it.id }) { novel ->
-                        PartialChapterRow(
-                            novel = novel,
-                            checked = novel.id in selectedIds,
-                            onCheckedChange = { checked ->
-                                excludedIds = if (checked) excludedIds - novel.id else excludedIds + novel.id
-                            },
-                        )
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            // 与上方 LazyColumn 平级：竖屏无须滚动，矮屏/横屏下导出项独立可滚而不嵌套章节列表
-            Column(
+            PillSegmentedRow(
+                options = options,
+                selected = scope,
+                onSelect = { scope = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
+            )
+        }
+        if (needsSeries && directory?.chapters.isNullOrEmpty()) {
+            when {
+                failed -> TextButton(
+                    onClick = { attempt++ },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text(stringResource(Res.string.detail_load_retry)) }
+                directory == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                else -> Text(
+                    text = stringResource(Res.string.novel_export_series_empty),
+                    modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
+                )
+            }
+        } else if (needsSeries && summary != null) {
+            summary(selection?.chapters?.size ?: 0, directory?.chapters?.size ?: 0, directory?.filtered == true)
+        }
+        if (scope == NovelDownloadScope.PARTIAL && partialChapters.isNotEmpty()) {
+            if (summary == null) Text(
+                text = stringResource(
+                    Res.string.novel_download_select_hint,
+                    selectedIds.size,
+                    partialChapters.size
+                ),
+                style = novelMetaStyle(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Spacing.lgPlus, vertical = Spacing.xs),
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = partialListMaxHeight)
+                    .nestedScroll(partialListScrollConnection),
             ) {
-                DialogGroupTitle(stringResource(Res.string.novel_download_group_export))
-                DOWNLOAD_FORMATS.forEach { info ->
-                    val selectable = !needsSeries || selection != null
-                    val status = if (selectable) exports.status(info.format.name, range) else null
-                    DownloadOption(
-                        icon = info.icon,
-                        accent = info.accent,
-                        title = stringResource(info.titleRes),
-                        subtitle = when {
-                            status == DownloadStatus.FAILED -> "${status.exportLabel()} · ${stringResource(Res.string.downloads_retry)}"
-                            status != null -> status.exportLabel()
-                            else -> stringResource(info.descRes)
+                items(partialChapters, key = { it.id }) { novel ->
+                    PartialChapterRow(
+                        novel = novel,
+                        checked = novel.id in selectedIds,
+                        onCheckedChange = { checked ->
+                            val initial = initialChapter == null || novel.id == initialChapter
+                            changedIds = if (checked == initial) changedIds - novel.id else changedIds + novel.id
                         },
-                        enabled = selectable && status?.active != true,
-                        onClick = { onFormat(info.format, selection) },
                     )
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }

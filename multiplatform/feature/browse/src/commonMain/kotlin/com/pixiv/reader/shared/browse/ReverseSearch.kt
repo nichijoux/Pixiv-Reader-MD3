@@ -46,8 +46,7 @@ fun ReverseSearch() {
                 apiKey = key.trim()
             }
         },
-        onOpenIllust = { app.navigate(Destination.Detail(Work(it, Kind.ILLUST, "", Creator(0, "")))) },
-        onOpenUser = { app.navigate(Destination.Detail(Work(it, Kind.USER, "", Creator(it, "")))) },
+        onOpenIllust = app::openIllust, onOpenUser = app::openUser,
         onPickImage = ::choose,
         onSubmit = ::submit,
         onBack = app.back,

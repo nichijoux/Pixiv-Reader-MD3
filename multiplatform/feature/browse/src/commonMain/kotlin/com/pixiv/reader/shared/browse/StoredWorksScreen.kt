@@ -43,9 +43,7 @@ internal fun StoredWorksScreen(state: BrowseState) {
         val q = query(tab.targetType)
         FeedList(q, state.results(q), state.selection, { work ->
             opened = work
-            state.pane.open(work, pane && (work.isImage || work.isNovel)) {
-                app.navigate(Destination.Detail(it))
-            }
+            state.pane.openWork(work, pane, app) { entry, _ -> entry }
         }, Modifier.fillMaxSize(), empty = tab.empty(later))
     }
 }

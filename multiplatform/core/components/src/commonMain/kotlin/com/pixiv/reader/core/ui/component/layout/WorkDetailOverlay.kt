@@ -3,7 +3,6 @@ package com.pixiv.reader.core.ui.component.layout
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.Kind
-import com.pixiv.reader.shared.Destination
 import androidx.compose.foundation.border
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -59,13 +58,7 @@ open class PaneSelection<T : Any>(
             work.kind == Kind.SERIES && work.novelSeries && previewSeries -> WorkPaneKind.SERIES
             else -> null
         }
-        when {
-            dual && kind != null -> replace(preview(work, kind))
-            work.kind == Kind.SERIES && work.novelSeries -> pages.openSeries(work.id)
-            work.kind == Kind.SERIES -> pages.openMangaSeries(work.id)
-            work.kind == Kind.COMIC -> pages.openComicWork(work.id)
-            else -> pages.navigate(Destination.Detail(work))
-        }
+        if (dual && kind != null) replace(preview(work, kind)) else pages.openWork(work)
     }
 
     fun replace(item: T) {

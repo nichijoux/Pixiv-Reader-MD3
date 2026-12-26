@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.detail.state
 
+import com.pixiv.reader.core.network.model.detailWork
 import com.pixiv.reader.core.network.model.work
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -43,7 +44,7 @@ class NovelViewModel @Inject constructor(
     val directory = NovelDirectory(viewModelScope, filters, series::allChapters)
     override val detail = DetailController(
         scope = viewModelScope, initialId = savedStateHandle.get<Long>("novelId") ?: 0L, initialType = "novel",
-        fetch = novels::detail, project = { it.work().copy(captionHtml = it.caption) },
+        fetch = novels::detail, project = Novel::detailWork,
         rememberVisit = { novels.recordVisit(it) }, progress = { novels.onlineProgress(it)?.percentage },
         bind = { work ->
             directory.reset(work?.seriesId?.takeIf { it > 0L })

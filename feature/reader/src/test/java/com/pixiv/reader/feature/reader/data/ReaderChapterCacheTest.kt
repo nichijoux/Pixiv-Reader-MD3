@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.reader.data
 
+import com.pixiv.reader.core.network.novel.LoadedNovel
 import com.pixiv.api.model.Novel
 import com.pixiv.reader.core.novel.model.NovelDocument
 import org.junit.Assert.assertNotSame
@@ -9,20 +10,20 @@ import org.junit.Test
 
 class ReaderChapterCacheTest {
     private val novel = Novel(id = 1, is_bookmarked = true)
-    private val entry = ReaderChapterCache.Entry(novel, NovelDocument.EMPTY)
+    private val entry = LoadedNovel(novel, NovelDocument.EMPTY) { true }
 
     @Test fun switchingSessionSeparatesChaptersAndLatePreloads() {
         var generation = 1L
         val caches = ReaderSessionCaches { generation }
         val old = caches.current()
-        old.putChapter(1, entry)
+        old.chapters.put(1, entry)
         old.putToc(2, listOf(novel))
-        assertSame(entry, caches.current().getChapter(1))
+        assertSame(entry, caches.current().chapters[1])
         generation++
         val next = caches.current()
-        old.putChapter(3, entry)
-        assertNull(next.getChapter(1))
-        assertNull(next.getChapter(3))
+        old.chapters.put(3, entry)
+        assertNull(next.chapters[1])
+        assertNull(next.chapters[3])
         assertNull(next.getToc(2))
         generation++
         assertNotSame(old, caches.current())
@@ -31,15 +32,15 @@ class ReaderChapterCacheTest {
     @Test fun expiredWebSessionDropsCachedImagesAndCannotReplaceNewerPreload() {
         var version = 1
         val cache = ReaderSessionCaches { 1L }.current()
-        cache.putChapter(1, entry) { version == 1 }
-        cache.putChapter(2, entry)
+        cache.chapters.put(1, entry) { version == 1 }
+        cache.chapters.put(2, entry)
         version++
-        assertNull(cache.getChapter(1))
-        assertSame(entry, cache.getChapter(2))
+        assertNull(cache.chapters[1])
+        assertSame(entry, cache.chapters[2])
         val fresh = entry.copy(document = NovelDocument(emptyList(), "第二版"))
-        cache.putChapter(1, fresh) { version == 2 }
-        cache.putChapter(1, entry) { version == 1 }
-        assertSame(fresh, cache.getChapter(1))
+        cache.chapters.put(1, fresh) { version == 2 }
+        cache.chapters.put(1, entry) { version == 1 }
+        assertSame(fresh, cache.chapters[1])
     }
 
     @Test fun seriesEvictionKeepsRecentlyReadDirectory() {

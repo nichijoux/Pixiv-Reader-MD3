@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.common
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
 enum class MessageType { INFO, SUCCESS, ERROR }
@@ -25,6 +29,31 @@ suspend fun runNotified(
         throw e
     } catch (e: Exception) {
         if (current()) onFailure(e)
+    }
+}
+
+// 点击时就抢占提交权。切换目标后，旧请求的回执不能释放新目标的忙碌状态。
+fun <S> MutableStateFlow<S>.launchChange(
+    scope: CoroutineScope,
+    from: S,
+    pending: S,
+    success: S,
+    current: () -> Boolean,
+    finish: suspend (Result<Unit>) -> Unit,
+    change: suspend () -> Unit,
+) {
+    if (!scope.isActive || !current() || !compareAndSet(from, pending)) return
+    scope.launch {
+        val result = try {
+            if (!current()) return@launch
+            Result.success(change())
+        } catch (e: CancellationException) {
+            if (current()) compareAndSet(pending, from)
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        if (current() && compareAndSet(pending, if (result.isSuccess) success else from)) finish(result)
     }
 }
 

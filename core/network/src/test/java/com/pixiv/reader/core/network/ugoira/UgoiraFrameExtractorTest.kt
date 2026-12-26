@@ -22,7 +22,7 @@ class UgoiraFrameExtractorTest {
             val zip = temporary.newFile().apply { writeBytes(DownloadSamples.archive(names)) }
             val directory = temporary.newFolder()
             assertTrue(names.toString(), runCatching {
-                UgoiraFrameExtractor.unzip(zip, directory, names.map { GifFrame(it, 30) })
+                unzip(zip, directory, names.map { GifFrame(it, 30) })
             }.isFailure)
             assertTrue(directory.listFiles()!!.isEmpty())
         }
@@ -30,7 +30,7 @@ class UgoiraFrameExtractorTest {
 
     @Test fun sharedFramesArePlayedInMetadataOrderWithRepeats() {
         val zip = temporary.newFile().apply { writeBytes(DownloadSamples.archive()) }
-        val frames = UgoiraFrameExtractor.unzip(zip, temporary.newFolder(),
+        val frames = unzip(zip, temporary.newFolder(),
             DownloadSamples.frameTimes.map { (file, delay) -> GifFrame(file, delay) })
         assertEquals(DownloadSamples.frameBytes, frames.map { it.file.readBytes().single().toInt() })
         assertEquals(DownloadSamples.frameTimes, frames.map { it.file.name to it.delayMs })
@@ -41,7 +41,7 @@ class UgoiraFrameExtractorTest {
         val source = zip(DownloadSamples.interrupted)
         var checks = 0
         val result = runCatching {
-            UgoiraFrameExtractor.unzip(source, dir, listOf(GifFrame(NAME, 50))) {
+            unzip(source, dir, listOf(GifFrame(NAME, 50))) {
                 if (++checks == 6) throw kotlinx.coroutines.CancellationException()
             }
         }
@@ -57,7 +57,7 @@ class UgoiraFrameExtractorTest {
         assertEquals("preview", metadata.archiveUrl(highQuality = false))
         assertEquals("preview", metadata.copy(zip_urls = com.pixiv.api.model.ZipUrls("preview", " ")).archiveUrl(true))
         val source = zip(byteArrayOf(1))
-        val frames = UgoiraFrameExtractor.unzip(source, temporary.newFolder(), listOf(
+        val frames = unzip(source, temporary.newFolder(), listOf(
             GifFrame(NAME), GifFrame(NAME, -3), GifFrame(NAME, Int.MAX_VALUE),
         ))
         assertEquals(listOf(80, 10, 60_000), frames.map { it.delayMs })
@@ -73,7 +73,7 @@ class UgoiraFrameExtractorTest {
             val dir = temporary.newFolder()
             val frame = File(dir, NAME).apply { writeBytes(bad) }
 
-            val result = UgoiraFrameExtractor.unzip(zip, dir, listOf(GifFrame(NAME, 80)))
+            val result = unzip(zip, dir, listOf(GifFrame(NAME, 80)))
 
             assertArrayEquals(content, frame.readBytes())
             assertEquals(listOf(UgoiraFrame(frame, 80)), result)
@@ -90,7 +90,7 @@ class UgoiraFrameExtractorTest {
         assertTrue(frame.setLastModified(1_234_000L))
         val timestamp = frame.lastModified()
 
-        UgoiraFrameExtractor.unzip(zip, dir, listOf(GifFrame(NAME, 80)))
+        unzip(zip, dir, listOf(GifFrame(NAME, 80)))
 
         assertEquals(timestamp, frame.lastModified())
         assertArrayEquals(content, frame.readBytes())
@@ -106,7 +106,7 @@ class UgoiraFrameExtractorTest {
         val offset = 30 + littleEndianShort(bytes, 26) + littleEndianShort(bytes, 28)
         bytes[offset] = (bytes[offset].toInt() xor 1).toByte()
         zip.writeBytes(bytes)
-        val result = runCatching { UgoiraFrameExtractor.unzip(zip, dir, listOf(GifFrame(NAME, 80))) }
+        val result = runCatching { unzip(zip, dir, listOf(GifFrame(NAME, 80))) }
         assertTrue(result.exceptionOrNull() is IOException)
         assertArrayEquals(content, frame.readBytes())
         assertNoTemporaryFrames(dir)
@@ -124,7 +124,7 @@ class UgoiraFrameExtractorTest {
         val dir = temporary.newFolder()
 
         try {
-            UgoiraFrameExtractor.unzip(zip, dir, listOf(GifFrame(NAME, 80)))
+            unzip(zip, dir, listOf(GifFrame(NAME, 80)))
             fail("corrupt zip must fail")
         } catch (_: IOException) {
             assertFalse(File(dir, NAME).exists())
@@ -139,7 +139,7 @@ class UgoiraFrameExtractorTest {
         File(dir, NAME).writeBytes(byteArrayOf(1))
 
         try {
-            UgoiraFrameExtractor.unzip(zip, dir, listOf(GifFrame(NAME, 80)))
+            unzip(zip, dir, listOf(GifFrame(NAME, 80)))
             fail("missing frame must fail")
         } catch (_: IOException) {
             assertNoTemporaryFrames(dir)
@@ -152,7 +152,7 @@ class UgoiraFrameExtractorTest {
         val zip = zip(content, "nested/$NAME")
         val dir = temporary.newFolder()
 
-        val frames = UgoiraFrameExtractor.unzip(
+        val frames = unzip(
             zip, dir, listOf(GifFrame(null, 20), GifFrame("nested/$NAME", 1)),
         )
 
@@ -162,6 +162,9 @@ class UgoiraFrameExtractorTest {
         assertArrayEquals(content, frames.single().file.readBytes())
         assertNoTemporaryFrames(dir)
     }
+
+    private fun unzip(zip: File, dir: File, frames: List<GifFrame>, active: () -> Unit = {}) =
+        UgoiraFrameExtractor.unzip(zip, dir, frames.animationFrames(), active)
 
     private fun zip(content: ByteArray, entryName: String = NAME): File = temporary.newFile().apply {
         ZipOutputStream(outputStream()).use { output ->

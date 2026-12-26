@@ -1,32 +1,35 @@
 package com.pixiv.reader.core.ui.component.detail
 
-import com.pixiv.reader.core.ui.component.list.PagedUiState
-import com.pixiv.reader.shared.Work
-import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import com.pixiv.reader.core.network.ugoira.UgoiraLoader
+import com.pixiv.reader.core.ui.component.image.UgoiraPlayback
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.pixiv.reader.core.common.format.formatCount
+import com.pixiv.reader.core.common.model.PageSnapshot
+import com.pixiv.reader.core.detail.state.DetailSnapshot
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.api.model.Illust
-import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.parse.ImageReverseSearch
-import com.pixiv.reader.core.network.model.IllustPageInfo
-import com.pixiv.reader.core.network.ugoira.UgoiraFrame
-import com.pixiv.reader.core.network.ugoira.UgoiraState
-import com.pixiv.reader.core.ui.R
 import com.pixiv.reader.core.ui.component.actions.LocalContentFilter
 import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.ui.component.card.IllustCard
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.common.model.cardCoverUrl
-import com.pixiv.reader.core.common.config.coverAspectRatio
 
 /** 通用以图搜图菜单项（SauceNAO / Ascii2D），供作品详情与全屏查看器复用。 */
 @Composable
@@ -43,93 +46,63 @@ fun ReverseSearchMenuItems(
     }
 }
 
-/**
- * 传入 [seed] 时即使 [pages] 为空也先渲染 pager 占位，确保 hero 共享元素自进入详情起由单一容器独占；
- * 需同时传 [heroIllustId] 在 [illust] 到达前锚定共享元素 key。
- */
 @Composable
 fun IllustDetailContent(
-    illust: Illust?,
-    pages: List<IllustPageInfo>,
-    ugoiraState: UgoiraState<List<UgoiraFrame>>,
-    relatedItems: List<Illust>,
-    modifier: Modifier = Modifier,
+    state: DetailSnapshot<Illust>,
+    controls: DetailControls,
+    ugoiraLoader: UgoiraLoader?,
+    related: PageSnapshot<Illust>,
     strings: IllustDetailStrings = defaultIllustDetailStrings(),
-    onPageChange: (Int) -> Unit = {},
     onOpenViewer: (Int) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenIllust: (Long) -> Unit,
     onSearchTag: (String) -> Unit,
-    isAuthorFollowed: Boolean,
-    isAuthorFollowing: Boolean,
-    onToggleFollowAuthor: () -> Unit,
-    isBookmarked: Boolean,
-    isBookmarking: Boolean,
-    onToggleBookmark: () -> Unit,
-    onBookmarkLongClick: (() -> Unit)? = null,
     onDownload: () -> Unit,
     onOpenComments: () -> Unit,
-    expandableIntro: Boolean = true,
-    showPaneActions: Boolean = true,
-    isPrivateBookmark: Boolean = false,
-    seriesWatchlistState: ToggleUiState = ToggleUiState.OFF,
-    onToggleWatchlist: (() -> Unit)? = null,
-    onOpenNovel: (Long) -> Unit = LocalCaptionLinks.current.openNovel,
+    onOpenBookmarkUsers: (() -> Unit)? = null,
     seed: HeroSeed? = null,
-    heroIllustId: Long? = null,
-    bottomContentPadding: Dp = 0.dp,
-    relatedIsLoading: Boolean = false,
-    relatedIsLoadingMore: Boolean = false,
-    relatedHasMore: Boolean = false,
-    relatedError: String? = null,
+    paging: IllustDetailPagingState = rememberIllustDetailPagingState(state.pages.size),
+    inline: Boolean = true,
+    padding: Dp = 0.dp,
+    error: String? = null,
+    onRetry: () -> Unit = {},
     onLoadMoreRelated: () -> Unit = {},
     onRetryRelated: () -> Unit = {},
     onToggleRelatedFavorite: ((Long, Boolean) -> Unit)? = null,
-    onOpenBookmarkUsers: (() -> Unit)? = null,
-    pagingState: IllustDetailPagingState? = null,
-    projected: Work? = null,
 ) {
-    val currentIllustId = illust?.id ?: heroIllustId ?: 0L
-    val contentFilter = LocalContentFilter.current
-    // 过滤当前作品自身与全局内容过滤规则（R-18 / AI），防止后端偶发回传同 ID 导致 SharedTransition 同 key 冲突
-    val filteredRelated = remember(relatedItems, currentIllustId, contentFilter) {
-        relatedItems.filter { item ->
-            (currentIllustId <= 0L || item.id != currentIllustId) && contentFilter.accepts(item)
-        }
-    }
-    val paging = pagingState ?: rememberIllustDetailPagingState(pages.size)
+    val context = LocalContext.current
+    val filter = LocalContentFilter.current
+    var failedAnimation by remember(state.id, state.source) { mutableStateOf(false) }
     ArtworkContent(
-        id = currentIllustId, loaded = illust != null, animated = illust?.isGif() == true,
-        hasPager = pages.isNotEmpty() || seed != null, seed = seed, strings = strings, paging = paging,
-        related = PagedUiState(filteredRelated, relatedIsLoading, relatedIsLoadingMore, relatedHasMore, relatedError),
-        relatedId = Illust::id, isAnimated = Illust::isGif, onRetryRelated = onRetryRelated,
-        onLoadMoreRelated = onLoadMoreRelated, inline = showPaneActions,
-        bookmarked = isBookmarked, bookmarking = isBookmarking, privateOnly = isPrivateBookmark,
-        watch = seriesWatchlistState, onWatch = onToggleWatchlist?.takeIf { (illust?.series?.id ?: 0L) > 0L },
-        onBookmark = onToggleBookmark, onEdit = onBookmarkLongClick, onDownload = onDownload,
-        onOpenViewer = onOpenViewer, onComments = onOpenComments, modifier = modifier,
-        hiddenCount = if (contentFilter.isActive) relatedItems.size else 0, padding = bottomContentPadding,
-        pager = { doubleTap ->
-            IllustPagePager(
-                pages = pages, ugoiraState = ugoiraState, onPageChange = onPageChange, onOpenViewer = onOpenViewer,
-                strings = strings, illustId = illust?.id ?: heroIllustId, seed = seed, state = paging.pagerState,
-                placeholderUrl = illust?.cardCoverUrl(LocalIllustDisplayConfig.current.thumbQuality),
-                fallbackRatio = illust?.let { coverAspectRatio(it.width, it.height) },
-                onDoubleTapFavorite = doubleTap,
+        state, controls, seed, strings, related, Illust::id, Illust::isGif, onRetryRelated, onLoadMoreRelated,
+        onRetry, onDownload, onOpenViewer, onOpenComments, onOpenUser, onSearchTag, onOpenIllust, onOpenBookmarkUsers,
+        count = { formatCount(it.toLong()) }, inline = inline, paging = paging, padding = padding,
+        visible = if (filter.isActive) filter::accepts else null, error = error,
+        placeholder = state.source?.cardCoverUrl(LocalIllustDisplayConfig.current.thumbQuality),
+        image = { url, loaded, failed ->
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url).precision(Precision.INEXACT).build()
+            }
+            AsyncImage(
+                model = request, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                onSuccess = { image ->
+                    val drawable = image.result.drawable
+                    loaded(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                },
+                onError = { failed() },
             )
         },
-        info = { actions ->
-            IllustInfoSection(
-                illust, strings, onOpenUser, onSearchTag, isAuthorFollowed, isAuthorFollowing, onToggleFollowAuthor,
-                actions, expandableIntro, onOpenIllust, onOpenNovel, onOpenBookmarkUsers, projected,
+        animation = if (ugoiraLoader == null || failedAnimation) null else ({ width ->
+            UgoiraPlayback(
+                ugoiraLoader, state.id, Modifier.fillMaxSize(), with(LocalDensity.current) { width.roundToPx() },
+                onFailure = { failedAnimation = true },
             )
-        },
-        card = { related, cardModifier ->
-            IllustCard(
-                illust = related, onClick = { onOpenIllust(related.id) }, browseItems = { filteredRelated },
-                onToggleFavorite = onToggleRelatedFavorite?.let { cb -> { fav -> cb(related.id, fav) } },
-                onOpenAuthor = { related.user?.id?.let(onOpenUser) }, modifier = cardModifier,
-            )
-        },
-    )
+        }),
+    ) { item, rows, modifier ->
+        IllustCard(
+            item, { onOpenIllust(item.id) }, modifier, browseItems = { rows },
+            onToggleFavorite = onToggleRelatedFavorite?.let { cb -> { fav -> cb(item.id, fav) } },
+            onOpenAuthor = { item.user?.id?.let(onOpenUser) },
+        )
+    }
 }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop.network
 
+import com.pixiv.reader.core.network.model.detailWork
 import com.pixiv.reader.core.common.model.userRequest
 import com.pixiv.reader.core.network.search.searchEntries
 import com.pixiv.reader.core.common.model.PageBatch
@@ -20,8 +21,7 @@ import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.UserPreview
 import com.pixiv.reader.core.common.config.NovelChannel
-import com.pixiv.reader.core.network.ugoira.animationFrames
-import com.pixiv.reader.core.network.ugoira.archiveUrl
+import com.pixiv.reader.core.network.ugoira.animationInfo
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.network.feed.mangaSeriesPage
 import com.pixiv.reader.core.network.feed.novelSeriesPage
@@ -156,8 +156,8 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
 
     override suspend fun detail(work: Work) = request {
         when {
-            work.isNovel -> requireNotNull(api.novelDetail(work.id)).let { it.work().copy(captionHtml = it.caption) }
-            work.isImage -> requireNotNull(api.artworkDetail(work.id)).let { it.work().copy(captionHtml = it.caption) }
+            work.isNovel -> requireNotNull(api.novelDetail(work.id)).detailWork()
+            work.isImage -> requireNotNull(api.artworkDetail(work.id)).detailWork()
             work.kind == Kind.USER -> api.userProfile(work.id).profileWork() ?: throw NoSuchElementException()
             else -> work
         }
@@ -222,9 +222,6 @@ internal class DesktopCatalog(private val connection: () -> DesktopConnection) :
         api.deleteComment(if (novel) "novel" else "illust", commentId)
     }
 
-    override suspend fun animation(id: Long): AnimationInfo {
-        val meta = requireNotNull(request { api.getUgoiraMetadata(id) }.ugoira_metadata)
-        val zip = requireNotNull(meta.archiveUrl(highQuality = true))
-        return AnimationInfo(zip, meta.frames.orEmpty().animationFrames())
-    }
+    override suspend fun animation(id: Long) =
+        requireNotNull(request { api.getUgoiraMetadata(id) }.ugoira_metadata).animationInfo(highQuality = true)
 }

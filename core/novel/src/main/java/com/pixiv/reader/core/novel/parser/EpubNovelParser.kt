@@ -4,7 +4,6 @@ import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.core.novel.model.assignCharRanges
 import com.pixiv.reader.core.novel.model.buildFullText
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CancellationException
 import java.net.URLDecoder
@@ -41,17 +40,7 @@ object EpubNovelParser {
             val entry = zip.getEntry(path) ?: return null
             require(entry.size <= remaining)
             return zip.getInputStream(entry).use { input ->
-                val result = ByteArrayOutputStream()
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    checkActive()
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    remaining -= count
-                    require(remaining >= 0)
-                    result.write(buffer, 0, count)
-                }
-                result.toByteArray()
+                input.documentBytes(remaining, checkActive).also { remaining -= it.size }
             }
         }
     }

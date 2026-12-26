@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.common.media
 
+import com.pixiv.reader.core.common.download.ImageActions
+import com.pixiv.reader.core.common.download.DownloadTarget
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -14,6 +16,40 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 
 class ImageRequestsTest {
+    @Test fun imageCommandsKeepThePageAndDiscardLateReceiptsAcrossSessions() = runTest {
+        val target = CompletableDeferred<DownloadTarget>()
+        val pending = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var current = true
+        val actions = ImageActions<String>(
+            this, { current },
+            submit = { source, request, count ->
+                assertEquals("before", source)
+                assertEquals(4, count)
+                target.complete(request)
+                finish.await()
+                true
+            },
+            queued = { _, _ -> error("旧下载回执") },
+            failed = { throw it },
+        )
+        actions.download("before", 17, 4, page = 2)
+        actions.wallpaper(
+            "url", apply = { _, valid ->
+                pending.complete(Unit)
+                finish.await()
+                assertTrue(!valid())
+                false
+            },
+            success = { error("旧壁纸回执") }, failure = { throw it },
+        )
+        assertEquals(DownloadTarget("illust", 17, "", "page:2"), target.await())
+        pending.await()
+        current = false
+        finish.complete(Unit)
+        actions.download("after", 17, 4)
+    }
+
     @Test fun staticMasterAndSignedAddressesHaveDifferentStorageRights() {
         val url = "https://i.pximg.net/c/540x540_70/img-master/img/p0_master1200.jpg"
         assertEquals(ImageCache.PREVIEW, imageCache(url))

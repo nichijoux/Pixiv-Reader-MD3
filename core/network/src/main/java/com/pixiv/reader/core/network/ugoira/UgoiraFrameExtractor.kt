@@ -1,6 +1,6 @@
 package com.pixiv.reader.core.network.ugoira
 
-import com.pixiv.api.model.GifFrame
+import com.pixiv.reader.core.common.media.AnimationFrame
 import com.pixiv.reader.core.common.media.FrameEntries
 import com.pixiv.reader.core.common.media.FrameManifest
 import com.pixiv.reader.core.common.media.readArchive
@@ -17,29 +17,18 @@ object UgoiraFrameExtractor {
     fun unzip(
         zip: File,
         destDir: File,
-        frames: List<GifFrame>,
+        frames: List<AnimationFrame>,
         active: () -> Unit = {},
     ): List<UgoiraFrame> {
         active()
-        val manifest = FrameManifest(frames.animationFrames())
+        val manifest = FrameManifest(frames)
         val archive = FrameEntries(manifest, zip.length(), active)
         archive.readArchive(zip) { entry, input ->
             val out = File(destDir, entry.name.substringAfterLast('/'))
             // 已缓存的帧不能代替对本次压缩包的校验。
             if (matchesEntry(out, entry, active)) return@readArchive archive.copy(entry, input, null)
-            val temporary = File.createTempFile("frame-", ".part", destDir)
-            try {
-                temporary.outputStream().use { output -> archive.copy(entry, input, output) }
-                active()
-                try {
-                    Files.move(temporary.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                } catch (_: AtomicMoveNotSupportedException) {
-                    Files.move(temporary.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                }
-                out.length()
-            } finally {
-                temporary.delete()
-            }
+            out.publishCache("frame-", active) { output -> archive.copy(entry, input, output) }
+            out.length()
         }
         return manifest.frames.map {
             UgoiraFrame(File(destDir, it.file.substringAfterLast('/')), it.durationMillis)
@@ -59,5 +48,20 @@ object UgoiraFrameExtractor {
             }
         }
         return crc.value == entry.crc
+    }
+}
+
+internal inline fun File.publishCache(prefix: String, active: () -> Unit, write: (java.io.OutputStream) -> Unit) {
+    val temporary = File.createTempFile(prefix, ".part", parentFile)
+    try {
+        temporary.outputStream().use(write)
+        active()
+        try {
+            Files.move(temporary.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(temporary.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    } finally {
+        temporary.delete()
     }
 }

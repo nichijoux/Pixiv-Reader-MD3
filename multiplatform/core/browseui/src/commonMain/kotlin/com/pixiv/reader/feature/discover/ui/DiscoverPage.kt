@@ -39,7 +39,7 @@ fun <T> DiscoverPage(
     parseLink: (String) -> PixivLink?,
     onSearch: (String) -> Unit,
     pages: PageActions,
-    openWork: (Work) -> Unit = { pages.navigate(Destination.Detail(it)) },
+    openWork: (Work) -> Unit = pages::openWork,
     fieldModifier: Modifier = Modifier,
     onEdit: () -> Unit = {},
     onApply: (SearchFilters) -> Unit = { session.applyFilters(it, submitDraft = true) },

@@ -1,5 +1,11 @@
 package com.pixiv.reader.core.ui.component.image
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.fillMaxSize
+import com.pixiv.reader.core.network.ugoira.UgoiraLoader
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.graphics.Bitmap
 import com.pixiv.reader.shared.design.Frames
 import androidx.compose.ui.graphics.ImageBitmap
@@ -13,45 +19,41 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.pixiv.reader.core.common.media.ANIMATION_FRAME_PIXELS
-import com.pixiv.reader.core.network.ugoira.UgoiraFrame
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun UgoiraPlayer(
-    frames: List<UgoiraFrame>,
-    modifier: Modifier = Modifier,
-    maxDecodeSize: Int? = null,
-    contentScale: ContentScale = ContentScale.Fit,
-    loadingContent: (@Composable () -> Unit)? = null,
-) {
-    UgoiraPlayback(frames, modifier, maxDecodeSize, contentScale, loadingContent, load = { frames })
-}
-
-@Composable
 fun UgoiraPlayback(
-    key: Any,
+    loader: UgoiraLoader,
+    illustId: Long,
     modifier: Modifier,
     maxDecodeSize: Int? = null,
-    contentScale: ContentScale = ContentScale.Fit,
-    loading: (@Composable () -> Unit)? = null,
+    card: Boolean = false,
+    loading: @Composable (Float?) -> Unit = { it?.let { value -> UgoiraProgress(value, Modifier.fillMaxSize(), card) } },
     failed: @Composable (retry: () -> Unit) -> Unit = {},
     onFailure: (Exception) -> Unit = {},
-    load: suspend () -> List<UgoiraFrame>?,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val key = remember(loader, illustId, maxDecodeSize, lifecycle) { Any() }
+    val progress = remember(key) { MutableStateFlow<Float?>(null) }
     AnimationPlayer(
-        key = remember(key, maxDecodeSize, lifecycle) { Any() },
+        key = key,
         playing = true,
         modifier = modifier,
-        contentScale = contentScale,
+        contentScale = if (card) ContentScale.Crop else ContentScale.Fit,
         whileVisible = { play -> lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { play() } },
-        loading = loading,
+        loading = {
+            val value by progress.collectAsState()
+            loading(value)
+        },
         failed = failed,
         onFailure = onFailure,
         load = {
-            val frames = requireNotNull(load())
+            // 快速滑过卡片时不请求压缩包。加载由播放器持有，切换作品后旧帧不能更新新页。
+            if (card) delay(250L)
+            progress.value = 0f
+            val frames = requireNotNull(loader.prepare(illustId) { progress.value = it })
             object : Frames {
                 override val count = frames.size
                 override fun duration(index: Int) = frames[index].delayMs

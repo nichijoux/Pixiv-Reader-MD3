@@ -111,6 +111,15 @@ open class PageActions(val navigate: (Destination) -> Unit) {
     fun openDetail(id: Long, kind: Kind) {
         if (id > 0) navigate(detailPage(id, kind))
     }
+    fun openWork(item: Work) {
+        when (item.kind) {
+            Kind.SERIES -> if (item.novelSeries) openSeries(item.id) else openMangaSeries(item.id)
+            Kind.COMIC -> openComicWork(item.id)
+            Kind.FANBOX -> openFanboxPost(item.id.toString())
+            else -> navigate(Destination.Detail(item))
+        }
+    }
+
     fun openIllust(id: Long) = openDetail(id, Kind.ILLUST)
     fun openNovel(id: Long) = openDetail(id, Kind.NOVEL)
     fun openUser(id: Long) = openDetail(id, Kind.USER)

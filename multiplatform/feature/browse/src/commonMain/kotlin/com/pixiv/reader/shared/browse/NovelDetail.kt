@@ -26,7 +26,6 @@ internal fun NovelDetail(
     onRelated: ((Work) -> Unit)?,
     onSeries: ((Work) -> Unit)?,
     onClose: () -> Unit,
-    onDownload: () -> Unit,
     onComments: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -43,18 +42,19 @@ internal fun NovelDetail(
         onRetry = onRetry, onBack = onClose.takeIf { onRelated == null },
         onOpenNovel = { id ->
             val chapter = state.series?.preview?.firstOrNull { it.id == id }
-            if (chapter == null) app.openDetail(id, Kind.NOVEL)
-            else if (id != work.id) onRelated?.invoke(chapter) ?: app.navigate(Destination.Detail(chapter))
+            if (chapter == null) app.openNovel(id)
+            else if (id != work.id) onRelated?.invoke(chapter) ?: app.openWork(chapter)
         },
         onOpenReader = { app.navigate(Destination.Reader(it, title = work.title)) },
-        onOpenUser = { app.openDetail(it, Kind.USER) },
+        onOpenUser = app::openUser,
         onOpenSeries = { id ->
-            if (onSeries == null) app.navigate(Destination.Listing(Query(Feed.SERIES, id = id)))
+            if (onSeries == null) app.openSeries(id)
             else onSeries(Work(id, Kind.SERIES, work.seriesTitle.orEmpty(), work.creator, novelSeries = true))
         },
-        onOpenIllust = { app.openDetail(it, Kind.ILLUST) }, onOpenUrl = app::openCaptionLink,
-        onSearchTag = { app.navigate(Destination.Listing(Query(Feed.SEARCH_NOVELS, text = it))) },
-        onDownload = onDownload, onDownloadLongClick = { download = true }, onComments = onComments,
+        onOpenIllust = app::openIllust, onOpenUrl = app::openCaptionLink,
+        onSearchTag = app::searchNovelTag,
+        download = { dismiss -> NovelExportSheet(work, exports, seriesPage = false, close = dismiss) },
+        onDownloadLongClick = { download = true }, onComments = onComments,
         count = app.actions::count, list = list, menu = Modifier.contextMenu(state.work != null) { menu.show(work, work, work.bookmarked) },
         image = { url, title, transparent ->
             PixivImage(url, Modifier.fillMaxSize(), title, ContentScale.Crop, transparent = transparent)

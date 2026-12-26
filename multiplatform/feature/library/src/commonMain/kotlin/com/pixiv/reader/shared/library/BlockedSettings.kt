@@ -21,16 +21,11 @@ internal fun BlockedSettings(saved: Preferences) {
             )
         }
     }
-    fun open(id: Long, kind: Kind) {
-        app.navigate(Destination.Detail(Work(id, kind, "", Creator(if (kind == Kind.USER) id else 0, ""))))
-    }
     BlockedLayout(
         session = session,
         local = remember(saved) { saved.localFilters() },
         filterSpamComments = saved.spamFilter,
         onBack = app.back,
-        onOpenUser = { open(it, Kind.USER) },
-        onOpenIllust = { open(it, Kind.ILLUST) },
-        onOpenNovel = { open(it, Kind.NOVEL) },
+        onOpenUser = app::openUser, onOpenIllust = app::openIllust, onOpenNovel = app::openNovel,
     )
 }

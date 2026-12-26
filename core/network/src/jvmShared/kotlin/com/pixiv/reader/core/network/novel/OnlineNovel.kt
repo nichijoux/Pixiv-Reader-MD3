@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.network.novel
 
+import com.pixiv.reader.core.novel.util.ChapterCache
+import kotlinx.coroutines.currentCoroutineContext
 import com.pixiv.api.model.Novel
 import com.pixiv.api.network.AppApi
 import com.pixiv.api.network.PixivWebApi
@@ -12,12 +14,28 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.ResponseBody
 
-data class LoadedNovel(val novel: Novel?, val document: NovelDocument, val current: () -> Boolean)
+data class LoadedNovel(val novel: Novel?, val document: NovelDocument, val current: () -> Boolean) {
+    val book by lazy {
+        Book(
+            novel?.title.orEmpty(), novel?.user?.name.orEmpty(), document, novel?.series?.id,
+            novel?.image_urls?.medium ?: novel?.image_urls?.square_medium, novel?.work(),
+        )
+    }
+}
 
-fun Novel?.book(document: NovelDocument) = Book(
-    this?.title.orEmpty(), this?.user?.name.orEmpty(), document, this?.series?.id,
-    this?.image_urls?.medium ?: this?.image_urls?.square_medium, this?.work(),
-)
+// 预读保留原文。显示转换可能跨过站点会话变更，转换后的副本不回写章节缓存。
+suspend fun ChapterCache<LoadedNovel>.readBook(
+    id: Long,
+    display: suspend (Book) -> Book = { it },
+    fetch: suspend (Long) -> LoadedNovel?,
+): Book? {
+    require(id > 0)
+    val chapter = load(id, { it.current() }, fetch) ?: return null
+    val book = display(chapter.book)
+    currentCoroutineContext().ensureActive()
+    check(chapter.current())
+    return book
+}
 
 // 图片缺失不阻塞正文。只有用过站点接口的章节需要随网页 Cookie 一起失效。
 internal suspend fun AppApi.readOnlineNovel(

@@ -1,5 +1,6 @@
 package com.pixiv.reader.shared.browse
 
+import com.pixiv.reader.core.network.novel.SeriesSelection
 import com.pixiv.reader.core.common.model.SeriesSession
 import com.pixiv.reader.core.common.model.SeriesBatch
 import com.pixiv.reader.core.network.novel.ChapterDirectory
@@ -61,7 +62,7 @@ internal fun NovelSeriesScreen(state: BrowseState, onOpenChapter: ((Work) -> Uni
                 }
             },
         ) { row, modifier ->
-            FeedCard(row, prefs, false, null, onOpenChapter ?: { app.navigate(Destination.Detail(it)) }, modifier)
+            FeedCard(row, prefs, false, null, onOpenChapter ?: app::openWork, modifier)
         }
     }
 }
@@ -98,15 +99,18 @@ internal fun NovelExportSheet(
                 PartialChapter(chapter.id, chapter.title, chapter.wordCount.takeIf { it > 0 }?.let(app.actions::count))
             },
             onFormat = { format, selection ->
-                val suffix = format.extension
-                app.runTask {
-                    if (selection == null) app.downloads.enqueue(work, suffix)
-                    else app.downloads.enqueueSeries(work, suffix, selection.chapters, selection.whole)
-                    app.message(Res.string.desktop_queue_added)
-                }
+                app.enqueueBook(work, format.extension, selection)
                 close()
             },
             onDismiss = close,
         )
+    }
+}
+
+internal fun AppUi.enqueueBook(work: Work, format: String, selection: SeriesSelection<Chapter>?) {
+    runTask {
+        if (selection == null) downloads.enqueue(work, format)
+        else downloads.enqueueSeries(work, format, selection.chapters, selection.whole)
+        message(Res.string.desktop_queue_added)
     }
 }

@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.novel.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,7 +44,7 @@ fun NovelDetailPage(
     onOpenUser: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
     onSearchTag: (String) -> Unit,
-    onDownload: () -> Unit,
+    download: @Composable (dismiss: () -> Unit) -> Unit,
     onComments: () -> Unit,
     count: (Int) -> String,
     image: @Composable (url: String?, title: String?, transparent: Boolean) -> Unit,
@@ -57,6 +58,7 @@ fun NovelDetailPage(
     val id = state.id
     val book = state.work
     val series = book?.seriesId
+    var exporting by rememberSaveable(id) { mutableStateOf(false) }
     val controller = rememberBottomBarAutoHideController()
     val style = LocalBottomNavBarStyle.current
     LaunchedEffect(id, style) { controller.show() }
@@ -107,7 +109,7 @@ fun NovelDetailPage(
             isBookmarking = controls.bookmarking,
             isWatchlisted = controls.watch.isOn, isWatchlisting = controls.watch.inFlight,
             downloading = exports.active, onBookmark = controls.bookmark, onBookmarkLongClick = controls.edit,
-            onWatchlist = controls.toggleWatch, onDownload = onDownload, onDownloadLongClick = onDownloadLongClick,
+            onWatchlist = controls.toggleWatch, onDownload = { exporting = true }, onDownloadLongClick = onDownloadLongClick,
             onComments = onComments, visible = controller.isVisible || LocalAppTourRevealState.current?.isVisible == true,
             style = style, modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -117,6 +119,7 @@ fun NovelDetailPage(
         val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         body(Spacing.lg + computeDetailActionBarBottomPadding(style) + inset)
     }
+    if (book != null && exporting) download { exporting = false }
 }
 
 @Composable

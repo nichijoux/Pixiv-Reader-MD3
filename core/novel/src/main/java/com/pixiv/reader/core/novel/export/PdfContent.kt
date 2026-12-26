@@ -2,7 +2,7 @@ package com.pixiv.reader.core.novel.export
 
 import com.pixiv.reader.core.novel.model.NovelBlock
 
-// 只统一章标题、硬换行、缺图与宽高边界。字号、引用样式、字形回退和换页由绘制端决定。
+// 图片按正文中的槽位逐一消费，跳过缺失项时不改变后续图片与章节的对应关系。
 fun ExportBook.forEachPdfBlock(
     images: List<ExportImage?>,
     checkActive: () -> Unit,

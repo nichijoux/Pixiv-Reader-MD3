@@ -293,6 +293,36 @@ class FileFormatsTest {
         out.toByteArray()
     }
 
+    @Test fun gifRetainsDesktopSizeTransparencyAndNearColorsAcrossPaletteChanges() = runBlocking {
+        fun png(color: (Int, Int) -> Int): ByteArray {
+            val image = BufferedImage(769, 32, BufferedImage.TYPE_INT_ARGB)
+            for (y in 0 until image.height) for (x in 0 until image.width) image.setRGB(x, y, color(x, y))
+            return ByteArrayOutputStream().use { ImageIO.write(image, "png", it); it.toByteArray() }
+        }
+        val near = png { x, _ -> if (x == 0) 0 else 0xff123450.toInt() + x % 2 }
+        val many = png { x, y -> if (x == 0) 0 else 0xff000000.toInt() or ((x * 7951 + y * 131071) and 0xffffff) }
+        val info = AnimationInfo("fixture", listOf(AnimationFrame("a.png", 40), AnimationFrame("b.png", 50)))
+        val sequence = AnimationArchive.decode(archive("a.png" to near, "b.png" to many), info)
+        val file = folder.newFile("palette.gif")
+        sequence.writeGif(file.toPath())
+        val reader = ImageIO.getImageReadersByFormatName("gif").next()
+        try {
+            ImageIO.createImageInputStream(file).use { input ->
+                reader.input = input
+                val first = reader.read(0)
+                assertEquals(769, first.width)
+                assertEquals(0, first.getRGB(0, 0) ushr 24)
+                assertEquals(0xff123451.toInt(), first.getRGB(1, 0))
+                assertEquals(0xff123450.toInt(), first.getRGB(2, 0))
+                val last = reader.read(1)
+                assertEquals(0, last.getRGB(0, 31) ushr 24)
+                assertEquals(255, last.getRGB(768, 31) ushr 24)
+            }
+        } finally {
+            reader.dispose()
+        }
+    }
+
     @Test fun gifLoopAndDelayUseTheCumulativeFrameTimeline() = runBlocking {
         val times = listOf(75, 15, 130)
         val info = AnimationInfo("fixture", times.mapIndexed { i, ms -> AnimationFrame("$i.png", ms) })

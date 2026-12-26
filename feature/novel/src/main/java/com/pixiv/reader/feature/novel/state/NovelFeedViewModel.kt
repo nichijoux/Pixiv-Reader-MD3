@@ -65,7 +65,8 @@ class NovelFeedViewModel @Inject constructor(
     val watchStates = favoriteActions.novelWatchlist
     val watchlist = PagedState<WatchlistSeries>(keySelector = { it.id })
 
-    private val pendingFavorites = mutableSetOf<Long>()
+    val controls = relationControls(favoriteActions)
+    val defaultPrivate get() = favoriteActions.defaultPrivate
 
     private val _watchlistInfos = MutableStateFlow<Map<Long, SeriesDetailInfo>>(emptyMap())
     val watchlistInfos: StateFlow<Map<Long, SeriesDetailInfo>> = _watchlistInfos.asStateFlow()
@@ -116,26 +117,4 @@ class NovelFeedViewModel @Inject constructor(
 
     /** 取真实落盘值而非 stateIn 占位（首帧定位用）。 */
     suspend fun loadDefaultTab() = NovelChannel.initial(userPreferences.novelDefaultTab.first().value)
-
-    fun toggleNovelFavorite(novelId: Long, nowFavorite: Boolean) {
-        if (!pendingFavorites.add(novelId)) return
-        viewModelScope.launch {
-            try {
-                favoriteActions.toggleNovelFavorite(novelId, nowFavorite)
-                    .onSuccess {
-                        sendMessage(UiMessage(if (nowFavorite) CoreR.string.core_msg_bookmarked else CoreR.string.core_msg_unbookmarked))
-                    }.onFailure {
-                        sendMessage(
-                            UiMessage(
-                                CoreR.string.core_msg_action_failed,
-                                listOf(it.message ?: ""),
-                                MessageType.ERROR,
-                            ),
-                        )
-                    }
-            } finally {
-                pendingFavorites.remove(novelId)
-            }
-        }
-    }
 }

@@ -108,9 +108,11 @@ fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFon
     val family = if (prefs.fontFamily == "custom" && font != null) rememberReaderFontFamily("custom", font)
         else LocalCjkFallback.current ?: rememberReaderFontFamily(prefs.fontFamily)
     val initialWatch by session.watched.collectAsState()
-    val watching = app.watchState(book.seriesId, novel = true, initial = initialWatch == true)
-    val online = !session.offline && route.id > 0L
-    val work = app.shown(book.work ?: Work(route.id, Kind.NOVEL, book.title, Creator(0, book.author), book.cover))
+    val work = session.onlineWork(book)?.let(app::shown)
+    val actions = app.controls.reading(
+        work, initialWatch, { app.library.preferences.value.privateFavorites }, session::online, requireWatchLookup = true,
+    )
+    val fontResult: suspend (Result<Unit>) -> Unit = { result -> result.onFailure { app.failure(it) } }
     Box(Modifier.fillMaxSize()) {
         key(session) {
             ReaderSurface(
@@ -118,8 +120,7 @@ fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFon
                 prefs = prefs,
                 family = family,
                 systemLanguage = androidx.compose.ui.text.intl.Locale.current.language,
-                bookmarked = work.bookmarked,
-                watched = watching.isOn.takeIf { online && initialWatch != null && !watching.inFlight },
+                bookmarked = actions.bookmarked, watched = actions.watching,
                 showHints = Tour.READER.visible(saved.seenTours),
                 onDismissHint = { app.completeTour(Tour.READER) },
                 onBack = app.back,
@@ -128,17 +129,16 @@ fun ReaderScreen(route: Destination.Reader, source: BookSource, fonts: ReaderFon
                     val image = Work(0, Kind.ILLUST, book.title, Creator(0, book.author), url, pages = listOf(url))
                     app.navigate(Destination.Viewer(image))
                 },
-                onOpenDetail = if (online) ({ app.navigate(Destination.Detail(work)) }) else null,
-                onBookmark = { app.bookmark(work, !work.bookmarked, app.library.preferences.value.privateFavorites) },
-                onWatch = { if (online) book.seriesId?.let { app.watch(it, novel = true, !watching.isOn) } },
+                onOpenDetail = work?.let { { app.openWork(it) } },
+                onBookmark = actions.bookmark, onWatch = actions.watch,
                 onImportFont = {
-                    app.runTask {
-                        font = fonts?.importFont() ?: return@runTask
+                    session.editFont(fontResult) {
+                        font = fonts?.importFont() ?: return@editFont
                         app.changePreferences { it.copy(fontFamily = "custom") }
                     }
                 },
                 onClearFont = {
-                    app.runTask {
+                    session.editFont(fontResult) {
                         fonts?.clearFont()
                         font = null
                         app.changePreferences { it.copy(fontFamily = "serif") }

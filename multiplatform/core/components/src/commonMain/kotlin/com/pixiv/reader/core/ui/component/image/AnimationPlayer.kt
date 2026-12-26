@@ -5,7 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.pixiv.reader.core.common.media.FramePlayback
-import com.pixiv.reader.core.network.ugoira.UgoiraState
+import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.shared.design.Frames
 import com.pixiv.reader.shared.design.localizedString
 import com.pixiv.reader.shared.resources.*
@@ -28,7 +28,7 @@ fun AnimationPlayer(
     onFailure: (Exception) -> Unit = {},
 ) {
     var attempt by remember(key) { mutableIntStateOf(0) }
-    var state by remember(key, attempt) { mutableStateOf<UgoiraState<ImageBitmap>>(UgoiraState.Loading()) }
+    var state by remember(key, attempt) { mutableStateOf<LoadState<ImageBitmap>>(LoadState.Loading) }
     val running by rememberUpdatedState(playing)
     val notify by rememberUpdatedState(onFailure)
     LaunchedEffect(key, attempt) {
@@ -41,7 +41,7 @@ fun AnimationPlayer(
                 // 暂停仅取消当前帧的预读；释放帧源前等待解码退出。
                 whileVisible {
                     snapshotFlow { running }.collectLatest { active ->
-                        playback.play(active, sequence::frame) { state = UgoiraState.Ready(it) }
+                        playback.play(active, sequence::frame) { state = LoadState.Content(it) }
                     }
                 }
             } finally {
@@ -49,12 +49,12 @@ fun AnimationPlayer(
             }
         } catch (e: Exception) {
             if (isActive) {
-                state = UgoiraState.Failed
+                state = LoadState.Error()
                 notify(e)
             }
             if (e is CancellationException) throw e
         }
     }
-    if (state is UgoiraState.Failed) failed { attempt++ }
-    else UgoiraFrameContent((state as? UgoiraState.Ready)?.value, modifier, contentScale, contentDescription, loading)
+    if (state is LoadState.Error) failed { attempt++ }
+    else UgoiraFrameContent((state as? LoadState.Content)?.data, modifier, contentScale, contentDescription, loading)
 }

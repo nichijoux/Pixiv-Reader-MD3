@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.ui.state
 
+import com.pixiv.reader.core.common.launchChange
+import com.pixiv.reader.core.common.launchToggle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.MessageType
@@ -32,17 +34,14 @@ class MessageViewModelTest {
         val saving = MutableStateFlow(false)
         var saves = 0
 
-        fun save(action: suspend () -> Result<Unit>) = runActionNotified(
-            saving, null, onSuccess = { saves++ }, isCurrent = { current }, action = action,
-        )
+        fun save(action: suspend () -> Result<Unit>) = saving.launchChange(
+            viewModelScope, from = false, pending = true, success = false, current = { current },
+            finish = { result -> result.onSuccess { saves++ }.onFailure { notifyFailure(it) } },
+        ) { action().getOrThrow() }
 
-        fun toggle(action: suspend (Boolean) -> Result<Unit>) = runToggle(
-            state,
-            addedRes = null,
-            removedRes = null,
-            isCurrent = { current },
-            action = action,
-        )
+        fun toggle(action: suspend (Boolean) -> Result<Unit>) = state.launchToggle(
+            viewModelScope, current = { current }, finish = { result -> result.onFailure { notifyFailure(it) } },
+        ) { action(it).getOrThrow() }
     }
 
     @Test

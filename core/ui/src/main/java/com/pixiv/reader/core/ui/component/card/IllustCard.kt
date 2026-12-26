@@ -15,7 +15,7 @@ import com.pixiv.reader.core.ui.component.actions.CardBlockRules
 import com.pixiv.reader.core.ui.component.actions.LocalCardActionsHost
 import com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
-import com.pixiv.reader.core.ui.component.image.UgoiraCardPlayer
+import com.pixiv.reader.core.ui.component.image.UgoiraPlayback
 
 /**
  * 封面按 `illust.width/height` 计算 `aspectRatio` 完整显示；无宽高时回退 [coverHeight] 固定高度 + Crop
@@ -65,11 +65,8 @@ fun IllustCard(
         download = download,
         animation = if (ugoiraLoader != null && illust.isGif()) {
             { maxDecodeSize ->
-                UgoiraCardPlayer(
-                    loader = ugoiraLoader,
-                    illustId = illust.id,
-                    maxDecodeSize = maxDecodeSize,
-                    modifier = Modifier.matchParentSize(),
+                UgoiraPlayback(
+                    ugoiraLoader, illust.id, Modifier.matchParentSize(), maxDecodeSize, card = true,
                 )
             }
         } else null,

@@ -14,7 +14,8 @@ import com.pixiv.reader.core.common.R as CoreR
 import com.pixiv.reader.core.common.config.IllustDisplayConfig
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
-import com.pixiv.reader.core.network.download.pendingImage
+import com.pixiv.reader.core.network.download.imageActions
+import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.common.config.Tour
 import com.pixiv.reader.core.common.LoadState
@@ -59,8 +60,8 @@ class ViewerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val illustrations: IllustRepository,
     private val session: SessionManager,
-    private val downloads: IllustDownloadLauncher,
-    private val ugoiraLoader: UgoiraLoader,
+    downloads: IllustDownloadLauncher,
+    internal val ugoiraLoader: UgoiraLoader,
     private val userPreferences: UserPreferences,
     private val favoriteActions: FavoriteActions,
     private val networkMonitor: NetworkMonitor,
@@ -153,8 +154,6 @@ class ViewerViewModel @Inject constructor(
         emptyList()
     }
 
-    internal suspend fun animation() = ugoiraLoader.prepare(illustId)
-
     internal fun animationFailed(error: Exception) {
         Log.w(TAG, "读取动图失败", error)
         trySendMessage(UiMessage(R.string.viewer_msg_ugoira_load_failed))
@@ -190,67 +189,39 @@ class ViewerViewModel @Inject constructor(
         }
     }
 
+    private val images = downloads.imageActions(
+        viewModelScope, session, ::sendMessage, R.string.viewer_msg_download_started, R.string.viewer_msg_ugoira_export_started,
+    )
+
     fun wallpaper(url: String) {
-        fun current() = session.snapshot().generation == ownerGeneration
-        if (!current()) return
-        viewModelScope.launch {
-            sendMessage(UiMessage(R.string.viewer_msg_wallpaper_setting))
-            try {
+        images.wallpaper(
+            url,
+            starting = { sendMessage(UiMessage(R.string.viewer_msg_wallpaper_setting)) },
+            apply = { image, valid ->
                 withContext(Dispatchers.IO) {
                     // 原始响应写到临时文件，避免压缩数据和解码位图同时占用堆内存。
                     val file = File.createTempFile("wallpaper_", ".img", context.cacheDir)
                     try {
-                        illustrations.saveImage(url, file)
-                        currentCoroutineContext().ensureActive()
-                        if (!setWallpaperFromFile(context, file, valid = ::current)) {
-                            if (!current()) throw CancellationException("Wallpaper account changed")
-                            error("Wallpaper unavailable")
-                        }
+                        illustrations.saveImage(image, file)
+                        setWallpaperFromFile(context, file, valid = valid)
                     } finally {
                         file.delete()
                     }
                 }
-                if (current()) sendMessage(UiMessage(R.string.viewer_msg_wallpaper_set))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!current()) return@launch
-                Log.w(TAG, "设置壁纸失败", e)
+            },
+            success = { sendMessage(UiMessage(R.string.viewer_msg_wallpaper_set)) },
+            failure = {
+                Log.w(TAG, "设置壁纸失败", it)
                 sendMessage(UiMessage(R.string.viewer_msg_wallpaper_failed_generic))
-            } catch (e: OutOfMemoryError) {
-                if (!current()) return@launch
-                Log.w(TAG, "壁纸解码内存不足", e)
-                sendMessage(UiMessage(R.string.viewer_msg_wallpaper_failed_generic))
-            }
-        }
+            },
+        )
     }
 
-    fun download(index: Int) {
+    fun download(work: Work, page: Int?, format: UgoiraExportFormat?) {
+        val item = illust?.takeIf { it.id == work.id } ?: return
         val pages = (_content.value as? LoadState.Content)?.data ?: return
-        if (index in pages.indices) enqueueDownload(index, pages.size)
-    }
-
-    fun downloadGif(format: UgoiraExportFormat) = enqueueDownload(animation = format)
-
-    private fun enqueueDownload(pageIndex: Int? = null, count: Int = 0, animation: UgoiraExportFormat? = null) {
-        val item = illust ?: return
-        if (session.snapshot().generation != ownerGeneration) return
-        val entry = pendingImage(illustId, item, animation, count)
-        val ownerUid = session.loggedInUid
-        viewModelScope.launch {
-            try {
-                val message = when {
-                    !downloads.enqueue(entry, ownerUid, pageIndex) -> CoreR.string.core_msg_batch_selected_all_done
-                    entry.targetType == "ugoira" -> R.string.viewer_msg_ugoira_export_started
-                    else -> R.string.viewer_msg_download_started
-                }
-                sendMessage(UiMessage(message))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
-            }
-        }
+        if (page != null && page !in pages.indices) return
+        images.download(item, work.id, if (format == null) pages.size else 0, page, format)
     }
 
     private companion object {

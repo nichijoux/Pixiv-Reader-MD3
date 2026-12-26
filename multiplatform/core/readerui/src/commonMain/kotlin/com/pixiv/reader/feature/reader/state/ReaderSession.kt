@@ -1,6 +1,10 @@
 package com.pixiv.reader.feature.reader.state
 
-import com.pixiv.reader.core.common.ToggleUiState
+import com.pixiv.reader.core.common.launchToggle
+import com.pixiv.reader.core.common.launchChange
+import com.pixiv.reader.shared.Work
+import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.network.novel.ChapterDirectory
@@ -55,11 +59,21 @@ class ReaderSession<T : Any>(
     private val _state = MutableStateFlow<ReaderLoadState>(ReaderLoadState.Loading)
     val state = _state.asStateFlow()
     val book get() = (_state.value as? ReaderLoadState.Ready)?.book
+    fun onlineWork(content: Book?): Work? {
+        if (offline || novelId <= 0 || content == null) return null
+        return content.work ?: Work(
+            novelId, Kind.NOVEL, content.title, Creator(0, content.author), content.cover, seriesId = content.seriesId,
+        )
+    }
+
+    fun online() = !offline && novelId > 0 && scope.isActive && current()
+
     private var loaded: Book? = null
     private var loading: Job? = null
     private var pending: Job? = null
     private var staged: (suspend () -> Unit)? = null
     private var toEnd = false
+    private val changingFont = MutableStateFlow(false)
     private val _prefs = MutableStateFlow(initial)
     val prefs = _prefs.asStateFlow()
     private val _display = MutableStateFlow<NovelDocument?>(null)
@@ -71,6 +85,10 @@ class ReaderSession<T : Any>(
     val tocLoading = _tocLoading.asStateFlow()
     private val _watched = MutableStateFlow<Boolean?>(null)
     val watched = _watched.asStateFlow()
+    fun watched(series: Long, enabled: Boolean) {
+        if (online() && loaded?.seriesId == series) _watched.value = enabled
+    }
+
     private val _lookup = MutableStateFlow(ReaderMarkerLookupState.CHECKING)
     val lookup = _lookup.asStateFlow()
     val markState = marker.state.asStateFlow()
@@ -123,6 +141,10 @@ class ReaderSession<T : Any>(
 
     fun fontSize(value: Float, save: Boolean = true) = edit(save) { it.copy(fontSize = value) }
     fun brightness(value: Float, save: Boolean = true) = edit(save) { it.withBrightness(value) }
+
+    fun editFont(finish: suspend (Result<Unit>) -> Unit, change: suspend () -> Unit) {
+        changingFont.launchChange(scope, from = false, pending = true, success = false, account, finish, change)
+    }
 
     fun load(atEnd: Boolean = toEnd) {
         if (!scope.isActive || loading?.isActive == true || book != null) return
@@ -186,7 +208,7 @@ class ReaderSession<T : Any>(
                 val visible = chapters.load { rules }
                 currentCoroutineContext().ensureActive()
                 if (!current()) return@collectLatest
-                _watched.value = visible.watched
+                visible.watched?.let { watched(series, it) }
                 val entries = visible.chapters.map(chapter)
                 _toc.value = entries.ifEmpty { headings }
                 _tocLoading.value = false
@@ -239,23 +261,8 @@ class ReaderSession<T : Any>(
             }
             ReaderMarkerLookupState.READY -> Unit
         }
-        val old = marker.state.value
-        val add = !old.isOn
-        marker.state.value = if (add) ToggleUiState.TURNING_ON else ToggleUiState.TURNING_OFF
-        scope.launch {
-            try {
-                val result = readerResult {
-                    marker.set(if (add) officialPage(content) else null)
-                    add
-                }
-                if (marker.active) {
-                    marker.state.value = if (result.isSuccess) ToggleUiState.from(add) else old
-                    markResult(result)
-                }
-            } catch (e: CancellationException) {
-                if (marker.active) marker.state.value = old
-                throw e
-            }
+        marker.state.launchToggle(scope, marker::active, markResult) { add ->
+            marker.set(if (add) officialPage(content) else null)
         }
     }
 

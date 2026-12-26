@@ -11,9 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,22 +59,20 @@ internal fun BoundNovelDetail(
     val rules by viewModel.directory.rules.collectAsStateWithLifecycle()
     val exports by viewModel.exportState.collectAsStateWithLifecycle()
     val current = exports.forSelection(state.work?.id, state.work?.seriesId)
-    var download by rememberSaveable(state.id) { mutableStateOf(false) }
     NovelDetailPage(
         state, seed, viewModel.controls(), rules, current, viewModel.errorText(state.error),
         viewModel::load, onBack, onOpenNovel, onOpenReader, onOpenUser, onOpenSeries, onSearchTag,
-        onDownload = { download = true }, onComments = onComments, count = { formatCountForNovel(it) },
+        download = { dismiss ->
+            DownloadSheet(
+                directory = viewModel.directory, exports = current, isSeriesPage = false,
+                onFormat = { format, selected -> viewModel.export(format.name, selected) }, onDismiss = dismiss,
+            )
+        },
+        onComments = onComments, count = { formatCountForNovel(it) },
         image = { url, title, transparent ->
             PixivImage(url = url, contentDescription = title, modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop, placeholderColor = if (transparent) Color.Transparent else null)
         },
         messages = messages,
     )
-    if (download && state.work != null) {
-        DownloadSheet(
-            directory = viewModel.directory, exports = current, isSeriesPage = false,
-            onFormat = { format, selected -> viewModel.export(format.name, selected) },
-            onDismiss = { download = false },
-        )
-    }
 }

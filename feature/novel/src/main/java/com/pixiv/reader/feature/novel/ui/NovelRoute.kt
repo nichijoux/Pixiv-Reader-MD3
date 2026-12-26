@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.novel.ui
 
+import androidx.compose.runtime.remember
+import com.pixiv.reader.shared.cardWork
 import com.pixiv.reader.core.ui.component.list.channelPage
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.api.model.Novel
@@ -90,10 +92,14 @@ fun NovelRoute(
         onOpenSeries = { item, dual -> if (!item.isMasked) pane.open(item.id, WorkPaneKind.SERIES, dual, pages::openSeries) },
         onOpenAuthor = { it.user?.id?.let(pages::openUser) },
         card = { novel, dual ->
+            val card = remember(novel) { novel.toCardData() }
             NovelCard(
-                novel = novel.toCardData(), onClick = { pane.open(novel.id, WorkPaneKind.NOVEL, dual, pages::openNovel) },
+                novel = card, onClick = { pane.open(novel.id, WorkPaneKind.NOVEL, dual, pages::openNovel) },
                 onOpenAuthor = { novel.user?.id?.let(pages::openUser) },
-                onToggleFavorite = { viewModel.toggleNovelFavorite(novel.id, it) }, onTagClick = onSearchTag,
+                onToggleFavorite = { enabled ->
+                    viewModel.controls.bookmark(card.cardWork(), enabled, viewModel.defaultPrivate)
+                },
+                onTagClick = onSearchTag,
                 onSeriesClick = { pane.open(it, WorkPaneKind.SERIES, dual, pages::openSeries) }, modifier = Modifier.fillMaxWidth(),
             )
         },

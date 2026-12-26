@@ -93,12 +93,6 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
     if (offline != null) DisposableEffect(key) {
         onDispose { app.runTask { app.library.flushPositions() } }
     }
-    fun enqueue(work: Work, format: String, page: String = "") {
-        app.runTask {
-            app.downloads.enqueue(work, format, page)
-            app.message(Res.string.desktop_queue_added)
-        }
-    }
     val zoom = remember(route, orientation) { DesktopZoom() }
     ViewerSurface(
         contentKey = route.work.key to key,
@@ -113,20 +107,18 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
         onDismissHint = { app.completeTour(Tour.VIEWER) },
         onBack = app.back,
         shown = app::shown,
-        onDownload = { work, page -> enqueue(work, "original", page.toString()) },
-        onExport = { work, format -> enqueue(work, format.format.lowercase()) },
-        onExportOriginal = { enqueue(it, "original") },
+        onDownload = app::downloadImage,
+        exportOriginal = true,
         onWallpaper = if (!artwork.canSetWallpaper) null else { url ->
-            val current = app.connectionCheck()
-            app.runTask(Res.string.viewer_msg_wallpaper_failed_generic) {
-                if (current() && artwork.setWallpaper(url) { current() } && current()) {
-                    app.message(Res.string.viewer_msg_wallpaper_set)
-                }
-            }
+            app.images.wallpaper(
+                url, app.connectionCheck(), apply = artwork::setWallpaper,
+                success = { app.message(Res.string.viewer_msg_wallpaper_set) },
+                failure = { app.failure(it, Res.string.viewer_msg_wallpaper_failed_generic) },
+            )
         },
         onOrientation = { mode -> app.runTask { app.changePreferences { it.copy(viewerOrientation = mode.value) } } },
         onTapPaging = { tap -> app.runTask { app.changePreferences { it.copy(viewerTapPaging = tap) } } },
-        onOpenOnline = { app.navigate(Destination.Detail(it)) },
+        onOpenOnline = app::openWork,
         onSettled = { item ->
             if (offline != null) {
                 app.library.savePosition(route.work.id, requireNotNull(key).imageSource, requireNotNull(item.localSlot), route.work.title)

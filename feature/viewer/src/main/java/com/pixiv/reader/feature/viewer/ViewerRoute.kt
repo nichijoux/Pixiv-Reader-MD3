@@ -76,8 +76,7 @@ fun ViewerRoute(
         showHints = !gestureHintComplete,
         onDismissHint = viewModel::dismissGestureHint,
         onBack = onBack,
-        onDownload = { _, index -> viewModel.download(index) },
-        onExport = { _, format -> viewModel.downloadGif(format) },
+        onDownload = viewModel::download,
         onWallpaper = viewModel::wallpaper,
         onOriginal = viewModel::originalChanged,
         onOrientation = viewModel::setViewerOrientation,
@@ -93,12 +92,11 @@ fun ViewerRoute(
                     detectTapGestures(onTap = { window.toggleBars() }, onLongPress = { menu() })
                 }) {
                     UgoiraPlayback(
-                        key = viewModel,
+                        loader = viewModel.ugoiraLoader, illustId = item.work.id,
                         modifier = Modifier.fillMaxSize(),
                         loading = { UgoiraLoading() },
                         failed = { retry -> ErrorBox(stringResource(R.string.viewer_msg_ugoira_load_failed), retry) },
                         onFailure = viewModel::animationFailed,
-                        load = viewModel::animation,
                     )
                 }
             } else {

@@ -1,5 +1,7 @@
 package com.pixiv.reader.feature.reader.data
 
+import com.pixiv.reader.core.novel.parser.documentFormat
+import com.pixiv.reader.core.novel.parser.copyDocumentTo
 import com.pixiv.reader.core.novel.parser.decodeDocumentText
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.testing.DocumentSamples

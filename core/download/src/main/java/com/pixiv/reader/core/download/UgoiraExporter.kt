@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import com.pixiv.api.model.Illust
 import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
-import com.pixiv.reader.core.common.media.ANIMATION_FRAME_LIMIT
 import com.pixiv.reader.core.common.media.EncodingFrames
 import com.pixiv.reader.core.common.media.GifFrameEncoder
 import com.pixiv.reader.core.common.media.Mp4FrameEncoder
@@ -19,7 +18,7 @@ import com.pixiv.reader.core.network.model.snapshotPayload
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraFrame
 import com.pixiv.reader.core.network.ugoira.UgoiraFrameExtractor
-import com.pixiv.reader.core.network.ugoira.archiveUrl
+import com.pixiv.reader.core.network.ugoira.animationInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.nio.file.Files
@@ -107,10 +106,11 @@ class UgoiraExporter @Inject constructor(
 
         val meta = pixivRepository.api.getUgoiraMetadata(illustId).ugoira_metadata
             ?: error(context.getString(R.string.ugoira_error_no_metadata))
-        val zipUrl = meta.archiveUrl(highQuality = true)
-            ?: error(context.getString(R.string.ugoira_error_no_zip))
-        val frames = meta.frames.orEmpty()
-        if (frames.size !in 1..ANIMATION_FRAME_LIMIT) error(context.getString(R.string.ugoira_error_no_frames))
+        val (zipUrl, frames) = meta.animationInfo(
+            highQuality = true,
+            noArchive = { context.getString(R.string.ugoira_error_no_zip) },
+            noFrames = { context.getString(R.string.ugoira_error_no_frames) },
+        )
 
         val downloadWeight = if (original) 100 else 50
         val zip = File(dir, if (original) ZIP_NAME else MP4_SOURCE_ZIP_NAME)

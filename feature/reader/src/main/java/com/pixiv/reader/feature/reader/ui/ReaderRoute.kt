@@ -98,8 +98,11 @@ fun ReaderRoute(
     val prefs = remember(stored, customFont) { stored.forDisplay(customFont != null) }
     val gestureHintComplete by viewModel.gestureHintComplete.collectAsStateWithLifecycle()
 
-    val bookmark by viewModel.bookmarkState.collectAsStateWithLifecycle()
-    val watching by viewModel.watchlistState.collectAsStateWithLifecycle()
+    val initialWatch by session.watched.collectAsStateWithLifecycle()
+    val actions = viewModel.controls.reading(
+        session.onlineWork((state as? ReaderLoadState.Ready)?.book), initialWatch,
+        { viewModel.defaultPrivate }, session::online,
+    )
     val effectiveTheme = prefs.effectiveTheme(isSystemInDarkTheme())
     val notificationHostState = rememberNotificationHostState()
     LaunchedEffect(session, toEnd) { session.load(toEnd) }
@@ -134,8 +137,8 @@ fun ReaderRoute(
         prefs = prefs,
         family = rememberReaderFontFamily(prefs.fontFamily, customFont),
         systemLanguage = LocalConfiguration.current.locales[0].language,
-        bookmarked = bookmark.isOn,
-        watched = watching.isOn,
+        bookmarked = actions.bookmarked,
+        watched = actions.watching,
         showHints = !gestureHintComplete,
         onDismissHint = viewModel::dismissGestureHint,
         onBack = onBack,
@@ -146,8 +149,8 @@ fun ReaderRoute(
         onOpenDetail = if (state is ReaderLoadState.Ready && novelId != null && novelId > 0L && onOpenNovelDetail != null) {
             { onOpenNovelDetail(novelId) }
         } else null,
-        onBookmark = viewModel::toggleBookmark,
-        onWatch = viewModel::toggleWatchlist,
+        onBookmark = actions.bookmark,
+        onWatch = actions.watch,
         onImportFont = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) },
         onClearFont = viewModel::clearCustomFont,
         onLayoutFailure = { Log.w("ReaderPaginator", "排版失败", it) },

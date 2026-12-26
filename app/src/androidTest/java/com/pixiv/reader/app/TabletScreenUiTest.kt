@@ -1,9 +1,15 @@
 package com.pixiv.reader.app
 
+import com.pixiv.reader.core.common.ToggleUiState
+import com.pixiv.reader.core.detail.state.DetailSnapshot
+import com.pixiv.reader.core.common.model.PageSnapshot
+import com.pixiv.reader.core.network.model.detailWork
+import com.pixiv.reader.core.ui.component.detail.DetailControls
+import com.pixiv.reader.core.common.format.formatCount
 import androidx.compose.ui.semantics.SemanticsProperties
 import com.pixiv.reader.core.ui.component.text.CaptionLinks
 import com.pixiv.reader.core.ui.component.text.LocalCaptionLinks
-import com.pixiv.reader.core.ui.component.detail.IllustInfoSection
+import com.pixiv.reader.core.ui.component.detail.ArtworkInfo
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -77,7 +83,6 @@ import com.pixiv.reader.core.common.model.ComicChapterEntry
 import com.pixiv.reader.core.common.model.ComicDetails
 import com.pixiv.reader.core.network.model.IllustPageInfo
 import com.pixiv.reader.core.network.translate.TranslationSettings
-import com.pixiv.reader.core.network.ugoira.UgoiraState
 import com.pixiv.reader.core.ui.R as UiR
 import com.pixiv.reader.core.ui.component.detail.IllustDetailContent
 import com.pixiv.reader.core.ui.component.detail.IllustDetailPagingState
@@ -1044,12 +1049,12 @@ class TabletScreenUiTest {
         )
         screen {
             CompositionLocalProvider(LocalTextTranslator provides translation) {
-                IllustInfoSection(
-                    illust = Illust(id = 42, title = "海边", caption = caption, tags = listOf(Tag("灯塔", "Lighthouse"))),
+                ArtworkInfo(
+                    work = Illust(id = 42, title = "海边", caption = caption, tags = listOf(Tag("灯塔", "Lighthouse"))).detailWork(),
                     strings = defaultIllustDetailStrings(),
                     onOpenUser = {}, onSearchTag = { searched = it },
-                    isAuthorFollowed = false, isAuthorFollowing = false, onToggleFollowAuthor = {},
-                    paneActions = emptyList(), expandableIntro = false,
+                    followed = false, following = false, onFollow = {}, count = { formatCount(it.toLong()) },
+                    actions = emptyList(), expandable = false,
                 )
             }
         }
@@ -1095,14 +1100,14 @@ class TabletScreenUiTest {
                 LocalTextTranslator provides translation,
                 LocalCaptionLinks provides CaptionLinks(openNovel = { novels += it }),
             ) {
-                IllustInfoSection(
-                    illust = Illust(
+                ArtworkInfo(
+                    work = Illust(
                         id = 21, title = "海边",
                         caption = """灯塔<br><a href="pixiv://novels/56">读小说</a><figure>隐藏</figure>""",
-                    ),
+                    ).detailWork(),
                     strings = defaultIllustDetailStrings(), onOpenUser = {}, onSearchTag = {},
-                    isAuthorFollowed = false, isAuthorFollowing = false, onToggleFollowAuthor = {},
-                    paneActions = emptyList(), expandableIntro = false,
+                    followed = false, following = false, onFollow = {}, count = { formatCount(it.toLong()) },
+                    actions = emptyList(), expandable = false,
                 )
             }
         }
@@ -1184,12 +1189,16 @@ class TabletScreenUiTest {
                             LocalBottomNavBarStyle provides style,
                         ) {
                             IllustDetailContent(
-                                illust = current, pages = pages, ugoiraState = UgoiraState.Idle, relatedItems = works.drop(1),
-                                pagingState = state,
+                                state = DetailSnapshot(current.id, "illust", current, current.detailWork(), loading = false, pages = pages),
+                                controls = DetailControls(
+                                    bookmarked = false, bookmarking = false, privateOnly = false, followed = false,
+                                    following = true, watch = ToggleUiState.OFF, follow = {}, toggleWatch = {},
+                                    bookmark = { error("长按误触收藏") }, edit = { bookmarkEdits++ },
+                                ),
+                                ugoiraLoader = null, related = PageSnapshot(works.drop(1), hasPage = true),
+                                paging = state,
                                 onOpenViewer = { viewerPage = it }, onOpenUser = {}, onOpenIllust = {}, onSearchTag = {},
-                                isAuthorFollowed = false, isAuthorFollowing = true, onToggleFollowAuthor = {},
-                                isBookmarked = false, isBookmarking = false, onToggleBookmark = { error("长按误触收藏") },
-                                onBookmarkLongClick = { bookmarkEdits++ }, onDownload = {}, onOpenComments = { comments++ },
+                                onDownload = {}, onOpenComments = { comments++ },
                             )
                         }
                     }

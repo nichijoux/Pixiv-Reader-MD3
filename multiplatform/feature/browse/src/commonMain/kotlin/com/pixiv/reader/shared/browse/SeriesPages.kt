@@ -90,7 +90,7 @@ internal fun MangaSeriesScreen(state: BrowseState) {
             onOpenUser = { app.openDetail(it, Kind.USER) },
             authorId = { it.creator.id },
         ) { row, _ ->
-            FeedCard(row, prefs, false, null, { app.navigate(Destination.Detail(it)) })
+            FeedCard(row, prefs, false, null, app::openWork)
         }
     }
 }

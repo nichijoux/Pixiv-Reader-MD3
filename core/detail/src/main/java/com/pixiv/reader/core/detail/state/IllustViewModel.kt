@@ -1,15 +1,12 @@
 package com.pixiv.reader.core.detail.state
 
+import com.pixiv.reader.core.network.model.detailWork
 import com.pixiv.reader.core.network.model.work
 import com.pixiv.reader.core.ui.state.pageBatch
-import com.pixiv.reader.shared.Kind
-import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pixiv.api.model.Illust
-import com.pixiv.reader.core.common.UiMessage
-import com.pixiv.reader.core.common.R as CoreR
-import com.pixiv.reader.core.network.download.pendingImage
+import com.pixiv.reader.core.network.download.imageActions
 import com.pixiv.reader.core.network.download.IllustDownloadLauncher
 import com.pixiv.reader.core.network.favorite.FavoriteActions
 import com.pixiv.reader.core.network.download.UgoiraExportFormat
@@ -19,28 +16,19 @@ import com.pixiv.reader.core.ui.component.actions.accepts
 import com.pixiv.reader.core.data.UserRepository
 import com.pixiv.reader.core.data.SeriesRepository
 import com.pixiv.reader.core.network.ugoira.UgoiraLoader
-import com.pixiv.reader.core.network.ugoira.UgoiraFrame
-import com.pixiv.reader.core.network.ugoira.UgoiraState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class IllustViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val illustrations: IllustRepository,
-    private val session: SessionManager,
+    session: SessionManager,
     authors: UserRepository,
     private val series: SeriesRepository,
-    private val ugoiraLoader: UgoiraLoader,
-    private val downloads: IllustDownloadLauncher,
+    val ugoiraLoader: UgoiraLoader,
+    downloads: IllustDownloadLauncher,
     favoriteActions: FavoriteActions,
 ) : WorkDetailViewModel<Illust>(false, authors, favoriteActions) {
 
@@ -48,81 +36,30 @@ class IllustViewModel @Inject constructor(
 
     val browseSession by lazy { com.pixiv.reader.core.ui.component.detail.IllustBrowseSessionStore.consumeFor(illustId) }
 
-    private val _ugoiraState = MutableStateFlow<UgoiraState<List<UgoiraFrame>>>(UgoiraState.Idle)
-    val ugoiraState = _ugoiraState.asStateFlow()
     val related = RelatedWorks(viewModelScope, Illust::id, { filter, item -> filter.content.accepts(item) }) { id, cursor ->
         illustrations.related(id, cursor).pageBatch()
     }
     override val detail = DetailController(
         scope = viewModelScope, initialId = illustId, initialType = "illust",
-        fetch = illustrations::detail, project = { it.work().copy(captionHtml = it.caption) },
+        fetch = illustrations::detail, project = Illust::detailWork,
         rememberVisit = { illustrations.recordVisit(it) }, related = related,
         loadSeries = { _, id -> DetailSeries(series.manga(id).illust_series_detail?.watchlist_added) },
         sizes = illustrations::detailSizes, cacheLimit = 12,
-        bind = {
-            if (it == null) _ugoiraState.value = UgoiraState.Idle
-            bind(it)
-        },
-        extras = { work, cached ->
-            if (!cached) launch { refreshAuthor(work) }
-            if (work.kind == Kind.UGOIRA) launch { loadUgoira(work.id) }
-        },
+        bind = ::bind,
+        extras = { work, cached -> if (!cached) launch { refreshAuthor(work) } },
     )
 
     init { load() }
-
-    private suspend fun loadUgoira(requestedId: Long) {
-        val scope = CoroutineScope(currentCoroutineContext())
-        _ugoiraState.value = UgoiraState.Loading(0f)
-        try {
-            val frames = ugoiraLoader.prepare(requestedId) { progress ->
-                // 回调来自 IO；纳入同一任务后，切换作品会取消正在排队的进度更新。
-                scope.launch {
-                    if (_ugoiraState.value is UgoiraState.Loading) {
-                        _ugoiraState.value = UgoiraState.Loading(progress)
-                    }
-                }
-            }
-            scope.ensureActive()
-            _ugoiraState.value = if (frames.isNullOrEmpty()) UgoiraState.Failed else UgoiraState.Ready(frames)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "加载插画动图失败", e)
-            if (scope.isActive) _ugoiraState.value = UgoiraState.Failed
-        }
-    }
 
     fun toggleRelatedFavorite(targetId: Long, nowFavorite: Boolean) {
         favorites.toggleIllustFavoriteSilent(viewModelScope, targetId, nowFavorite)
     }
 
-    fun download(ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4) {
-        // 固定目标及详情快照，避免切换右栏后下载记录写到其他作品。
-        val state = uiState.value
-        val targetId = state.id
-        if (targetId <= 0L) return
-        val illust = state.source?.takeIf { it.id == targetId }
-        val ownerUid = session.loggedInUid
-        val pending = pendingImage(targetId, illust, ugoiraFormat.takeIf { illust?.isGif() == true })
-        viewModelScope.launch {
-            try {
-                val message = if (downloads.enqueue(pending, ownerUid)) {
-                    CoreR.string.core_illust_download_started
-                } else {
-                    CoreR.string.core_msg_batch_selected_all_done
-                }
-                sendMessage(UiMessage(message))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "插画下载入队失败", e)
-                sendMessage(UiMessage(CoreR.string.core_msg_action_failed, listOf(e.message.orEmpty())))
-            }
-        }
-    }
+    private val images = downloads.imageActions(viewModelScope, session, ::sendMessage)
 
-    private companion object {
-        const val TAG = "IllustViewModel"
+    fun download(ugoiraFormat: UgoiraExportFormat = UgoiraExportFormat.MP4) {
+        val state = uiState.value
+        val item = state.source?.takeIf { it.id == state.id }
+        images.download(item, state.id, item?.page_count ?: 0, format = ugoiraFormat.takeIf { item?.isGif() == true })
     }
 }

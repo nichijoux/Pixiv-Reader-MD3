@@ -54,7 +54,7 @@ internal fun BookmarkPager(state: BrowseState) {
     key(collection) {
         BookmarkScreen(
             collection, scope, batch, app.back,
-            onOpen = { app.navigate(Destination.Detail(it)) },
+            onOpen = app::openWork,
             loadTags = app.catalog::bookmarkTags,
             removed = { notices?.show(removed, NotificationType.Info, undo, it) },
             failed = { app.failure(it) },

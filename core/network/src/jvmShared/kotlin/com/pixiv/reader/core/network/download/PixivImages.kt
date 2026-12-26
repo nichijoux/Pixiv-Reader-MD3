@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.download
 
+import java.io.OutputStream
 import com.pixiv.reader.core.download.HttpDownloadException
 import com.pixiv.reader.core.download.parseRetryAfterHeaderMs
 import com.pixiv.reader.core.download.TransferPlan
@@ -19,6 +20,35 @@ import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.IOException
 
+// 预览既能直写私有临时文件，也能交给内存解码。未声明长度的响应同样逐块限流。
+suspend fun MediaSource.receiveImage(
+    url: String,
+    maxBytes: Int,
+    output: OutputStream,
+    active: () -> Unit = {},
+    progress: ((Float) -> Unit)? = null,
+): Long {
+    require(maxBytes > 0)
+    val context = currentCoroutineContext()
+    var received = 0L
+    var lastPercent = -1
+    stream(url, 0) { bytes, length, total, _ ->
+        context.ensureActive()
+        active()
+        if (total > maxBytes || length > maxBytes - received) throw IOException("Image too large")
+        output.write(bytes, 0, length)
+        received += length
+        if (progress != null && total > 0) {
+            val percent = (received * 100 / total).toInt()
+            if (percent != lastPercent) {
+                lastPercent = percent
+                progress(received.toFloat() / total)
+            }
+        }
+    }
+    return received
+}
+
 private class InvalidRange : IOException("Invalid range")
 
 internal class PixivImages(
@@ -26,12 +56,8 @@ internal class PixivImages(
     private val current: () -> Boolean,
 ) : MediaSource {
     override suspend fun read(url: String, maxBytes: Int): ByteArray {
-        require(maxBytes > 0)
         val output = ByteArrayOutputStream()
-        stream(url, 0) { bytes, length, total, _ ->
-            if (total > maxBytes || length > maxBytes - output.size()) throw IOException("Image too large")
-            output.write(bytes, 0, length)
-        }
+        receiveImage(url, maxBytes, output)
         return output.toByteArray()
     }
 

@@ -1,6 +1,8 @@
 package com.pixiv.reader.feature.novel.data
 
-import com.pixiv.reader.core.novel.export.pdfImageScale
+import com.pixiv.reader.core.novel.export.PdfLayout
+import com.pixiv.reader.core.novel.export.PdfPicture
+import com.pixiv.reader.core.novel.export.PdfTextStyle
 import android.content.Context
 import android.util.Log
 import com.tom_roush.fontbox.ttf.TTFParser
@@ -218,182 +220,41 @@ internal object PdfRenderer {
     ) {
         val fontSize = layout.fontSize
         val leading = fontSize * layout.lineHeightMultiplier
-        val margin = 50f
-        val indentWidth = fontSize * layout.indentCount
-        val paragraphGap = fontSize * layout.paragraphSpacingEm
-        var page = PDPage(PDRectangle.A4)
-        doc.addPage(page)
-        val usableWidth = page.mediaBox.width - margin * 2
-        val usableHeight = page.mediaBox.height - margin * 2
-        var y = page.mediaBox.height - margin
-        var content = PDPageContentStream(doc, page)
-        var inTextBlock = false
-        try {
-            content.beginText()
-            inTextBlock = true
-            // 无可用字体时退化为 Helvetica；必须 setFont 否则 showText 抛异常
-            val primary = fonts.firstOrNull() ?: PDType1Font.HELVETICA
-            content.setFont(primary, fontSize)
-            content.newLineAtOffset(margin, y)
-
-            var newPageCount = 0
-            var showTextFailCount = 0
-            var noGlyphCharCount = 0
-            var pictureCount = 0
-            var pictureSkipCount = 0
-            // 跨行跟踪 content 的当前字体（PDPageContentStream 无 getter，须与每次
-            // setFont/newPage/图片恢复同步；否则下一行首段误判「已设置」而不切换，
-            // 用上一行末尾的符号字体绘制中文 → No glyph）
-            var activeFont: PDFont = primary
-
-            fun newPage() {
-                if (inTextBlock) {
-                    content.endText()
-                    inTextBlock = false
+        val gap = fontSize * layout.paragraphSpacingEm
+        val plain = PdfTextStyle(fontSize, leading, blankGap = gap)
+        val body = PdfTextStyle(fontSize, leading, fontSize * layout.indentCount, blankGap = gap)
+        val size = PDRectangle.A4
+        PdfLayout<PDPageContentStream, PDFont, PDImageXObject>(
+            size.width, size.height, fonts.ifEmpty { listOf(PDType1Font.HELVETICA) }, checkActive,
+            open = { PDPageContentStream(doc, PDPage(size).also(doc::addPage)) },
+            measure = { getStringWidth(it) },
+            begin = { x, y -> beginText(); newLineAtOffset(x, y) },
+            print = { font, points, text ->
+                setFont(font, points)
+                try {
+                    showText(text)
+                } catch (e: Exception) {
+                    Log.w(TAG, "跳过无法绘制的片段，长度=${text.length}", e)
                 }
-                content.close()
-                page = PDPage(PDRectangle.A4)
-                doc.addPage(page)
-                content = PDPageContentStream(doc, page)
-                y = page.mediaBox.height - margin
-                content.beginText()
-                inTextBlock = true
-                content.setFont(primary, fontSize)
-                content.newLineAtOffset(margin, y)
-                activeFont = primary
-                newPageCount++
-            }
-
-            var lineCount = 0
-            var isFirstContentLine = true // 全文首行（主标题）不缩进
+            },
+            end = PDPageContentStream::endText,
+            decode = { bytes, name ->
+                try {
+                    val image = PDImageXObject.createFromByteArray(doc, bytes, name)
+                    PdfPicture(image, image.width, image.height)
+                } catch (e: Exception) {
+                    Log.w(TAG, "跳过无法内嵌的图片，类型=$name", e)
+                    null
+                }
+            },
+            draw = { image, x, y, width, height -> drawImage(image, x, y, width, height) },
+        ).use { pdf ->
             for (item in contents) {
-                checkActive()
                 when (item) {
-                    is PdfContent.Picture -> {
-                        val img = runCatching {
-                            PDImageXObject.createFromByteArray(doc, item.bytes, item.mime)
-                        }.getOrNull()
-                        if (img == null) {
-                            pictureSkipCount++
-                            Log.w(TAG, "图片内嵌失败（格式不支持或损坏）mime=${item.mime}")
-                            continue
-                        }
-                        val w = img.width.toFloat()
-                        val h = img.height.toFloat()
-                        if (w <= 0f || h <= 0f) continue
-                        // 同时受可用宽、高限制等比缩放，防止竖长图跨页溢出裁切。
-                        val scale = pdfImageScale(img.width, img.height, usableWidth, usableHeight)
-                        val drawW = w * scale
-                        val drawH = h * scale
-                        if (paragraphGap > 0f) y -= paragraphGap
-                        if (y - drawH < margin) newPage()
-                        // drawImage 不能在文本块（BT...ET）内执行：先结束文本块，绘制后恢复
-                        if (inTextBlock) {
-                            content.endText()
-                            inTextBlock = false
-                        }
-                        // 图片 y 为 PDF 底部坐标：顶边对齐当前文本游标
-                        content.drawImage(img, margin, y - drawH, drawW, drawH)
-                        y -= drawH + leading
-                        content.beginText()
-                        inTextBlock = true
-                        content.setFont(primary, fontSize)
-                        content.newLineAtOffset(margin, y)
-                        activeFont = primary
-                        pictureCount++
-                    }
-
-                    is PdfContent.Text -> {
-                        var atParagraphStart = true
-                        for (line in item.text.lines()) {
-                            if (line.isBlank()) {
-                                // 空行 = 段落/块边界：渲染段距空隙（阅读器段距语义，非整行行距）
-                                if (paragraphGap > 0f) {
-                                    if (y < margin + paragraphGap) newPage()
-                                    content.newLineAtOffset(0f, -paragraphGap)
-                                    y -= paragraphGap
-                                }
-                                atParagraphStart = true
-                                continue
-                            }
-                            // 无法被任一字体编码的字符置 null（跳过不画而非替换 '?'）
-                            val glyphs = line.map { ch ->
-                                fonts.firstOrNull { runCatching { it.encode(ch.toString()) }.isSuccess }
-                                    ?.let { ch to it }
-                            }
-                            noGlyphCharCount += glyphs.count { it == null }
-                            val firstRowIndent =
-                                if (atParagraphStart && !isFirstContentLine && item.indent) {
-                                    indentWidth
-                                } else {
-                                    0f
-                                }
-                            val rows = mutableListOf<List<Pair<Char, PDFont>>>()
-                            var start = 0
-                            var rowLimit = (usableWidth - firstRowIndent).coerceAtLeast(fontSize)
-                            var width = 0f
-                            for (i in glyphs.indices) {
-                                if (i % 1024 == 0) checkActive()
-                                val g = glyphs[i]
-                                val charWidth =
-                                    g?.let { (c, f) -> f.getStringWidth(c.toString()) * fontSize / 1000f }
-                                        ?: 0f
-                                if (width + charWidth > rowLimit && i > start) {
-                                    rows += glyphs.subList(start, i).filterNotNull()
-                                    start = i
-                                    rowLimit = usableWidth
-                                    width = charWidth
-                                } else {
-                                    width += charWidth
-                                }
-                            }
-                            if (start < glyphs.size) {
-                                rows += glyphs.subList(start, glyphs.size).filterNotNull()
-                            }
-                            rows.forEachIndexed { rowIndex, row ->
-                                if (y < margin + leading) newPage()
-                                val indent = if (rowIndex == 0) firstRowIndent else 0f
-                                if (indent > 0f) content.newLineAtOffset(indent, 0f)
-                                var i = 0
-                                while (i < row.size) {
-                                    val (_, f) = row[i]
-                                    if (f !== activeFont) {
-                                        content.setFont(f, fontSize)
-                                        activeFont = f
-                                    }
-                                    var j = i + 1
-                                    while (j < row.size && row[j].second === f) j++
-                                    val seg = row.subList(i, j).joinToString("") { it.first.toString() }
-                                    // showText 内部处理 () \ 转义，勿再手动转义；异常时跳过该段保证导出不中断
-                                    try {
-                                        content.showText(seg)
-                                    } catch (e: Exception) {
-                                        showTextFailCount++
-                                        Log.w(TAG, "showText 失败，跳过该段 长度=${seg.length}", e)
-                                    }
-                                    i = j
-                                }
-                                content.newLineAtOffset(-indent, -leading)
-                                y -= leading
-                                atParagraphStart = false
-                                isFirstContentLine = false
-                                lineCount++
-                            }
-                        }
-                    }
+                    is PdfContent.Text -> pdf.paragraph(item.text, if (item.indent) body else plain)
+                    is PdfContent.Picture -> pdf.picture(item.bytes, item.mime, before = gap.coerceAtLeast(0f), after = leading)
                 }
             }
-            if (inTextBlock) {
-                content.endText()
-                inTextBlock = false
-            }
-            Log.d(
-                TAG,
-                "renderPdf 完成 总行数=$lineCount 新增页=$newPageCount 总页数=${doc.numberOfPages} " +
-                    "showText失败段=$showTextFailCount 无字形字符=$noGlyphCharCount 图片=$pictureCount 图片跳过=$pictureSkipCount",
-            )
-        } finally {
-            runCatching { content.close() }
         }
     }
 }

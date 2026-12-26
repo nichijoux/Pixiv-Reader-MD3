@@ -29,8 +29,7 @@ fun ViewerSurface(
     showHints: Boolean,
     onDismissHint: () -> Unit,
     onBack: () -> Unit,
-    onDownload: (Work, Int) -> Unit,
-    onExport: (Work, UgoiraExportFormat) -> Unit,
+    onDownload: (Work, Int?, UgoiraExportFormat?) -> Unit,
     onWallpaper: ((String) -> Unit)?,
     onOrientation: (ViewerOrientation) -> Unit,
     onTapPaging: (Boolean) -> Unit,
@@ -43,7 +42,7 @@ fun ViewerSurface(
     local: LocalImagePages? = null,
     volumePaging: Boolean = false,
     onVolumePaging: ((Boolean) -> Unit)? = null,
-    onExportOriginal: ((Work) -> Unit)? = null,
+    exportOriginal: Boolean = false,
     onOpenOnline: ((Work) -> Unit)? = null,
     onOriginal: (Boolean) -> Unit = {},
     onSettled: suspend (ViewerPage) -> Unit = {},
@@ -148,7 +147,7 @@ fun ViewerSurface(
             onEditBookmark = { bookmarks.open(work, work.bookmarked) },
             onDownloadCurrent = {
                 window.dismissMenu()
-                if (animated) window.exporting = true else onDownload(work, visible.page)
+                if (animated) window.exporting = true else onDownload(work, visible.page, null)
             },
             onWallpaper = { window.wallpaper = visible.image(true) },
             onOriginal = toggleOriginal,
@@ -180,7 +179,7 @@ fun ViewerSurface(
     }
     if (window.exporting) GifExportSheet(
         onDismiss = { window.exporting = false },
-        onExport = { onExport(work, it) },
-        onOriginal = onExportOriginal?.let { export -> { export(work) } },
+        onExport = { onDownload(work, null, it) },
+        onOriginal = if (exportOriginal) ({ onDownload(work, null, null) }) else null,
     )
 }

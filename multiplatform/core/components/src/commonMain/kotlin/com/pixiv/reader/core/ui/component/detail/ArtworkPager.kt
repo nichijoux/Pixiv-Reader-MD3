@@ -7,13 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import com.pixiv.reader.core.common.config.coverAspectRatio
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,30 +62,23 @@ private sealed interface PageImageState {
 @Composable
 fun ArtworkPager(
     pages: List<IllustPageInfo>,
-    onPageChange: (Int) -> Unit,
     onOpenViewer: (Int) -> Unit,
-    loadingAnimation: Boolean,
-    playingAnimation: Boolean,
     image: @Composable (String?, (Int, Int) -> Unit, () -> Unit) -> Unit,
-    animation: @Composable (Dp) -> Unit,
+    animation: (@Composable (Dp) -> Unit)?,
     gestures: Modifier = Modifier,
     strings: IllustDetailStrings,
-    illustId: Long? = null,
+    illustId: Long,
     placeholderUrl: String? = null,
     fallbackRatio: Float? = null,
     seed: HeroSeed? = null,
-    state: PagerState? = null,
+    pagerState: PagerState,
     onDoubleTapFavorite: (() -> Unit)? = null,
 ) {
     val useOriginalDetail = LocalIllustDisplayConfig.current.shouldUseOriginalDetail()
     fun pageImageUrl(page: IllustPageInfo?) = page?.image(useOriginalDetail)
     val placeholderOnly = pages.isEmpty() && seed != null
     val placeholderRatio = seed?.aspectRatio ?: fallbackRatio ?: 1.5f
-    val pagerState = state ?: rememberPagerState(
-        pageCount = { if (pages.isEmpty() && seed != null) 1 else pages.size },
-    )
     val currentPage = pagerState.currentPage
-    LaunchedEffect(currentPage) { onPageChange(currentPage) }
 
     val page0PreviewUrl = placeholderUrl?.takeIf { it.isNotBlank() }
         ?: seed?.coverUrl?.takeIf { it.isNotBlank() }
@@ -97,7 +88,7 @@ fun ArtworkPager(
 
     val current = pages.getOrNull(currentPage)
     val measurements = remember(illustId) { PageMeasurements() }
-    val identity = ImagePageId(illustId ?: 0, currentPage, pageImageUrl(current))
+    val identity = ImagePageId(illustId, currentPage, pageImageUrl(current))
     // 内存命中可同步回调，切页时也要同步换掉旧状态。
     var imageState by remember(identity) { mutableStateOf<PageImageState>(PageImageState.Loading) }
     var retryKey by remember(identity) { mutableIntStateOf(0) }
@@ -132,12 +123,12 @@ fun ArtworkPager(
         placeholderOnly = placeholderOnly,
         isPageImageLoading = imageState is PageImageState.Loading,
         hasVisiblePreview = hasVisiblePreview,
-        isUgoiraLoading = currentPage == 0 && loadingAnimation,
+        isUgoiraLoading = currentPage == 0 && animation != null,
         strings = strings,
         onOpenViewer = onOpenViewer,
         onDoubleTapFavorite = onDoubleTapFavorite,
         pagerModifier = gestures,
-        heroModifier = if (illustId != null) Modifier.heroBoundsModifier(illustCoverKey(illustId)) else Modifier,
+        heroModifier = Modifier.heroBoundsModifier(illustCoverKey(illustId)),
         placeholder = { PreviewUnderlay() },
     ) { index, pagerMaxWidth ->
         val p = pages.getOrNull(index) ?: return@IllustPagerFrame
@@ -152,10 +143,10 @@ fun ArtworkPager(
                         imageState = PageImageState.Loaded
                     }, { imageState = PageImageState.Failed })
                 }
-                if (imageState is PageImageState.Failed && !playingAnimation) {
+                if (imageState is PageImageState.Failed && animation == null) {
                     ViewerRetry(onRetry = ::retry, overlayLabel = strings.loadRetry)
                 }
-                if (index == 0) animation(pagerMaxWidth)
+                if (index == 0 && animation != null) animation(pagerMaxWidth)
             }
         } else {
             PixivImage(

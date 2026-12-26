@@ -1,9 +1,9 @@
 package com.pixiv.reader.core.common
 
-/**
- * 布尔开关四态机：请求进行中（`TURNING_*`）的 [isOn] 立即呈现目标乐观态，经 [inFlight] 防连点；
- * 由 `MessageViewModel.runToggle` 驱动（失败自动回滚原终态）。
- */
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** 请求进行中立即展示目标值，失败或取消时恢复先前状态。 */
 enum class ToggleUiState {
     OFF,
     ON,
@@ -18,5 +18,20 @@ enum class ToggleUiState {
 
     companion object {
         fun from(on: Boolean): ToggleUiState = if (on) ON else OFF
+    }
+}
+
+fun MutableStateFlow<ToggleUiState>.launchToggle(
+    scope: CoroutineScope,
+    current: () -> Boolean,
+    finish: suspend (Result<Boolean>) -> Unit,
+    change: suspend (Boolean) -> Unit,
+) {
+    val old = value
+    if (old.inFlight) return
+    val enable = !old.isOn
+    val pending = if (enable) ToggleUiState.TURNING_ON else ToggleUiState.TURNING_OFF
+    launchChange(scope, old, pending, ToggleUiState.from(enable), current, { finish(it.map { enable }) }) {
+        change(enable)
     }
 }

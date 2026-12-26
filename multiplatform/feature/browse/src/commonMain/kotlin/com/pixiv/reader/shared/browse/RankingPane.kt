@@ -51,7 +51,7 @@ internal fun RankingPane(state: BrowseState) {
     val session = rememberRankings(state)
     key(session) {
         RankingPage(
-            session, state.pane, app.back, preview = { it }, onOpen = { app.navigate(Destination.Detail(it)) },
+            session, state.pane, app.back, preview = { it }, onOpen = app::openWork,
             detail = { WorkDetail(it, close = state.pane::close, onRelated = state.pane::replace) },
             languageMatches = { language, work -> language.matchesNovel(work.language, work.title, work.caption) },
             sizeMatches = { session.board.acceptsSize(it.width, it.height) },

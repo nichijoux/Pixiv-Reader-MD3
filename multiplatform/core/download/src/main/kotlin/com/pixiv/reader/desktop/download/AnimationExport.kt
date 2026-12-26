@@ -1,5 +1,7 @@
 package com.pixiv.reader.desktop.download
 
+import com.pixiv.reader.core.common.media.GifWriter
+import com.pixiv.reader.core.common.media.GifPixels
 import com.pixiv.reader.core.common.media.EncodingFrames
 import com.pixiv.reader.core.common.media.FrameTimeline
 import com.pixiv.reader.core.novel.export.imageDimensions
@@ -15,10 +17,7 @@ import org.jcodec.common.model.Packet
 import org.jcodec.scale.AWTUtil
 import java.awt.image.BufferedImage
 import java.nio.file.Path
-import javax.imageio.IIOImage
 import javax.imageio.ImageIO
-import javax.imageio.ImageTypeSpecifier
-import javax.imageio.metadata.IIOMetadataNode
 
 private fun AnimationArchive.encoding(active: () -> Unit) = EncodingFrames(
     count, ::duration,
@@ -30,40 +29,14 @@ private fun AnimationArchive.encoding(active: () -> Unit) = EncodingFrames(
 internal suspend fun AnimationArchive.writeGif(file: Path, progress: (Int, Int) -> Unit = { _, _ -> }) {
     val context = currentCoroutineContext()
     val sequence = encoding { context.ensureActive() }
-    val timeline = FrameTimeline(sequence.delays)
-    val writer = ImageIO.getImageWritersByFormatName("gif").next()
-    try {
-        ImageIO.createImageOutputStream(file.toFile()).use { out ->
-            writer.output = out
-            writer.prepareWriteSequence(null)
-            repeat(count) { index ->
-                context.ensureActive()
-                val frame = sequence.frame(index)
-                val params = writer.defaultWriteParam
-                val meta = writer.getDefaultImageMetadata(ImageTypeSpecifier.createFromRenderedImage(frame), params)
-                val name = meta.nativeMetadataFormatName
-                val root = meta.getAsTree(name) as IIOMetadataNode
-                val control = root.getElementsByTagName("GraphicControlExtension").item(0) as IIOMetadataNode
-                control.setAttribute("delayTime", timeline.gifCentiseconds(index).toString())
-                control.setAttribute("disposalMethod", "none")
-                if (index == 0) {
-                    val apps = IIOMetadataNode("ApplicationExtensions")
-                    val ext = IIOMetadataNode("ApplicationExtension")
-                    ext.setAttribute("applicationID", "NETSCAPE")
-                    ext.setAttribute("authenticationCode", "2.0")
-                    ext.userObject = byteArrayOf(1, 0, 0)
-                    apps.appendChild(ext)
-                    root.appendChild(apps)
-                }
-                meta.setFromTree(name, root)
-                writer.writeToSequence(IIOImage(frame, null, meta), params)
-                progress(index + 1, count)
-                context.ensureActive()
-            }
-            writer.endWriteSequence()
-        }
-    } finally {
-        writer.dispose()
+    var buffer: GifPixels? = null
+    GifWriter.write(file.toFile(), sequence.delays, { done, total -> progress(done, total) }) { index ->
+        val frame = sequence.frame(index)
+        val alpha = frame.colorModel.hasAlpha()
+        val pixels = buffer?.takeIf { it.width == frame.width && it.height == frame.height && it.alpha == alpha }
+            ?: GifPixels(frame.width, frame.height, alpha).also { buffer = it }
+        frame.getRGB(0, 0, frame.width, frame.height, pixels.argb, 0, frame.width)
+        pixels
     }
     sequence.finish(file.toFile())
 }
