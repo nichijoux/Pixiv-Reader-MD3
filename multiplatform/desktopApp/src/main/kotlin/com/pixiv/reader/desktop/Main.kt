@@ -90,7 +90,10 @@ private fun launchReader(argument: String, root: Path, smoke: Boolean) {
         return
     }
     instance.use {
-        val network = DesktopNetwork(root, HostActions::browse)
+        val network = DesktopNetwork(root) { url ->
+            ProtocolRegistration.repairWindowsCallback()
+            HostActions.browse(url)
+        }
         val systemLocale = Locale.getDefault()
         val messages = events.receiveAsFlow()
         val jobs = CoroutineScope(SupervisorJob() + Dispatchers.IO)

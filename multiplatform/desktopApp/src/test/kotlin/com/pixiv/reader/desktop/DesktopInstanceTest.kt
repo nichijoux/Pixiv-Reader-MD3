@@ -38,6 +38,21 @@ class DesktopInstanceTest {
         }
     }
 
+    @Test fun onlyMissingPixivReaderLaunchersWithTheOriginalCommandCanBeRepaired() {
+        val launcher = folder.newFolder("旧版本 Pixiv Reader").toPath().resolve("PixivReader.exe")
+        val label = "URL:Pixiv Reader"
+        val command = ProtocolRegistration.windowsCommand(launcher)
+        Files.createFile(launcher)
+        assertFalse(ProtocolRegistration.staleWindowsHandler(label, command))
+        Files.delete(launcher)
+        assertTrue(ProtocolRegistration.staleWindowsHandler(label, command))
+        assertFalse(ProtocolRegistration.staleWindowsHandler("URL:Other", command))
+        assertFalse(ProtocolRegistration.staleWindowsHandler(label, command.replace("PixivReader.exe", "Other.exe")))
+        assertFalse(ProtocolRegistration.staleWindowsHandler(label, "$command --extra"))
+        assertFalse(ProtocolRegistration.staleWindowsHandler(label, "\"PixivReader.exe\" \"%1\""))
+        assertFalse(ProtocolRegistration.staleWindowsHandler(label, "\"\\\\server\\share\\PixivReader.exe\" \"%1\""))
+    }
+
     @Test fun sameNamedHandlerFromAnotherInstallIsNeverOverwritten() {
         val handler = folder.root.toPath().resolve("test.desktop")
         val old = "[Desktop Entry]\nName=Pixiv Reader\nExec=old %u\n"

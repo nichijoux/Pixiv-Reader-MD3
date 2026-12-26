@@ -8,12 +8,14 @@ import java.nio.file.LinkOption
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.TimeUnit
 
-/** 只在用户主动启用浏览器回调、且有实际安装入口时注册。 */
+/** 首次注册必须由用户主动启用，登录时只修复本应用已经失效的回调。 */
 internal object ProtocolRegistration {
     private const val DESKTOP_ID = "pixiv-reader-callback.desktop"
     private const val MIME = "x-scheme-handler/pixiv"
     private const val KEY = "Software\\Classes\\pixiv"
     private const val COMMAND = "shell\\open\\command"
+    private const val LABEL = "URL:Pixiv Reader"
+    private const val USER_CHOICE = "Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\pixiv\\UserChoice"
 
     private fun command(vararg args: String): Pair<Boolean, String> {
         val child = ProcessBuilder(*args).redirectError(ProcessBuilder.Redirect.DISCARD).start()
@@ -25,10 +27,19 @@ internal object ProtocolRegistration {
         }
     }
 
+    private fun launcher(): Path? = System.getProperty("jpackage.app-path")?.let {
+        Path.of(it).toRealPath().takeIf(Files::isExecutable)
+    }
+
     fun install(): Boolean {
-        val path = System.getProperty("jpackage.app-path")?.let { Path.of(it).toRealPath() } ?: return false
-        if (!Files.isExecutable(path)) return false
-        return if (System.getProperty("os.name").startsWith("Windows")) windows(path) else linux(path)
+        val path = launcher() ?: return false
+        return if (System.getProperty("os.name").startsWith("Windows")) windows(path, allowCreate = true) else linux(path)
+    }
+
+    fun repairWindowsCallback() {
+        if (!System.getProperty("os.name").startsWith("Windows")) return
+        // 注册表不可写时仍允许浏览器授权和手动粘贴回调。
+        runCatching { launcher()?.let { windows(it, allowCreate = false) } }
     }
 
     internal fun windowsCommand(path: Path): String {
@@ -37,22 +48,44 @@ internal object ProtocolRegistration {
         return "\"$executable\" \"%1\""
     }
 
-    private fun windows(path: Path): Boolean {
+    internal fun staleWindowsHandler(label: String, command: String): Boolean {
+        if (label != LABEL) return false
+        return runCatching {
+            val path = Path.of(command.substringAfter('"').substringBefore('"'))
+            path.isAbsolute && !path.toString().startsWith("\\\\") &&
+                path.fileName?.toString().equals("PixivReader.exe", ignoreCase = true) &&
+                windowsCommand(path) == command && Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
+        }.getOrDefault(false)
+    }
+
+    private fun windows(path: Path, allowCreate: Boolean): Boolean {
         val command = windowsCommand(path)
         val merged = WinReg.HKEY_CLASSES_ROOT
         val user = WinReg.HKEY_CURRENT_USER
         val association = "pixiv\\$COMMAND"
+        val userCommand = "$KEY\\$COMMAND"
+        if (Advapi32Util.registryValueExists(user, USER_CHOICE, "ProgId") &&
+            !Advapi32Util.registryGetStringValue(user, USER_CHOICE, "ProgId").equals("pixiv", ignoreCase = true)) return false
         if (Advapi32Util.registryKeyExists(merged, "pixiv")) {
-            if (!Advapi32Util.registryValueExists(merged, association, "")) return false
+            if (!Advapi32Util.registryValueExists(merged, association, "") ||
+                !Advapi32Util.registryValueExists(merged, "pixiv", "URL Protocol") ||
+                Advapi32Util.registryValueExists(merged, association, "DelegateExecute")) return false
             val previous = Advapi32Util.registryGetStringValue(merged, association, "")
-            return previous.equals(command, ignoreCase = true) &&
-                Advapi32Util.registryValueExists(merged, "pixiv", "URL Protocol")
+            if (previous.equals(command, ignoreCase = true)) return true
+            // HKCR 会合并机器和用户的注册项。不能用用户项遮盖其他程序的处理器。
+            if (!Advapi32Util.registryValueExists(user, KEY, "") ||
+                !Advapi32Util.registryValueExists(user, KEY, "URL Protocol") ||
+                !Advapi32Util.registryValueExists(user, userCommand, "") ||
+                !staleWindowsHandler(Advapi32Util.registryGetStringValue(user, KEY, ""), previous) ||
+                Advapi32Util.registryGetStringValue(user, userCommand, "") != previous) return false
+        } else {
+            if (!allowCreate) return false
+            Advapi32Util.registryCreateKey(user, userCommand)
+            Advapi32Util.registrySetStringValue(user, KEY, "", LABEL)
+            Advapi32Util.registrySetStringValue(user, KEY, "URL Protocol", "")
         }
         // 直接写 REG_SZ 保留带空格或中文目录的引号，不经过命令解释器。
-        Advapi32Util.registryCreateKey(user, "$KEY\\$COMMAND")
-        Advapi32Util.registrySetStringValue(user, KEY, "", "URL:Pixiv Reader")
-        Advapi32Util.registrySetStringValue(user, KEY, "URL Protocol", "")
-        Advapi32Util.registrySetStringValue(user, "$KEY\\$COMMAND", "", command)
+        Advapi32Util.registrySetStringValue(user, userCommand, "", command)
         return Advapi32Util.registryGetStringValue(merged, association, "") == command
     }
 
