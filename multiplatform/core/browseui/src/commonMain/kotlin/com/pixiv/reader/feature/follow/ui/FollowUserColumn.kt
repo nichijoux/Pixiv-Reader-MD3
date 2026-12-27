@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ui.WindowSizeClass
 import com.pixiv.reader.core.ui.component.card.UserAvatar
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -188,6 +189,7 @@ private fun UserColumnItem(
 
     val baseModifier = Modifier
         .fillMaxWidth()
+        .clip(AppShapes.large)
         .clickable(onClick = onClick)
         .padding(vertical = 9.dp)
 
@@ -243,6 +245,7 @@ private fun RestrictToggleItem(
     }
     val baseModifier = Modifier
         .fillMaxWidth()
+        .clip(AppShapes.large)
         .clickable(onClick = onClick)
         .padding(vertical = 6.dp)
 

@@ -443,10 +443,13 @@ private fun ComicDescription(work: ComicDetails) {
             onTextLayout = { result: TextLayoutResult ->
                 if (!expanded) truncated = result.hasVisualOverflow
             },
-            modifier = Modifier.clickable(enabled = truncated || expanded) {
-                haptic(PixivHaptics.HapticCue.SELECT)
-                expanded = !expanded
-            },
+            modifier = Modifier
+                .clip(AppShapes.card)
+                .clickable(enabled = truncated || expanded) {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    expanded = !expanded
+                }
+                .padding(Spacing.sm),
         )
         if (truncated || expanded) {
             TextButton(

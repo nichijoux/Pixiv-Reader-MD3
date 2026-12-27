@@ -490,6 +490,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = Sizes.s48)
+            .clip(AppShapes.card)
             .toggleable(value = checked, role = Role.Switch) {
                 haptic(PixivHaptics.HapticCue.TOGGLE)
                 onChange(it)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -50,6 +51,7 @@ internal fun ChapterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(AppShapes.card)
             .clickable(onClick = onClick)
             .padding(horizontal = Spacing.md, vertical = Spacing.smPlus),
         verticalAlignment = Alignment.CenterVertically,
@@ -249,9 +251,10 @@ internal fun SeriesMoreRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .wrapContentWidth()
+            .clip(AppShapes.pill)
             .clickable { onOpenSeries(seriesId) }
-            .padding(vertical = Spacing.md),
-        horizontalArrangement = Arrangement.Center,
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
