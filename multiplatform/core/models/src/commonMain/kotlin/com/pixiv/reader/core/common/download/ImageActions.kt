@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
+internal expect fun Throwable.isWallpaperFailure(): Boolean
+
 /** 点击时固定作品快照、格式和页码。队列由登录会话持有，旧会话不向新页面发送回执。 */
 class ImageActions<T>(
     private val scope: CoroutineScope,
@@ -52,7 +54,7 @@ class ImageActions<T>(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                if (error !is Exception && error !is OutOfMemoryError) throw error
+                if (!error.isWallpaperFailure()) throw error
                 ensureActive()
                 if (connected()) failure(error)
             }

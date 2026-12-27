@@ -1,5 +1,6 @@
 package com.pixiv.reader.desktop
 
+import com.pixiv.reader.core.common.download.ImageActions
 import com.pixiv.reader.desktop.network.DesktopNetwork
 import com.pixiv.reader.shared.AnimationFrame
 import com.pixiv.reader.shared.AnimationInfo
@@ -7,6 +8,8 @@ import com.pixiv.reader.shared.MediaSource
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -20,6 +23,34 @@ import javax.imageio.ImageIO
 
 class ArtworkTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun wallpaperReportsDecodeFailuresButPreservesCancellationAndFatalErrors() = runBlocking {
+        suspend fun report(cause: Throwable): Throwable? {
+            var reported: Throwable? = null
+            coroutineScope {
+                val actions = ImageActions<Unit>(
+                    this, { true }, submit = { _, _, _ -> error("意外下载") },
+                    queued = { _, _ -> error("意外入队") }, failed = { throw it },
+                )
+                actions.wallpaper(
+                    "fixture", apply = { _, _ -> throw cause },
+                    success = { error("意外成功") }, failure = { reported = it },
+                )
+            }
+            return reported
+        }
+
+        val memory = OutOfMemoryError("解码失败")
+        val failure = IllegalStateException("设置失败")
+        val fatal = AssertionError("断言失败")
+        assertSame(memory, report(memory))
+        assertSame(failure, report(failure))
+        assertNull(report(CancellationException()))
+        // 调试模式下协程恢复栈帧会复制异常，原始对象保留在 cause 链末尾。
+        val thrown = runCatching { report(fatal) }.exceptionOrNull()
+        assertTrue(thrown is AssertionError)
+        assertSame(fatal, generateSequence(thrown) { it.cause }.last())
+    }
 
     @Test fun releasedAnimationCannotDecodeMoreFrames() = runBlocking {
         val image = renderIcon(64).use { requireNotNull(it.encodeToData()).use { data -> data.bytes } }
