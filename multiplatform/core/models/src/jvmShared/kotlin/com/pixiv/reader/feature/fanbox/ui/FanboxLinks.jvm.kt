@@ -10,19 +10,7 @@ fun parseWebUrl(url: String?): URI? {
     return uri.takeIf { (scheme == "http" || scheme == "https") && it.host != null && it.userInfo == null }
 }
 
-/** fanbox.cc（含子域）进 App 内可见 WebView，站外走系统浏览器。 */
-actual fun openFanboxLink(
-    url: String,
-    title: String,
-    onOpenWeb: (String, String) -> Unit,
-    onExternal: (String) -> Unit,
-) {
-    val target = parseWebUrl(url) ?: return
-    val host = target.host.lowercase()
-    if (host == "fanbox.cc" || host.endsWith(".fanbox.cc")) {
-        if (!target.scheme.equals("https", true) || target.port !in listOf(-1, 443)) return
-        onOpenWeb(url, title)
-    } else {
-        onExternal(url)
-    }
+internal actual fun webOrigin(url: String): WebOrigin? {
+    val target = parseWebUrl(url) ?: return null
+    return WebOrigin(target.host, target.scheme.equals("https", true) && (target.port == -1 || target.port == 443))
 }
