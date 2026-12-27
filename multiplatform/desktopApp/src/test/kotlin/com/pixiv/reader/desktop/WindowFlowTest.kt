@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.app.TabletSceneData
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.model.AuthorCounts
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.BatchProgress
@@ -278,6 +279,9 @@ class WindowFlowTest {
                 scene.preview()
                 assertEquals("4", requested.last())
                 scene.assertVisible(art.title)
+                db.save(db.preferences.value.copy(novelDefaultLanguage = NovelLanguageFilter.JAPANESE.value))
+                scene.preview(frames = 1)
+                scene.assertVisible(art.title)
                 db.snapshot(Query(Feed.HOME), Page(listOf(art), "cached"))
                 offline = true
                 db.save(db.preferences.value.copy(hideAi = true))
@@ -286,6 +290,10 @@ class WindowFlowTest {
                     assertFalse("过滤变更后第 ${it + 1} 帧仍显示旧作品", scene.hasText(art.title))
                 }
                 assertEquals(listOf(null, "1", "2", "3", "4", null), requested)
+                db.save(db.preferences.value.copy(hideAi = false))
+                scene.preview()
+                scene.assertVisible(art.title)
+                assertEquals(listOf(null, "1", "2", "3", "4", null, null), requested)
             } finally {
                 scene.close()
             }

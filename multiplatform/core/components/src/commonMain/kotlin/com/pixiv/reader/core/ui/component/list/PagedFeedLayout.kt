@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.model.PageSnapshot
+import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
@@ -75,9 +76,13 @@ fun <K : Any, T> ChannelFeeds<K, T>.channelPage(
 ): FeedPage<T> {
     val channels by feeds.collectAsState()
     val pulling by refreshing.collectAsState()
-    val channel = channels[tab]
+    val filter = LocalFeedFilter.current
+    val channel = channels[tab]?.takeIf { matches(tab, it, filter) }
     val snapshot = if (channel == null) PageSnapshot<T>() else key(channel) { observe(channel.pages.state) }
-    return FeedPage(snapshot.asPage(current, errorLabel), { load(tab, force = true) }, { more(tab) }, tab in pulling)
+    return FeedPage(
+        snapshot.asPage(current, errorLabel), { load(tab, force = true) }, { more(tab) },
+        refreshing = channel != null && tab in pulling,
+    )
 }
 
 /** 首载前的占位游标不能触发预取。整页滤空仍保留真实游标，供用户继续。 */

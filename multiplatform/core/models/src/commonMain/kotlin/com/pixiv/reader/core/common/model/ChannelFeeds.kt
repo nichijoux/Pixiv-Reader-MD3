@@ -1,10 +1,8 @@
 package com.pixiv.reader.core.common.model
 
-import com.pixiv.reader.core.common.config.NovelChannel
-import com.pixiv.reader.shared.channelRules
-import com.pixiv.reader.shared.query
-import com.pixiv.reader.shared.HomeFeed
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.config.NovelChannel
+import com.pixiv.reader.shared.HomeFeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +25,10 @@ class ChannelFeeds<K : Any, T>(
     val selected = active.asStateFlow()
     val refreshing = requests.refreshing
     val feeds = channels.asStateFlow()
+
+    // 界面偏好和频道订阅可能相差一帧，切换期间不能沿用旧列表及其游标。
+    fun matches(key: K, channel: FeedChannel<T>, filter: FeedFilter): Boolean =
+        channels.value[key] === channel && filters[key] == rules(key, filter)
 
     fun bind(filter: FeedFilter) {
         for (key in keys) {
@@ -66,7 +68,7 @@ class ChannelFeeds<K : Any, T>(
         ) = ChannelFeeds(
             scope, listOf(NovelChannel.RECOMMEND, NovelChannel.FOLLOW),
             initial?.takeUnless { it == NovelChannel.WATCHLIST },
-            rules = { channel, rules -> channel.query().channelRules(rules) },
+            rules = NovelChannel::filter,
             failed = failed, create = create,
         )
     }
