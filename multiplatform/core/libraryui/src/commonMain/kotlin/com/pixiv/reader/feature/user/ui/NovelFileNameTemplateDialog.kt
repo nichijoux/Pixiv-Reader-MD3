@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import com.pixiv.reader.core.common.format.NovelFileNameTemplate
@@ -169,9 +170,10 @@ internal fun FileNameTemplateSheet(
             inputContent()
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .padding(top = Spacing.sm)
-                    .clickable { showHelp = !showHelp },
+                    .clip(AppShapes.pill)
+                    .clickable { showHelp = !showHelp }
+                    .padding(horizontal = Spacing.sm, vertical = Spacing.xsPlus),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {

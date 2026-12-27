@@ -21,6 +21,7 @@ import com.pixiv.reader.core.ui.component.card.*
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.app.AuthorComment
 import com.pixiv.reader.app.AuthorHeaders
+import com.pixiv.reader.feature.viewer.GifExportSheet
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -145,6 +146,43 @@ class TabletCardRenderTest {
                 scene.sendPointerEvent(PointerEventType.Release, target.center, type = PointerType.Mouse)
             }
             assertEquals(listOf("follow", "profile"), events)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun sheetHandleKeepsItsTargetWithoutHighlightingTheCorners() = runBlocking(Dispatchers.Swing) {
+        val scene = ImageComposeScene(420, 620, Density(1f)) {
+            PixivReaderTheme { GifExportSheet({}, {}, {}) }
+        }
+        try {
+            repeat(3) { scene.moveMouse(Offset.Zero) }
+            val buttons = scene.nodes().filter { SemanticsActions.OnClick in it.config }.map { it.boundsInRoot }
+            val handle = buttons.single { it.width == 32f && it.height == 48f }
+            val idle = scene.moveMouse(Offset.Zero)
+            val hovered = scene.moveMouse(handle.center)
+            val x = handle.center.x.toInt()
+            val y = handle.center.y.toInt() + 6
+            assertNotEquals(idle[x, y], hovered[x, y])
+            for (cx in listOf(handle.left.toInt() + 1, handle.right.toInt() - 2)) {
+                for (cy in listOf(handle.top.toInt() + 1, handle.bottom.toInt() - 2)) {
+                    assertEquals(idle[cx, cy], hovered[cx, cy])
+                }
+            }
+            scene.assertRoundedHover("导出选项", buttons.first { it.width > 200f && it.height < 100f })
+            val start = handle.center
+            scene.sendPointerEvent(PointerEventType.Press, start, type = PointerType.Touch)
+            repeat(5) { step ->
+                val point = start + Offset(0f, 18f * (step + 1))
+                scene.sendPointerEvent(PointerEventType.Move, point, type = PointerType.Touch)
+                frameTime += 16_000_000L
+                scene.render(frameTime).close()
+            }
+            val moved = scene.nodes().single {
+                SemanticsActions.OnClick in it.config && it.boundsInRoot.size == handle.size
+            }.boundsInRoot
+            scene.sendPointerEvent(PointerEventType.Release, start + Offset(0f, 90f), type = PointerType.Touch)
+            assertTrue("触摸拖动手柄未带动面板", moved.top > handle.top)
         } finally {
             scene.close()
         }
