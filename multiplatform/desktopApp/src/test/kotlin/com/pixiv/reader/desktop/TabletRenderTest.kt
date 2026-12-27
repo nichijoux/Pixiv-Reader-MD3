@@ -60,9 +60,9 @@ import kotlinx.coroutines.swing.Swing
 
 @OptIn(ExperimentalComposeUiApi::class)
 class TabletRenderTest {
-    private fun ImageComposeScene.tabs(): List<SemanticsNode> = buildList {
+    private fun ImageComposeScene.nodesWithRole(role: Role): List<SemanticsNode> = buildList {
         fun collect(node: SemanticsNode) {
-            if (node.config.getOrNull(SemanticsProperties.Role) == Role.Tab) add(node)
+            if (node.config.getOrNull(SemanticsProperties.Role) == role) add(node)
             node.children.forEach(::collect)
         }
         semanticsOwners.forEach { collect(it.unmergedRootSemanticsNode) }
@@ -81,7 +81,7 @@ class TabletRenderTest {
         }
         try {
             repeat(3) { scene.render().close() }
-            val (first, second) = scene.tabs().map { it.boundsInRoot }
+            val (first, second) = scene.nodesWithRole(Role.Tab).map { it.boundsInRoot }
             val pixels = scene.render().use { it.toComposeImageBitmap().toPixelMap() }
             // 按实测标签中心取样，防止滚动行再次叠加居中偏移。
             val x = first.center.x + (second.center.x - first.center.x) * 0.4f
@@ -112,7 +112,8 @@ class TabletRenderTest {
             }
             try {
                 repeat(4) { scene.render().close() }
-                val tabs = scene.tabs()
+                assertTrue("悬浮胶囊不应显示展开按钮", scene.nodesWithRole(Role.Button).isEmpty())
+                val tabs = scene.nodesWithRole(Role.Tab)
                 assertEquals(items.size, tabs.size)
                 assertEquals(listOf(2), tabs.indices.filter { tabs[it].config.getOrNull(SemanticsProperties.Selected) == true })
                 val bounds = tabs.map { it.boundsInRoot }
@@ -123,7 +124,8 @@ class TabletRenderTest {
                 } else {
                     assertEquals(0.dp, padding)
                     assertTrue(bounds.zipWithNext().all { (a, b) -> a.bottom <= b.top })
-                    assertTrue(bounds.all { it.center.x == 48f && it.top >= 56f && it.bottom <= height })
+                    assertTrue(bounds.all { it.center.x == 48f && it.top >= 8f && it.bottom <= height - 8f })
+                    assertEquals(300f, bounds.last().bottom - bounds.first().top, 1f)
                     assertEquals(height / 2f, (bounds.first().top + bounds.last().bottom) / 2, 1f)
                 }
             } finally {
@@ -132,15 +134,16 @@ class TabletRenderTest {
         }
     }
 
-    @Test fun shortWindowKeepsTheMenuAndLastTabReachableWhenExpanded() = runBlocking(Dispatchers.Swing) {
+    @Test fun shortWindowKeepsTheMenuOnlyForTheDockedRail() = runBlocking(Dispatchers.Swing) {
         val items = mainNavigationItems("首页", "作品", "小说", "关注", "我的")
+        val style = mutableStateOf(BottomNavBarStyle.DOCKED)
         val scene = ImageComposeScene(840, 360, Density(1f), coroutineContext = Dispatchers.Swing) {
             PixivReaderTheme {
-                AdaptiveNavScaffold(items, "me_tab", {}, navBarStyle = BottomNavBarStyle.FLOATING_CAPSULE) {}
+                AdaptiveNavScaffold(items, "me_tab", {}, navBarStyle = style.value) {}
             }
         }
         suspend fun toggle() {
-            val menu = Offset(48f, 32f)
+            val menu = scene.nodesWithRole(Role.Button).single().boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, menu, type = PointerType.Mouse)
             scene.sendPointerEvent(PointerEventType.Release, menu, type = PointerType.Mouse)
             repeat(32) {
@@ -150,15 +153,26 @@ class TabletRenderTest {
         }
         try {
             repeat(3) { scene.render(System.nanoTime()).close() }
-            val initial = scene.tabs().last().boundsInRoot
+            val initial = scene.nodesWithRole(Role.Tab).last().boundsInRoot
             toggle()
-            val expanded = scene.tabs()
+            val expanded = scene.nodesWithRole(Role.Tab)
             assertEquals(items.size, expanded.size)
             val last = expanded.last().boundsInRoot
             assertTrue("展开后应显示完整的最后一项 $last", last.width > initial.width && last.height >= 48f)
             assertEquals(true, expanded.last().config[SemanticsProperties.Selected])
             toggle()
-            assertEquals(initial, scene.tabs().last().boundsInRoot)
+            assertEquals(initial, scene.nodesWithRole(Role.Tab).last().boundsInRoot)
+            toggle()
+            // 矮窗口中菜单位置与胶囊首项重叠，移开鼠标再测量未悬停的页签。
+            scene.sendPointerEvent(PointerEventType.Move, Offset(420f, 180f), type = PointerType.Mouse)
+            style.value = BottomNavBarStyle.FLOATING_CAPSULE
+            repeat(3) { scene.render(System.nanoTime()).close() }
+            assertTrue(scene.nodesWithRole(Role.Button).isEmpty())
+            val floating = scene.nodesWithRole(Role.Tab)
+            assertEquals(items.size, floating.size)
+            assertEquals(true, floating.last().config[SemanticsProperties.Selected])
+            val bounds = floating.map { it.boundsInRoot }
+            assertTrue("切换后胶囊位置与高度 $bounds", bounds.all { it.center.x == 48f && it.height == 60f })
         } finally {
             scene.close()
         }
@@ -185,7 +199,7 @@ class TabletRenderTest {
         }
         try {
             repeat(3) { scene.render().close() }
-            val target = scene.tabs()[2].boundsInRoot.center
+            val target = scene.nodesWithRole(Role.Tab)[2].boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Move, target, type = PointerType.Mouse)
             scene.render().close()
             assertTrue(selections.isEmpty())
@@ -198,7 +212,7 @@ class TabletRenderTest {
             scene.sendPointerEvent(PointerEventType.Move, outside, type = PointerType.Mouse)
             scene.sendPointerEvent(PointerEventType.Release, outside, type = PointerType.Mouse)
             assertEquals(1, selections.size)
-            assertTrue(scene.tabs()[2].config[SemanticsActions.RequestFocus].action!!.invoke())
+            assertTrue(scene.nodesWithRole(Role.Tab)[2].config[SemanticsActions.RequestFocus].action!!.invoke())
             scene.render().close()
             key(Key.DirectionDown)
             assertEquals(1, selections.size)

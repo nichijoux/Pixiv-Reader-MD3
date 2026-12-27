@@ -310,22 +310,24 @@ class TabletScreenUiTest {
         compose.runOnIdle { assertEquals(0.dp, bottom) }
     }
 
-    @Test fun floatingRailScrubsVerticallyWithoutAccidentalReselectAndSurvivesExpansion() {
+    @Test fun floatingRailScrubsVerticallyAndOnlyDockedRailExpands() {
         val items = mainNavigationItems("首页", "作品", "小说", "关注", "我的")
         val selections = mutableListOf<String>()
         var selected by mutableStateOf("home_tab")
+        var style by mutableStateOf(BottomNavBarStyle.FLOATING_CAPSULE)
         var height by mutableIntStateOf(800)
         screen {
             Box(Modifier.wrapContentSize().size(840.dp, height.dp).testTag("rail-screen")) {
                 AdaptiveNavScaffold(
                     items, selected, { selected = it; selections.add(it) },
-                    navBarStyle = BottomNavBarStyle.FLOATING_CAPSULE,
+                    navBarStyle = style,
                 ) { Text(selected) }
             }
         }
         val first = compose.onNodeWithText("首页")
         val last = compose.onNodeWithText("我的")
         val menu = compose.onNodeWithContentDescription("展开或收起导航栏")
+        menu.assertDoesNotExist()
         val top = first.fetchSemanticsNode().boundsInRoot.center
         val bottom = last.fetchSemanticsNode().boundsInRoot.center
         val bounds = compose.onNodeWithTag("rail-screen").fetchSemanticsNode().boundsInRoot
@@ -338,7 +340,8 @@ class TabletScreenUiTest {
         last.performClick()
         compose.runOnIdle { assertEquals(listOf("me_tab", "me_tab"), selections) }
         val start = compose.onNodeWithText("me_tab").fetchSemanticsNode().boundsInRoot.left
-        menu.performClick()
+        compose.runOnIdle { style = BottomNavBarStyle.DOCKED }
+        menu.assertIsDisplayed().performClick()
         compose.waitForIdle()
         last.assertIsSelected()
         assertTrue(compose.onNodeWithText("me_tab").fetchSemanticsNode().boundsInRoot.left > start)
@@ -347,8 +350,14 @@ class TabletScreenUiTest {
         assertEquals(start, compose.onNodeWithText("me_tab").fetchSemanticsNode().boundsInRoot.left, 1f)
         compose.runOnIdle { height = 360 }
         menu.assertIsDisplayed()
-        last.assertIsDisplayed().assertIsSelected()
         assertTrue(menu.fetchSemanticsNode().boundsInRoot.bottom <= first.fetchSemanticsNode().boundsInRoot.top)
+        menu.performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onNodeWithText("me_tab").fetchSemanticsNode().boundsInRoot.left > start)
+        compose.runOnIdle { style = BottomNavBarStyle.FLOATING_CAPSULE }
+        menu.assertDoesNotExist()
+        last.assertIsDisplayed().assertIsSelected()
+        assertEquals(start, compose.onNodeWithText("me_tab").fetchSemanticsNode().boundsInRoot.left, 1f)
         val shortBounds = compose.onNodeWithTag("rail-screen").fetchSemanticsNode().boundsInRoot
         val lastBounds = last.fetchSemanticsNode().boundsInRoot
         assertTrue(lastBounds.bottom <= shortBounds.bottom)

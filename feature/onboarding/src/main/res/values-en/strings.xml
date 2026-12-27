@@ -23,7 +23,7 @@
     <string name="tour_home_nav_tag_scrub">Scrub bottom bar</string>
 
     <string name="tour_rail_toggle_title">Side Rail &amp; Dual-Pane</string>
-    <string name="tour_rail_toggle_desc">Expand or collapse the rail here. Select the active tab again to scroll to the top. Drag up or down on the floating pill to switch tabs.</string>
+    <string name="tour_rail_toggle_desc">Expand or collapse the rail here. Select the active tab again to scroll to the top.</string>
     <string name="tour_rail_tag_toggle">Collapsible rail</string>
     <string name="tour_rail_tag_dual">Side-by-side detail</string>
     <string name="tour_rail_tag_comment">Inline comments</string>
@@ -142,7 +142,7 @@
     <string name="appearance_setup_dynamic_subtitle">Use classic Pixiv blue or adapt colors to your wallpaper.</string>
     <string name="appearance_setup_color_style_subtitle">Keep accents monochrome or color-code sections.</string>
     <string name="appearance_setup_nav_bar_subtitle">Choose a docked bar or floating pill; both support horizontal scrub.</string>
-    <string name="appearance_setup_rail_subtitle">Choose the collapsed style. Use the menu button to expand the rail.</string>
+    <string name="appearance_setup_rail_subtitle">The docked rail can expand or collapse. The floating pill stays compact.</string>
     <string name="appearance_setup_rail_docked_desc">Tabs along the left edge</string>
     <string name="appearance_setup_rail_floating_desc">Drag vertically to switch tabs</string>
     <string name="appearance_setup_card_subtitle">Choose full info or image-only cards. Pinch grids anytime to switch.</string>

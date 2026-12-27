@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.ui.useRail
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
@@ -62,6 +63,7 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.component.layout.LocalBottomNavBarStyle
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -129,6 +131,17 @@ private val RAIL_TOGGLE_STEP = AppTourStep(
         Res.string.tour_rail_tag_comment,
     ),
     requiredTab = TOUR_TAB_HOME,
+)
+
+private val FLOATING_RAIL_STEP = RAIL_TOGGLE_STEP.copy(
+    target = AppTourTarget.TAB_HOME,
+    icon = Icons.Filled.Home,
+    descRes = Res.string.appearance_setup_rail_floating_desc,
+    highlightRes = listOf(
+        Res.string.tour_home_nav_tag_top,
+        Res.string.tour_rail_tag_dual,
+        Res.string.tour_rail_tag_comment,
+    ),
 )
 
 private val BASE_TOP_STEPS = listOf(
@@ -289,9 +302,13 @@ private val NOVEL_DETAIL_STEPS = listOf(
     ),
 )
 
-fun tourStepsFor(useRail: Boolean): List<AppTourStep> = buildList {
+fun tourStepsFor(useRail: Boolean, style: BottomNavBarStyle = BottomNavBarStyle.DOCKED): List<AppTourStep> = buildList {
     addAll(BASE_TOP_STEPS)
-    add(if (useRail) RAIL_TOGGLE_STEP else PHONE_NAV_HOME_STEP)
+    add(when {
+        !useRail -> PHONE_NAV_HOME_STEP
+        style == BottomNavBarStyle.FLOATING_CAPSULE -> FLOATING_RAIL_STEP
+        else -> RAIL_TOGGLE_STEP
+    })
     addAll(BASE_NAV_STEPS)
 }
 
@@ -330,7 +347,8 @@ fun AppTourHost(
     content: @Composable () -> Unit,
 ) {
     val useRail = currentWindowSizeClass().useRail()
-    val steps = remember(useRail) { tourStepsFor(useRail) }
+    val style = LocalBottomNavBarStyle.current
+    val steps = remember(useRail, style) { tourStepsFor(useRail, style) }
     SpotlightTourHost(
         active = active,
         steps = steps,
@@ -463,7 +481,7 @@ private fun SpotlightTourHost(
         }
     }
 
-    LaunchedEffect(active, useRail) {
+    LaunchedEffect(active, useRail, steps) {
         moveJob?.cancel()
         if (!active || steps.isEmpty()) {
             resetTour()

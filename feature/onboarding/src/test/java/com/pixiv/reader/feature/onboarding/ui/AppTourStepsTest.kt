@@ -1,8 +1,10 @@
 package com.pixiv.reader.feature.onboarding.ui
 
+import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,7 +29,7 @@ class AppTourStepsTest {
     }
 
     @Test
-    fun tabletStepsReplaceHomeNavStepWithRailToggle() {
+    fun dockedTabletStepsReplaceHomeNavStepWithRailToggle() {
         val steps = tourStepsFor(useRail = true)
         assertEquals(6, steps.size)
         assertEquals(steps.size, steps.map { it.target }.distinct().size)
@@ -37,6 +39,19 @@ class AppTourStepsTest {
         assertEquals(AppTourTarget.TAB_MANGA, steps[3].target)
         assertEquals(AppTourTarget.TAB_NOVEL, steps[4].target)
         assertTrue(steps.all { it.highlightRes.size in 2..3 })
+    }
+
+    @Test
+    fun floatingRailHighlightsHomeWithoutShowingTheToggleOrPhoneGesture() {
+        val floating = tourStepsFor(useRail = true, style = BottomNavBarStyle.FLOATING_CAPSULE)
+        val docked = tourStepsFor(useRail = true)
+        val phone = tourStepsFor(useRail = false, style = BottomNavBarStyle.FLOATING_CAPSULE)
+        assertEquals(phone.map { it.target }, floating.map { it.target })
+        assertEquals(2, resolveTourStepIndex(floating, AppTourTarget.NAV_RAIL_TOGGLE))
+        assertEquals(phone[2].requiredTab, floating[2].requiredTab)
+        assertNotEquals(phone[2].descRes, floating[2].descRes)
+        assertNotEquals(docked[2].descRes, floating[2].descRes)
+        assertFalse(docked[2].highlightRes.first() in floating[2].highlightRes)
     }
 
     @Test

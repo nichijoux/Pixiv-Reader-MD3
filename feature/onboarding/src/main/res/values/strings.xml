@@ -24,7 +24,7 @@
     <string name="tour_home_nav_tag_scrub">按住底栏横滑</string>
 
     <string name="tour_rail_toggle_title">侧边导航与双栏预览</string>
-    <string name="tour_rail_toggle_desc">点击这里展开或收起侧栏。再次点击当前页签回到顶部。使用悬浮胶囊时，上下滑动即可切换页面。</string>
+    <string name="tour_rail_toggle_desc">点击这里展开或收起侧栏。再次点击当前页签回到顶部。</string>
     <string name="tour_rail_tag_toggle">可折叠侧栏</string>
     <string name="tour_rail_tag_dual">双栏详情预览</string>
     <string name="tour_rail_tag_comment">内嵌评论栏</string>
@@ -143,7 +143,7 @@
     <string name="appearance_setup_dynamic_subtitle">选择经典 Pixiv 蓝，或跟随壁纸生成主题色。</string>
     <string name="appearance_setup_color_style_subtitle">统一单色主题，或按分区显示彩色点缀。</string>
     <string name="appearance_setup_nav_bar_subtitle">选择贴边栏或悬浮胶囊，均支持横滑切页。</string>
-    <string name="appearance_setup_rail_subtitle">收起侧栏时显示所选样式，点击菜单按钮可展开侧栏。</string>
+    <string name="appearance_setup_rail_subtitle">贴边栏可以展开或收起，悬浮胶囊始终保持紧凑。</string>
     <string name="appearance_setup_rail_docked_desc">导航项沿左侧排列</string>
     <string name="appearance_setup_rail_floating_desc">上下滑动胶囊切换页面</string>
     <string name="appearance_setup_card_subtitle">选择完整信息或纯图紧凑卡片，列表内可双指捏合切换。</string>

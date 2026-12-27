@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import com.pixiv.reader.core.ui.component.input.SelectionFeedback
 import com.pixiv.reader.core.ui.component.input.pressScale
 import androidx.compose.foundation.verticalScroll
@@ -36,13 +37,14 @@ import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
@@ -130,10 +132,15 @@ fun TabletNavigationRail(
     preview: Boolean = false,
 ) {
     val haptic = rememberHapticCue()
-    val railState = key(style) { rememberWideNavigationRailState() }
+    val insets = if (preview) Modifier else Modifier.windowInsetsPadding(WideNavigationRailDefaults.windowInsets)
+    if (style == BottomNavBarStyle.FLOATING_CAPSULE) {
+        FloatingRail(items, selectedRoute, onSelect, haptic, insets)
+        return
+    }
+
+    val railState = rememberWideNavigationRailState()
     val railScope = rememberCoroutineScope()
     val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
-    val floatingStyle = style == BottomNavBarStyle.FLOATING_CAPSULE
     val toggle: @Composable () -> Unit = {
         IconButton(
             onClick = { railScope.launch { railState.toggle() } },
@@ -195,10 +202,9 @@ fun TabletNavigationRail(
         }
     }
 
-    val insets = if (preview) Modifier else Modifier.windowInsetsPadding(WideNavigationRailDefaults.windowInsets)
     BoxWithConstraints(Modifier.fillMaxHeight().then(insets)) {
         // M3 默认菜单和五个页签在矮窗口中会截断最后一项，紧凑布局固定菜单并允许列表滚动。
-        val compact = !preview && (floatingStyle || maxHeight < 480.dp)
+        val compact = !preview && maxHeight < 480.dp
         WideNavigationRail(
             state = railState,
             modifier = Modifier.fillMaxHeight(),
@@ -207,14 +213,13 @@ fun TabletNavigationRail(
             contentPadding = if (compact || preview) PaddingValues(0.dp) else WideNavigationRailDefaults.ContentPadding,
             arrangement = if (preview) Arrangement.Center else WideNavigationRailDefaults.arrangement,
         ) {
-            when {
-                floatingStyle && !railExpanded ->
-                    FloatingRail(items, selectedRoute, onSelect, haptic, if (preview) null else toggle)
-                compact -> Column(Modifier.fillMaxHeight().padding(vertical = Spacing.sm)) {
+            if (compact) {
+                Column(Modifier.fillMaxHeight().padding(vertical = Spacing.sm)) {
                     Box(Modifier.width(CollapsedRailWidth), contentAlignment = Alignment.Center) { toggle() }
                     Column(Modifier.padding(top = Spacing.sm).verticalScroll(rememberScrollState())) { railItems() }
                 }
-                else -> railItems()
+            } else {
+                railItems()
             }
         }
     }
@@ -228,26 +233,23 @@ private fun FloatingRail(
     selectedRoute: String?,
     onSelect: (String) -> Unit,
     haptic: (PixivHaptics.HapticCue) -> Unit,
-    toggle: (@Composable () -> Unit)?,
+    modifier: Modifier,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = Spacing.sm)) {
-        val header = if (toggle == null) 0.dp else Sizes.s48
-        if (toggle != null) Box(Modifier.align(Alignment.TopCenter).size(Sizes.s48)) { toggle() }
+    BoxWithConstraints(modifier.width(CollapsedRailWidth).fillMaxHeight().padding(vertical = Spacing.sm)) {
         if (items.isEmpty()) return@BoxWithConstraints
-        val available = maxHeight - header
         val minimum = Sizes.s48 * items.size + FloatingNavInnerPadding * 2
         val preferred = 60.dp * items.size + FloatingNavInnerPadding * 2
-        // 保留菜单同等高度的底部空间，优先缩短单项间距，避免短窗口里的胶囊向下偏移。
-        val height = (maxHeight - (header + Spacing.sm) * 2).coerceIn(minimum, preferred)
-        val top = ((maxHeight - height) / 2).coerceAtLeast(header)
+        val height = maxHeight.coerceIn(minimum, preferred)
         // 极矮的分屏优先保证触摸区域，纵向拖动让给滚动容器。
-        val scroll = available < minimum
+        val scroll = maxHeight < minimum
         Box(
-            Modifier.fillMaxSize().padding(top = top)
+            Modifier.fillMaxSize()
                 .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-            contentAlignment = Alignment.TopCenter,
+            contentAlignment = Alignment.Center,
         ) {
-            FloatingBarSurface(Modifier.size(FloatingNavBarHeight, height)) {
+            FloatingBarSurface(
+                Modifier.size(FloatingNavBarHeight, height).selectableGroup().semantics { isTraversalGroup = true },
+            ) {
                 NavBarSliderTrack(
                     items = items,
                     selectedRoute = selectedRoute,
