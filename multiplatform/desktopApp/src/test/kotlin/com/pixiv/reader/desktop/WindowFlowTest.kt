@@ -307,6 +307,7 @@ class WindowFlowTest {
 
     private val paneArt = works.take(3).map { if (it.id == 2L) it.copy(favorites = 919) else it }
     private val paneNovels = paneArt.map { it.copy(kind = Kind.NOVEL, title = "小说样例 ${it.id}") }
+    private val storedReads = mutableListOf<String?>()
     private val formatted = mutableListOf<Int>()
 
     private fun withDetailPane(
@@ -326,6 +327,18 @@ class WindowFlowTest {
             host.library.save(host.library.preferences.value.copy(seenTours = setOf("main", "illust", "novel")))
             val auth = object : Accounts by network {
                 override val state = MutableStateFlow(SessionState(Identity(91, "fixture"), generation = 1))
+            }
+            if (feed == Feed.HISTORY || feed == Feed.LATER) {
+                for (id in 136L downTo 1L) host.library.remember(
+                    works.first().copy(id = id, title = "本地 $id", favorites = 2000 + id.toInt()),
+                    later = feed == Feed.LATER,
+                )
+            }
+            val store = object : Library by host.library {
+                override suspend fun list(query: Query, cursor: String?): Page<Work> {
+                    storedReads += cursor
+                    return host.library.list(query, cursor)
+                }
             }
             val fixtureCatalog = object : Catalog by host.catalog {
                 override suspend fun trending() = emptyList<Trend>()
@@ -350,7 +363,7 @@ class WindowFlowTest {
             val images = object : ArtworkLoader by host.artwork {
                 override suspend fun load(url: String) = image
             }
-            val services = with(host) { AppServices(auth, library, fixtureCatalog, downloads, platform, books, images, consent) }
+            val services = with(host) { AppServices(auth, store, fixtureCatalog, downloads, platform, books, images, consent) }
             val back = BackStack()
             val events = if (feed == Feed.HOME) emptyFlow() else flowOf("pixiv://fixture")
             val scene = ImageComposeScene(1280, 800, Density(1f), coroutineContext = Dispatchers.Swing) {
@@ -387,6 +400,49 @@ class WindowFlowTest {
             assertVisible("详情 ${rows.first().title}")
             assertVisible(rows[1].title)
             assertEquals(settled, formatted.count { it == 919 })
+        }
+    }
+
+    @Test fun historyVisitKeepsLoadedPagesAndStillMovesRecordToTop() = checkStoredPane(Feed.HISTORY)
+
+    private suspend fun ImageComposeScene.scrollTo(index: Int) {
+        fun scroll(node: SemanticsNode): Boolean {
+            if (node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
+                node.config.getOrNull(SemanticsActions.ScrollToIndex)?.action?.invoke(index) == true) return true
+            return node.children.any(::scroll)
+        }
+        assertTrue(semanticsOwners.any { scroll(it.unmergedRootSemanticsNode) })
+        preview(frames = 14)
+    }
+
+    private fun checkStoredPane(feed: Feed) = withDetailPane(feed) { db, _ ->
+        preview(frames = 18)
+        scrollTo(35)
+        scrollTo(47)
+        assertVisible("本地 49")
+        assertEquals(listOf(null, "40"), storedReads)
+        val neighbors = formatted.count { it == 2049 }
+        assertTrue(neighbors > 0)
+        click("本地 50")
+        preview(frames = 20)
+        assertEquals(50L, db.list(Query(Feed.HISTORY), null).items.first().id)
+        assertVisible("1 / 2")
+        assertVisible("详情 本地 50")
+        assertVisible("本地 49")
+        assertEquals(neighbors, formatted.count { it == 2049 })
+        assertEquals(listOf(null, "40"), storedReads)
+        if (feed == Feed.HISTORY) {
+            scrollTo(76)
+            assertEquals(listOf(null, "40", "80"), storedReads)
+            scrollTo(89)
+            assertVisible("本地 91")
+            // 尚未加载的作品从后页移到首位时，继续沿用旧游标会漏掉它。
+            db.remember(works.first().copy(id = 130, title = "后页置顶"))
+            preview(frames = 16)
+            assertTrue(storedReads.drop(3).contains(null))
+            scrollTo(0)
+            assertVisible("后页置顶")
+            assertVisible("1 / 2")
         }
     }
 

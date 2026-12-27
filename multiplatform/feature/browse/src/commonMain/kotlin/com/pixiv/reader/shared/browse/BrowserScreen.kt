@@ -55,7 +55,7 @@ fun BrowserScreen(
         BrowsePage.FANBOX -> return FanboxScreen(q)
         BrowsePage.COMIC -> return ComicScreen(q)
         BrowsePage.ARTICLES -> return ArticleScreen(state)
-        BrowsePage.USER_WORKS -> return WorkDetail(detailPage(q.id, Kind.USER).work, app.back, userListing = state)
+        BrowsePage.USER_WORKS -> return WorkDetail(detailPage(q.id, Kind.USER).work, app.back, listing = state)
         BrowsePage.BOOKMARK_USERS, BrowsePage.USER_BOOKMARKS, BrowsePage.USER_FOLLOWING -> return UserListing(state)
         BrowsePage.NOTIFICATIONS -> return NotificationScreen(state)
         BrowsePage.WATCHLIST -> return WatchlistScreen(state)

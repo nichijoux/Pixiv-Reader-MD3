@@ -26,21 +26,27 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 
+internal fun AppUi.recordVisit(work: Work, listing: BrowseState?) {
+    val fromHistory = listing?.query?.feed == Feed.HISTORY && listing.query.contentType == work.targetType &&
+        listing.loaded()?.any { it.id == work.id } == true
+    runTask { library.remember(work, fromHistory = fromHistory) }
+}
+
 @Composable
 fun WorkDetail(
     seed: Work,
     close: () -> Unit,
     onRelated: ((Work) -> Unit)? = null,
     onSeries: ((Work) -> Unit)? = null,
-    userListing: BrowseState? = null,
+    listing: BrowseState? = null,
 ) {
     val rules = LocalFeedFilter.current
     when {
         seed.kind == Kind.FANBOX -> FanboxScreen(Query(Feed.FANBOX, id = seed.id), close)
         seed.isNovel || seed.isImage -> WorkTour(seed.isNovel, rules.allows(seed)) {
-            DetailContent(seed, close, onRelated, onSeries)
+            DetailContent(seed, close, onRelated, onSeries, listing)
         }
-        else -> DetailContent(seed, close, onRelated, onSeries, userListing)
+        else -> DetailContent(seed, close, onRelated, onSeries, listing)
     }
 }
 
@@ -50,7 +56,7 @@ private fun DetailContent(
     close: () -> Unit,
     onRelated: ((Work) -> Unit)?,
     onSeries: ((Work) -> Unit)?,
-    userListing: BrowseState? = null,
+    listing: BrowseState?,
 ) {
     val app = LocalApp.current
     val session by app.accounts.state.collectAsState()
@@ -66,7 +72,7 @@ private fun DetailContent(
             }
             DetailController<Work>(
                 scope, 0, seed.detailType, fetch = { app.catalog.detail(target) }, project = { it },
-                rememberVisit = { item -> app.runTask { app.library.remember(item) } },
+                rememberVisit = { item -> app.recordVisit(item, listing) },
                 loadSeries = { work, id ->
                     val page = app.catalog.fetch(Query(if (work.isNovel) Feed.SERIES else Feed.MANGA_SERIES, id = id))
                     page.seriesPreview(work.isNovel)
@@ -87,7 +93,7 @@ private fun DetailContent(
     }
     val work = requireNotNull(LocalCards.current).shown(app.latest(loaded ?: seed))
     if (work.kind == Kind.USER) {
-        UserScreen(work, state, controller::reload, close, userListing)
+        UserScreen(work, state, controller::reload, close, listing)
         return
     }
     if (!filter.allows(work)) {

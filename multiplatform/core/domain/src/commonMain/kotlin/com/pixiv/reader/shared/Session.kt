@@ -283,13 +283,14 @@ interface Library : SearchStore, ReadingStore, StorageStore {
     val accountFlags: AccountFlags
     val appearanceReady: StateFlow<Boolean>
     suspend fun finishAppearance(theme: String?, language: String?)
-    val changed: StateFlow<Long>
+    fun storedChanges(query: Query): StateFlow<Long>
+    suspend fun containsStored(query: Query, id: Long): Boolean
     suspend fun save(settings: Preferences)
     suspend fun restore(query: Query, rules: FeedFilter = preferences.value.feedFilter(query)): Page<Work>?
     suspend fun snapshot(query: Query, content: Page<Work>, rules: FeedFilter = preferences.value.feedFilter(query))
     suspend fun list(query: Query, cursor: String?): Page<Work>
     suspend fun clearStored(query: Query): LocalResult
-    suspend fun remember(work: Work, later: Boolean = false)
+    suspend fun remember(work: Work, later: Boolean = false, fromHistory: Boolean = false)
     suspend fun changeLater(work: Work, enabled: Boolean): (suspend () -> Unit)?
     suspend fun isLater(work: Work): Boolean
     fun savePosition(place: ReadingPlace)

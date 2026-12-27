@@ -33,7 +33,7 @@ internal fun StoredWorksScreen(state: BrowseState) {
         pane = state.pane,
         // 从详情继续浏览的相邻作品可能不在本地列表中，只监听由列表打开的那一项。
         selectedId = { work -> work.id.takeIf { work === opened } },
-        detail = { WorkDetail(it, state.pane::close, state.pane::replace) },
+        detail = { WorkDetail(it, state.pane::close, state.pane::replace, listing = state) },
         initialType = state.query.contentType,
         onSelect = { state.choose(query(it.targetType)) },
         cards = desktopCards(),

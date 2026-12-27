@@ -47,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -198,10 +199,11 @@ class DesktopLibrary internal constructor(
     private val prefs: MutableStateFlow<Preferences>
     private val setup = MutableStateFlow(false)
     override val appearanceReady = setup.asStateFlow()
-    private val revision = MutableStateFlow(0L)
+    private val storedVersions = listOf(Feed.HISTORY, Feed.LATER).associateWith {
+        StoredCategory.entries.associateWith { MutableStateFlow(0L) }
+    }
     private val readingVersion = MutableStateFlow(0L)
     override val preferences get() = prefs.asStateFlow()
-    override val changed = revision.asStateFlow()
 
     init {
         require(owner >= 0)
@@ -363,17 +365,33 @@ class DesktopLibrary internal constructor(
         }
     }
 
+    private val Query.storedCategory get() = requireNotNull(StoredCategory.find(contentType))
+
     private fun Query.storedTypeClause(): String {
         if (contentType.isEmpty()) return ""
-        val category = requireNotNull(StoredCategory.find(contentType))
-        return " AND kind IN ${kindGroups.getValue(category)}"
+        return " AND kind IN ${kindGroups.getValue(storedCategory)}"
+    }
+
+    override fun storedChanges(query: Query): StateFlow<Long> =
+        storedVersions.getValue(query.feed).getValue(query.storedCategory).asStateFlow()
+
+    private fun storedChanged(feed: Feed, category: StoredCategory? = null) {
+        for ((type, version) in storedVersions.getValue(feed)) {
+            if (category == null || category == type) version.value++
+        }
+    }
+
+    override suspend fun containsStored(query: Query, id: Long): Boolean = access {
+        require(query.feed == Feed.HISTORY || query.feed == Feed.LATER)
+        query("SELECT 1 FROM cards WHERE later=? AND id=?${query.storedTypeClause()} LIMIT 1",
+            if (query.feed == Feed.LATER) 1 else 0, id) { true }.isNotEmpty()
     }
 
     private data class StoredRow(val kind: String, val id: Long, val stamp: Long, val payload: String)
 
     override suspend fun clearStored(query: Query): LocalResult {
         require(query.feed == Feed.HISTORY || query.feed == Feed.LATER)
-        require(query.contentType.isNotBlank())
+        val category = query.storedCategory
         val where = "later=?" + query.storedTypeClause()
         val later = if (query.feed == Feed.LATER) 1 else 0
         val removed = access {
@@ -383,17 +401,17 @@ class DesktopLibrary internal constructor(
                 }
                 update("DELETE FROM cards WHERE $where", later)
                 previous
-            }.also { revision.value++ }
+            }.also { if (it.isNotEmpty()) storedChanged(query.feed, category) }
         }
         return LocalResult(removed.size) {
             access {
-                transaction {
+                val restored = transaction {
                     val present = query("SELECT id FROM cards WHERE $where", later) { it.getLong(1) }
-                    removed.missingRecords(present) { it.id }.forEach { row ->
+                    removed.missingRecords(present) { it.id }.sumOf { row ->
                         update("INSERT OR IGNORE INTO cards VALUES(?,?,?,?,?)", later, row.kind, row.id, row.stamp, row.payload)
                     }
                 }
-                revision.value++
+                if (restored > 0) storedChanged(query.feed, category)
             }
         }
     }
@@ -415,22 +433,29 @@ class DesktopLibrary internal constructor(
         }, (offset + window.limit).toString().takeIf { window.hasMore })
     }
 
-    override suspend fun remember(work: Work, later: Boolean) = access {
+    override suspend fun remember(work: Work, later: Boolean, fromHistory: Boolean) = access {
         require(work.id > 0)
         val bucket = if (later) 1 else 0
-        transaction {
-            if (work.isImage) update("DELETE FROM cards WHERE later=? AND kind IN $imageKinds AND id=?", bucket, work.id)
+        val category = work.category
+        val replaced = transaction {
+            val removed = if (category != null && (work.isImage || fromHistory)) update(
+                "DELETE FROM cards WHERE later=? AND kind IN ${kindGroups.getValue(category)} AND id=?", bucket, work.id,
+            ) else 0
             update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)",
                 bucket, work.recordKind, work.id, System.currentTimeMillis(), gson.toJson(work))
+            removed > 0
         }
-        revision.value++
-        Unit
+        // 仅重访已加载的记录时保持当前顺序。后页条目移到首屏会跨过分页游标，需要重新取数。
+        if (category != null && (later || !fromHistory || !replaced)) {
+            storedChanged(if (later) Feed.LATER else Feed.HISTORY, category)
+        }
     }
 
     override suspend fun changeLater(work: Work, enabled: Boolean): (suspend () -> Unit)? {
         require(work.id > 0 && (work.isImage || work.isNovel))
         val kind = work.recordKind
-        val kinds = kindGroups.getValue(requireNotNull(work.category))
+        val category = requireNotNull(work.category)
+        val kinds = kindGroups.getValue(category)
         val row = access {
             transaction {
                 val previous = query("""
@@ -450,12 +475,12 @@ class DesktopLibrary internal constructor(
                         previous
                     }
                 }
-            }.also { if (it != null) revision.value++ }
+            }.also { if (it != null) storedChanged(Feed.LATER, category) }
         } ?: return null
         return {
             access {
                 // 撤销只影响本次写入，绝不以当前卡片代替已移除的原始 JSON 与时间。
-                if (enabled) {
+                val changed = if (enabled) {
                     update("DELETE FROM cards WHERE later=1 AND kind=? AND id=? AND stamp=? AND payload=?",
                         row.kind, row.id, row.stamp, row.payload)
                 } else {
@@ -463,15 +488,14 @@ class DesktopLibrary internal constructor(
                         (SELECT 1 FROM cards WHERE later=1 AND kind IN $kinds AND id=?)""",
                         row.kind, row.id, row.stamp, row.payload, row.id)
                 }
-                revision.value++
+                if (changed > 0) storedChanged(Feed.LATER, category)
             }
         }
     }
 
-    override suspend fun isLater(work: Work) = access {
-        val category = work.category ?: return@access false
-        query("SELECT 1 FROM cards WHERE later=1 AND kind IN ${kindGroups.getValue(category)} AND id=? LIMIT 1",
-            work.id) { true }.isNotEmpty()
+    override suspend fun isLater(work: Work): Boolean {
+        val type = work.category?.type ?: return false
+        return containsStored(Query(Feed.LATER, contentType = type), work.id)
     }
 
     private val termsVersion = MutableStateFlow(0L)
@@ -738,9 +762,7 @@ class DesktopLibrary internal constructor(
     }
 
     override suspend fun clearHistory() = access {
-        update("DELETE FROM cards WHERE later=0")
-        revision.value++
-        Unit
+        if (update("DELETE FROM cards WHERE later=0") > 0) storedChanged(Feed.HISTORY)
     }
 
     override suspend fun batches(): List<AuthorBatch> = access {
@@ -814,16 +836,19 @@ class DesktopLibrary internal constructor(
         row.getString(1).lowercase().storedKey(row.getLong(2)) to row.getLong(3)
     }.latestStoredTimes({ it.first }, { it.second })
 
-    private fun Connection.importCard(later: Boolean, row: BackupRecord) {
+    private fun Connection.importCard(later: Boolean, row: BackupRecord): StoredCategory? {
         val payload = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson)
-        val work = payload.entry(requireNotNull(row.targetType), later)?.work ?: return
+        val work = payload.entry(requireNotNull(row.targetType), later)?.work ?: return null
         update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)", later, work.recordKind, work.id, row.timestamp, gson.toJson(work))
+        return work.category
     }
 
     suspend fun importJson(json: String) = access(flush = true) {
         val backup = DesktopBackup(gson)
         val plan = backup.decode(json)
         val next = plan.preferences?.let { with(backup) { prefs.value.merge(it) } }
+        val historyChanges = mutableSetOf<StoredCategory>()
+        val laterChanges = mutableSetOf<StoredCategory>()
         transaction {
             plan.restore(
                 cardTimes = { storedTimes(it) },
@@ -833,8 +858,8 @@ class DesktopLibrary internal constructor(
                         update("DELETE FROM cards WHERE later=? AND kind IN $imageKinds AND id IN ($slots)", later, *ids.toTypedArray())
                     }
                 },
-                addHistory = { rows -> rows.forEach { importCard(false, it) } },
-                addLater = { rows -> rows.forEach { importCard(true, it) } },
+                addHistory = { rows -> rows.mapNotNullTo(historyChanges) { importCard(false, it) } },
+                addLater = { rows -> rows.mapNotNullTo(laterChanges) { importCard(true, it) } },
                 termTimes = { query("SELECT term, stamp FROM searches") { it.getString(1) to it.getLong(2) }.toMap() },
                 addSearches = { rows, _ ->
                     rows.forEach { update("INSERT OR REPLACE INTO searches VALUES(?,?)", it.keyword, it.searchedAt) }
@@ -869,8 +894,8 @@ class DesktopLibrary internal constructor(
             previews.resize(ImageCacheLimit.from(next.imageCacheLimit).bytes)
             prefs.value = next
         }
-        revision.value++
-        Unit
+        historyChanges.forEach { storedChanged(Feed.HISTORY, it) }
+        laterChanges.forEach { storedChanged(Feed.LATER, it) }
     }
 
     override fun close() {

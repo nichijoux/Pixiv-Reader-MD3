@@ -255,6 +255,61 @@ class LibraryTest {
         }
     }
 
+    @Test fun onlyLoadedRevisitsKeepOrderAndStoredCategoriesStaySeparate() = runBlocking {
+        val images = history.copy(contentType = "illust")
+        val books = history.copy(contentType = "novel")
+        val later = images.copy(feed = Feed.LATER)
+        library().use { db ->
+            val imageVersion = db.storedChanges(images)
+            val bookVersion = db.storedChanges(books)
+            val laterVersion = db.storedChanges(later)
+            val novel = work.copy(kind = Kind.NOVEL)
+            db.remember(work.copy(kind = Kind.MANGA))
+            db.remember(work.copy(id = 12))
+            db.remember(novel)
+            db.remember(novel.copy(id = 12))
+            val before = imageVersion.value to bookVersion.value
+            db.remember(work.copy(kind = Kind.UGOIRA, title = "new"), fromHistory = true)
+            db.remember(novel.copy(title = "updated"), fromHistory = true)
+            assertEquals(before, imageVersion.value to bookVersion.value)
+            assertEquals("new", db.list(images, null).items.first().title)
+            assertEquals("updated", db.list(books, null).items.first().title)
+            assertEquals(0L, laterVersion.value)
+            assertTrue(db.containsStored(images, work.id))
+            assertFalse(db.containsStored(later, work.id))
+
+            val remove = requireNotNull(db.changeLater(work, true))
+            val added = laterVersion.value
+            assertTrue(added > 0L)
+            assertEquals(before, imageVersion.value to bookVersion.value)
+            assertTrue(db.containsStored(later.copy(contentType = "manga"), work.id))
+            remove()
+            assertTrue(laterVersion.value > added)
+            assertFalse(db.containsStored(later, work.id))
+            val afterRemoval = laterVersion.value
+            remove()
+            assertEquals(afterRemoval, laterVersion.value)
+
+            val cleared = db.clearStored(images)
+            val empty = imageVersion.value
+            assertTrue(empty > before.first)
+            assertEquals(before.second, bookVersion.value)
+            assertFalse(db.containsStored(images, work.id))
+            assertTrue(db.containsStored(books, work.id))
+            assertEquals(0, db.clearStored(images).count)
+            assertEquals(empty, imageVersion.value)
+            cleared.undo()
+            assertTrue(imageVersion.value > empty)
+            assertTrue(db.containsStored(images, work.id))
+            val restored = imageVersion.value
+            db.remember(work)
+            assertTrue(imageVersion.value > restored)
+            val external = imageVersion.value
+            db.remember(work.copy(id = 13), fromHistory = true)
+            assertTrue(imageVersion.value > external)
+        }
+    }
+
     @Test fun laterAliasesShareStateAndRetainTheLatestPayloadWhenUndoIsStale() = runBlocking {
         library().use { db ->
             db.remember(work.copy(kind = Kind.MANGA), later = true)
@@ -263,7 +318,10 @@ class LibraryTest {
             assertNull(db.changeLater(work, true))
             val restore = requireNotNull(db.changeLater(work, false))
             db.remember(work.copy(kind = Kind.UGOIRA, title = "new"), later = true)
+            val changes = db.storedChanges(Query(Feed.LATER, contentType = "illust"))
+            val before = changes.value
             restore()
+            assertEquals(before, changes.value)
             assertEquals("new", db.list(Query(Feed.LATER, contentType = "illust"), null).items.single().title)
             database { assertEquals(1, query("SELECT COUNT(*) FROM cards") { it.getInt(1) }.single()) }
         }
@@ -628,8 +686,17 @@ class LibraryTest {
             db.remember(work.copy(kind = Kind.MANGA))
             db.remember(work, true)
             db.markSearch("one")
+            val images = db.storedChanges(history.copy(contentType = "illust"))
+            val books = db.storedChanges(history.copy(contentType = "novel"))
+            val later = db.storedChanges(Query(Feed.LATER, contentType = "illust"))
+            val before = images.value
+            val untouched = books.value to later.value
             db.importJson(old)
+            val imported = images.value
+            assertTrue(imported > before)
             db.importJson(old)
+            assertEquals(imported, images.value)
+            assertEquals(untouched, books.value to later.value)
             assertEquals(300, db.position(11, ""))
             assertEquals(60, db.position(11, "local"))
             assertEquals(8, db.position(22, ""))

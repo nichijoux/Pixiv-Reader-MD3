@@ -119,7 +119,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             } else if (listing?.selection != null && pages.first().work.key != pages.last().work.key &&
                 listing.selection?.key != item.work.key) {
                 listing.pane.replace(item.work)
-                app.runTask { app.library.remember(item.work) }
+                app.recordVisit(item.work, listing)
             }
         },
         input = { window, visible ->

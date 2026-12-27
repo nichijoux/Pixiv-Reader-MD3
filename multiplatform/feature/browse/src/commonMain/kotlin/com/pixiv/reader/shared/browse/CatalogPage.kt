@@ -13,7 +13,9 @@ internal fun catalogPage(query: Query, results: Results, current: Boolean = true
     val app = LocalApp.current
     val controller = rememberFeedController(query, results)
     val stored = query.page() == BrowsePage.STORED
-    val revision = if (stored) app.library.changed.collectAsState().value else 0L
+    val revision = if (stored) {
+        remember(app.library, query) { app.library.storedChanges(query) }.collectAsState().value
+    } else 0L
     return controller.feedPage(current = current, errorLabel = stringResource(Res.string.load_more_failed_retry),
         revision = results.refresh to revision) {
         val reload = results.refresh != results.applied || stored && results.localRevision != revision
