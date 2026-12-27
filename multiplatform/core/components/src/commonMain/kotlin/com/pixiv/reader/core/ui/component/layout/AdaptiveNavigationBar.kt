@@ -201,8 +201,6 @@ private class NavBarSliderState(initialIndex: Int) {
     val position = Animatable(initialIndex.coerceAtLeast(0).toFloat())
     var isDragging by mutableStateOf(false)
     var lastHapticIndex by mutableIntStateOf(initialIndex)
-    // 松手切页到外部 selectedRoute 生效前的 1 帧占位，避免图标高亮先回弹再跳回目标页
-    var pendingTargetIndex by mutableIntStateOf(-1)
     private var motionJob: Job? = null
 
     fun snapTo(scope: CoroutineScope, target: Float) {
@@ -215,19 +213,10 @@ private class NavBarSliderState(initialIndex: Int) {
         target: Float,
         spec: AnimationSpec<Float>,
         initialVelocity: Float = 0f,
-        clearPendingOnEnd: Boolean = false,
     ) {
         motionJob?.cancel()
         motionJob = scope.launch {
-            try {
-                position.animateTo(
-                    targetValue = target,
-                    animationSpec = spec,
-                    initialVelocity = initialVelocity,
-                )
-            } finally {
-                if (clearPendingOnEnd) pendingTargetIndex = -1
-            }
+            position.animateTo(target, spec, initialVelocity)
         }
     }
 }
@@ -244,7 +233,6 @@ private fun rememberNavBarSliderState(
     val selectedIndexState = rememberUpdatedState(selectedIndex)
 
     LaunchedEffect(selectedIndex) {
-        state.pendingTargetIndex = -1
         if (selectedIndex >= 0 && !state.isDragging) {
             val target = selectedIndex.toFloat()
             if (state.position.targetValue != target) {
@@ -255,12 +243,8 @@ private fun rememberNavBarSliderState(
 
     val highlightedIndex by remember(itemCount) {
         derivedStateOf {
-            when {
-                itemCount <= 0 -> -1
-                state.isDragging -> state.position.value.roundToInt().coerceIn(0, itemCount - 1)
-                state.pendingTargetIndex in 0 until itemCount -> state.pendingTargetIndex
-                else -> selectedIndexState.value
-            }
+            if (itemCount <= 0 || (!state.isDragging && selectedIndexState.value < 0)) -1
+            else state.position.value.roundToInt().coerceIn(0, itemCount - 1)
         }
     }
 
@@ -376,16 +360,12 @@ private fun rememberNavBarScrubModifier(
                         itemCount = count,
                     )
                     val isTabSwitch = targetIndex != currentSelectedIndex
-                    if (isTabSwitch) {
-                        sliderState.pendingTargetIndex = targetIndex
-                    }
                     sliderState.isDragging = false
                     sliderState.animateTo(
                         scope = scope,
                         target = targetIndex.toFloat(),
                         spec = currentSpatialSpec,
                         initialVelocity = rawVelocity.coerceIn(-NAV_BAR_MAX_FLING_VELOCITY, NAV_BAR_MAX_FLING_VELOCITY),
-                        clearPendingOnEnd = true,
                     )
                     if (isTabSwitch) {
                         if (targetIndex != sliderState.lastHapticIndex) {
@@ -719,7 +699,11 @@ private fun railTabInput(activate: () -> Unit): Modifier {
             }
         }
         .focusable(interactionSource = source)
-        .then(if (hovered) Modifier.background(scheme.onSurface.copy(alpha = 0.08f), AppShapes.pill) else Modifier)
+        .graphicsLayer {
+            val scale = if (hovered) 1.04f else 1f
+            scaleX = scale
+            scaleY = scale
+        }
         .then(if (focused) Modifier.border(2.dp, scheme.primary, AppShapes.pill) else Modifier)
 }
 
