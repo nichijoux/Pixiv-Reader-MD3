@@ -143,8 +143,8 @@ fun ArtworkPager(
         val targetUrl = pageImageUrl(p)
         if (index == currentPage) {
             Box {
-                // 仅第 1 页用已缓存的 medium 封面垫底，大图就绪前无空窗且避免多 P 后续页闪出封面图
-                if (index == 0) PreviewUnderlay()
+                // 仅在首图升级清晰度时垫底，同一地址只挂载一层图片。
+                if (index == 0 && page0PreviewUrl != targetUrl) PreviewUnderlay()
                 key(identity, retryKey) {
                     PageImage(targetUrl, { width, height ->
                         measurements.record(identity, width, height)

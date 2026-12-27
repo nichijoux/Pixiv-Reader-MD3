@@ -82,8 +82,11 @@ fun NovelDetailPage(
                         // 固定 Hero 容器，封面加载期间在同一位置用种子垫底。
                         NovelBannerLayout(height, menu.heroBoundsModifier(novelCoverKey(id))) {
                             val cover = seed?.coverUrl?.takeIf(String::isNotBlank)
-                            if (cover != null) ArtworkImage(cover, null, Modifier.fillMaxSize())
-                            if (book != null) ArtworkImage(book.cover, book.title, Modifier.fillMaxSize(), transparent = cover != null)
+                            val sameCover = cover != null && cover == book?.cover
+                            if (cover != null) ArtworkImage(cover, if (sameCover) book.title else null, Modifier.fillMaxSize())
+                            if (book != null && !sameCover) {
+                                ArtworkImage(book.cover, book.title, Modifier.fillMaxSize(), transparent = cover != null)
+                            }
                         }
                     },
                 ) { expandable ->
