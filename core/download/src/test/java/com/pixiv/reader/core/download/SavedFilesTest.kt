@@ -158,6 +158,15 @@ class SavedFilesTest {
         assertFalse(cache.exists())
     }
 
+    @Test fun legacyBookWithoutKnownCheckpointKeepsExportedFile() {
+        val file = File(root, "Downloads/novels/legacy.pixiv").apply {
+            parentFile!!.mkdirs()
+            writeText("legacy")
+        }
+        remove(book.copy(format = "PIXIV", localPath = file.path))
+        assertTrue(file.exists())
+    }
+
     @Test fun animationArchiveDoesNotRemoveOtherFormats() {
         val directory = File(root, "Downloads/ugoira_7").apply { mkdirs() }
         val archive = File(directory, "ugoira.zip").apply { writeText("archive") }

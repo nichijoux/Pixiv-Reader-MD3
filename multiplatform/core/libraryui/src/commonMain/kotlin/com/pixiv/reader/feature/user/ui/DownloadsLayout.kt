@@ -127,7 +127,6 @@ fun <T : Any> DownloadsPage(
                     text = if (deleteFiles) stringResource(Res.string.downloads_delete_owned, name) else removeMessage(name),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = Spacing.md),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth()

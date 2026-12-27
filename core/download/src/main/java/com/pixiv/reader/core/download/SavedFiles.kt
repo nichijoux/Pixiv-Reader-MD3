@@ -105,7 +105,8 @@ internal fun deleteSavedFiles(
     }
 
     if (entry.targetType == "novel") {
-        val cache = novelCheckpointDirectory(root, entry.targetId, entry.format, entry.scopeKey)
+        // 旧格式或异常范围没有可核对的断点目录，保留导出文件后仅移除记录。
+        val cache = checkpointPath(root, entry.targetId, entry.format, entry.scopeKey) ?: return
         val owner = File(cache, ".owner")
         if (!owner.missing()) check(owner.inside(root) && owner.isFile && owner.readText() == uid.toString())
         val files = if (owner.missing()) emptyArray() else checkNotNull(cache.listFiles())

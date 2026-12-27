@@ -1145,6 +1145,15 @@ class DownloadQueueTest {
         assertTrue(store.queue().isEmpty())
     }
 
+    @Test fun checkedDeletionSkipsMissingFileAndRemovesRecord() = withSavedFiles { store, jobs ->
+        val row = jobs.saved(work.copy(pageCount = 2, originals = listOf("a.jpg", "b.jpg")))
+        Files.delete(Path.of(row.files.first()))
+        jobs.forget(row.key, row, deleteFiles = true)
+        assertTrue(store.queue().isEmpty())
+        assertTrue(jobs.entries.value.isEmpty())
+        assertFalse(Files.exists(Path.of(row.files.last())))
+    }
+
     @Test fun bookDeletionRequiresOptInAndPublicationProof() = withSavedFiles { store, jobs ->
         val book = work.copy(kind = Kind.NOVEL)
         val first = jobs.saved(book, "pixiv")
