@@ -2,11 +2,10 @@ package com.pixiv.reader.feature.user.ui
 
 import com.pixiv.reader.feature.user.data.storageSize
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -280,8 +280,10 @@ private fun SettingsTab(
     active: Boolean,
     onClick: () -> Unit,
 ) {
-    val rowBg by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+    // 只过渡透明度，避免与透明黑插值时选中底色先变灰再恢复。
+    val highlight = MaterialTheme.colorScheme.secondaryContainer
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "settingsCategoryBg",
     )
@@ -290,10 +292,13 @@ private fun SettingsTab(
             icon = icon,
             title = title,
             accent = accent,
-            modifier = feedback.clip(AppShapes.large).background(rowBg).semantics {
-                selected = active
-                role = Role.Tab
-            },
+            modifier = feedback
+                .clip(AppShapes.large)
+                .drawBehind { drawRect(highlight, alpha = highlightAlpha.coerceIn(0f, 1f)) }
+                .semantics {
+                    selected = active
+                    role = Role.Tab
+                },
             onClick = onClick,
         )
     }

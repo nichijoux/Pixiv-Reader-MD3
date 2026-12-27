@@ -388,6 +388,72 @@ class WindowFlowTest {
         }
     }
 
+    @Test fun settingsCategoryHighlightStaysBetweenItsRestingColors() = withDetailPane(Feed.HOME) { db, _ ->
+        preview(frames = 16)
+        click("我的")
+        preview(frames = 18)
+        fun category(label: String): Offset {
+            fun find(node: SemanticsNode): SemanticsNode? {
+                if (node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }) return node
+                return node.children.firstNotNullOfOrNull(::find)
+            }
+            val text = semanticsOwners.firstNotNullOf { find(it.unmergedRootSemanticsNode) }
+            val tab = generateSequence(text) { it.parent }.first { SemanticsProperties.Selected in it.config }
+            val bounds = tab.boundsInRoot
+            return Offset(bounds.right - 24f, bounds.center.y)
+        }
+        var time = System.nanoTime()
+        suspend fun switch(from: String, to: String, rapid: Boolean = false, dark: Boolean = false) {
+            val old = category(from)
+            val target = category(to)
+            suspend fun sample(): List<Int> {
+                time += 16_000_000L
+                delay(5)
+                return render(time).use { image ->
+                    val pixels = image.toComposeImageBitmap().toPixelMap()
+                    listOf(old, target).flatMap { point ->
+                        val color = pixels[point.x.toInt(), point.y.toInt()]
+                        listOf(color.red, color.green, color.blue).map { (it * 255f + 0.5f).toInt() }
+                    }
+                }
+            }
+            val before = sample()
+            assertEquals("未切换到预期的主题", dark, before.takeLast(3).average() < 128)
+            sendPointerEvent(PointerEventType.Move, target, type = PointerType.Mouse)
+            sendPointerEvent(PointerEventType.Press, target, type = PointerType.Mouse)
+            val frames = MutableList(4) { sample() }
+            sendPointerEvent(PointerEventType.Release, target, type = PointerType.Mouse)
+            if (rapid) {
+                for (point in listOf(target, old, target)) {
+                    repeat(3) { frames.add(sample()) }
+                    tap(point.x, point.y)
+                }
+            }
+            repeat(28) { frames.add(sample()) }
+            val after = frames.last()
+            assertNotEquals(before.take(3), before.takeLast(3))
+            assertEquals(before.take(3), after.takeLast(3))
+            assertEquals(before.takeLast(3), after.take(3))
+            assertTrue("应保留底色渐变", frames.any { it != before && it != after })
+            // 选中与取消选中都不能在过渡途中出现比两端更暗或更亮的闪帧。
+            for ((index, frame) in frames.withIndex()) {
+                for (channel in frame.indices) {
+                    val range = (minOf(before[channel], after[channel]) - 1)..(maxOf(before[channel], after[channel]) + 1)
+                    assertTrue("$from → $to 第 $index 帧 $frame 超出 $before 和 $after", frame[channel] in range)
+                }
+            }
+        }
+        switch("账号与内容", "外观与显示")
+        switch("外观与显示", "浏览与阅读", rapid = true)
+        db.save(db.preferences.value.copy(theme = "dark"))
+        repeat(20) {
+            time += 32_000_000L
+            render(time).close()
+            delay(5)
+        }
+        switch("浏览与阅读", "账号与内容", dark = true)
+    }
+
     @Test fun openingAndSwitchingDetailsOnlyUpdatesTheMatchingCard() = withDetailPane(Feed.HOME) { _, back ->
         for (rows in listOf(paneArt, paneNovels)) {
             val before = formatted.count { it == 919 }
