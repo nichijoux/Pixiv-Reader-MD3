@@ -203,6 +203,8 @@
     <string name="downloads_empty">暫無下載</string>
     <string name="downloads_delete_title">刪除下載？</string>
     <string name="downloads_delete_message">移除「%1$s」的下載記錄和專屬快取？已匯出的小說和相簿檔案會保留。</string>
+    <string name="downloads_delete_files">同時刪除已儲存的檔案</string>
+    <string name="downloads_delete_owned">移除「%1$s」的下載記錄？只會刪除確認由此記錄單獨使用的檔案。</string>
     <string name="downloads_status_pending">等待連網</string>
     <string name="downloads_downloading">下載中 %1$d%%</string>
     <string name="downloads_failed">下載失敗</string>

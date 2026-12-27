@@ -5,6 +5,14 @@ import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.Destination
 import com.pixiv.reader.core.database.entity.ExportOpenMethod
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -62,7 +70,7 @@ fun <T : Any> DownloadsPage(
     removeMessage: @Composable (String) -> String = { stringResource(Res.string.downloads_delete_message, it) },
     progress: @Composable (T) -> Int,
     onRetry: (T) -> Unit,
-    onRemove: (T, Boolean) -> Unit,
+    onRemove: (entry: T, cancel: Boolean, deleteFiles: Boolean) -> Unit,
     published: (T) -> Boolean,
     localBooks: Set<String> = emptySet(),
     seed: (T) -> Work? = { null },
@@ -110,14 +118,36 @@ fun <T : Any> DownloadsPage(
     // 确认期间刷新、换筛选或同键重试，仍然只提交点击时的记录和操作。
     pending?.let { (entry, cancel) ->
         val name = title(entry)
+        var deleteFiles by remember(entry, cancel) { mutableStateOf(false) }
         ConfirmDialog(
             title = stringResource(if (cancel) Res.string.update_action_cancel_download else Res.string.downloads_delete_title),
-            message = if (cancel) name else removeMessage(name),
+            message = if (cancel) name else null,
+            bodyContent = if (cancel) null else ({
+                Text(
+                    text = if (deleteFiles) stringResource(Res.string.downloads_delete_owned, name) else removeMessage(name),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.md),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .toggleable(deleteFiles, role = Role.Checkbox) { deleteFiles = it }
+                        .padding(vertical = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = deleteFiles, onCheckedChange = null)
+                    Text(
+                        stringResource(Res.string.downloads_delete_files),
+                        modifier = Modifier.padding(start = Spacing.sm),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }),
             confirmText = stringResource(if (cancel) Res.string.update_action_cancel_download else Res.string.common_delete),
             onDismiss = { pending = null },
             onConfirm = {
                 pending = null
-                onRemove(entry, cancel)
+                onRemove(entry, cancel, !cancel && deleteFiles)
             },
         )
     }

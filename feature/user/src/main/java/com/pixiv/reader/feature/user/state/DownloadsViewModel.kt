@@ -72,9 +72,9 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch { batchDownloadLauncher.dismiss(batchId) }
     }
 
-    fun cancelOrDelete(entry: DownloadEntryEntity, onFailure: (Int) -> Unit) {
+    fun cancelOrDelete(entry: DownloadEntryEntity, deleteFiles: Boolean, onFailure: (Int) -> Unit) {
         viewModelScope.launch {
-            when (downloads.cancelOrDelete(entry, records.generation)) {
+            when (downloads.cancelOrDelete(entry, records.generation, deleteFiles)) {
                 DownloadDeleteResult.DELETED -> Unit
                 DownloadDeleteResult.BUSY -> onFailure(R.string.downloads_delete_busy)
                 DownloadDeleteResult.PERMISSION_DENIED -> onFailure(R.string.batch_error_saf_revoked)

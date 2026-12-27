@@ -248,7 +248,9 @@ class DesktopQueue(
         )
     }
 
-    override suspend fun forget(key: DownloadKey, expected: Download?) {
+    override suspend fun forget(key: DownloadKey, expected: Download?, deleteFiles: Boolean) {
+        // 未完成归属校验前保留记录，避免降级成仅删记录。
+        check(!deleteFiles)
         if (expected == null) stopTask(key)
         mutex.withLock {
             check(current() && root.isActive)

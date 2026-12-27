@@ -56,9 +56,10 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
         removeMessage = { stringResource(Res.string.desktop_remove_download) },
         progress = { (it.progress * 100).roundToInt() },
         onRetry = { app.runTask { app.downloads.retry(it.key, it) } },
-        onRemove = { row, cancel ->
-            app.runTask {
-                if (cancel) app.downloads.cancel(row.key, row) else app.downloads.forget(row.key, row)
+        onRemove = { row, cancel, deleteFiles ->
+            app.runTask(if (cancel) Res.string.desktop_failed else Res.string.downloads_delete_failed) {
+                if (cancel) app.downloads.cancel(row.key, row)
+                else app.downloads.forget(row.key, row, deleteFiles)
             }
         },
         published = { it.state == "done" && (it.key.format == "original" || !it.files.firstOrNull().isNullOrBlank()) },

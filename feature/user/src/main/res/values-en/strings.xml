@@ -205,6 +205,8 @@
     <string name="downloads_empty">No downloads</string>
     <string name="downloads_delete_title">Delete download?</string>
     <string name="downloads_delete_message">Remove the download record and cached files used only by "%1$s"? Exported books and gallery files will be kept.</string>
+    <string name="downloads_delete_files">Also delete saved files</string>
+    <string name="downloads_delete_owned">Remove the download record for “%1$s”? Only files verified to belong exclusively to this download will be deleted.</string>
     <string name="downloads_status_pending">Waiting for network</string>
     <string name="downloads_downloading">Downloading %1$d%%</string>
     <string name="downloads_failed">Download failed</string>

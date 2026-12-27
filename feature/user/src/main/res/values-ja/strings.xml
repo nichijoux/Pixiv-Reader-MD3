@@ -191,6 +191,8 @@
     <string name="downloads_empty">ダウンロードはありません</string>
     <string name="downloads_delete_title">ダウンロードを削除しますか？</string>
     <string name="downloads_delete_message">「%1$s」のダウンロード履歴と専用キャッシュを削除しますか？ 書き出した小説とギャラリーのファイルは残ります。</string>
+    <string name="downloads_delete_files">保存したファイルも削除する</string>
+    <string name="downloads_delete_owned">「%1$s」のダウンロード履歴を削除しますか？ このダウンロード専用と確認できたファイルのみ削除します。</string>
     <string name="downloads_status_pending">ネットワーク接続待ち</string>
     <string name="downloads_downloading">ダウンロード中 %1$d%%</string>
     <string name="downloads_failed">ダウンロード失敗</string>

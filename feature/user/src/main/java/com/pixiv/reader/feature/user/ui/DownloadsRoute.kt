@@ -76,8 +76,8 @@ fun DownloadsRoute(
         title = { it.title.orEmpty() },
         progress = { it.liveProgress(progress) },
         onRetry = onRetry,
-        onRemove = { entry, _ ->
-            viewModel.cancelOrDelete(entry) { messageRes ->
+        onRemove = { entry, _, deleteFiles ->
+            viewModel.cancelOrDelete(entry, deleteFiles) { messageRes ->
                 scope.launch { notificationHostState.show(resources.getString(messageRes), NotificationType.Error) }
             }
         },

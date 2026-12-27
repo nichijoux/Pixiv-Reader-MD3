@@ -136,7 +136,13 @@ class DownloadCoordinator @Inject constructor(
         return enqueueIfNeeded(entry, request) { false } == Submission.ENQUEUED
     }
 
-    suspend fun cancelOrDelete(entry: DownloadEntryEntity, generation: Long): DownloadDeleteResult {
+    suspend fun cancelOrDelete(
+        entry: DownloadEntryEntity,
+        generation: Long,
+        deleteFiles: Boolean = false,
+    ): DownloadDeleteResult {
+        // 未完成归属校验前保留记录，避免降级成仅删记录。
+        if (deleteFiles) return DownloadDeleteResult.FAILED
         val row = entry.downloadRow()
         if (!row.canCancel && !row.canRemove) return DownloadDeleteResult.BUSY
         return remove(entry, row.canRemove, generation)

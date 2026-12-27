@@ -1043,6 +1043,7 @@ class WindowFlowTest {
             override suspend fun post(work: Work, text: String, parentId: Long?, stamp: Long?) =
                 error("Unexpected comment submission")
         }
+        val removals = mutableListOf<Pair<Download, Boolean>>()
         val downloads = object : Downloads {
             override val entries = MutableStateFlow(emptyList<Download>())
             override val batches = MutableStateFlow(emptyList<BatchProgress>())
@@ -1058,7 +1059,10 @@ class WindowFlowTest {
                 error("Unexpected series download")
             override suspend fun retry(key: DownloadKey, expected: Download?) = error("Unexpected download")
             override suspend fun cancel(key: DownloadKey, expected: Download?) = error("Unexpected download")
-            override suspend fun forget(key: DownloadKey, expected: Download?) = error("Unexpected download")
+            override suspend fun forget(key: DownloadKey, expected: Download?, deleteFiles: Boolean) {
+                assertEquals(key, expected?.key)
+                removals.add(requireNotNull(expected) to deleteFiles)
+            }
         }
         val localBook = folder.newFile("local-reader.txt").apply {
             writeText((0..300).joinToString("\n") { "行" + it.toString().padStart(3, '0') })
@@ -1221,6 +1225,7 @@ class WindowFlowTest {
             scene.assertVisible("下载中")
             downloads.batches.value = emptyList()
             scene.preview("downloads")
+            checkDownloadRemoval(scene, downloads.entries, removals)
             checkDownloadCoversAndLinks(scene, downloads.entries, savedLinks)
             checkLocalReading(scene, back, db, events, downloads.entries.value.last())
             scene.click("作品")
@@ -1672,6 +1677,47 @@ class WindowFlowTest {
         assertTrue(back.back())
         scene.preview()
         assertTrue(back.back())
+        scene.preview()
+    }
+
+    private suspend fun checkDownloadRemoval(
+        scene: ImageComposeScene, entries: MutableStateFlow<List<Download>>, removals: List<Pair<Download, Boolean>>,
+    ) {
+        val option = "同时删除已保存的文件"
+        val saved = entries.value
+        scene.click("删除")
+        scene.preview()
+        scene.assertVisible(option)
+        scene.click(option)
+        scene.preview()
+        scene.click("取消")
+        scene.preview()
+        assertTrue(removals.isEmpty())
+        scene.click("删除")
+        scene.preview()
+        scene.assertVisible("移除下载记录，保留已保存的文件。")
+        scene.click("删除", textOnly = true)
+        scene.preview()
+        assertEquals(listOf(saved.first() to false), removals)
+        scene.click("小说")
+        scene.preview(frames = 18)
+        scene.click("删除")
+        scene.preview()
+        scene.click(option)
+        scene.preview()
+        scene.click("删除", textOnly = true)
+        scene.preview()
+        assertEquals(listOf(saved.first() to false, saved.last() to true), removals)
+        scene.click("作品")
+        scene.preview(frames = 18)
+        entries.value = listOf(saved.first().copy(state = "running", progress = .3f))
+        scene.preview()
+        scene.click("取消下载")
+        scene.preview()
+        scene.assertVisible("取消下载")
+        assertFalse(scene.hasText(option))
+        scene.click("取消")
+        entries.value = saved
         scene.preview()
     }
 
@@ -2393,12 +2439,12 @@ class WindowFlowTest {
         assertTrue("No text field", semanticsOwners.any { input(it.unmergedRootSemanticsNode) })
     }
 
-    private fun ImageComposeScene.click(label: String, minX: Float = 0f) {
+    private fun ImageComposeScene.click(label: String, minX: Float = 0f, textOnly: Boolean = false) {
         val labels = mutableListOf<String>()
         fun clickNode(node: SemanticsNode, fallback: (() -> Boolean)?): Boolean {
             val action = node.config.getOrNull(SemanticsActions.OnClick)?.action ?: fallback
             val titles = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
-                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                if (textOnly) emptyList() else node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
             labels.addAll(titles)
             if (label in titles && action != null && node.boundsInRoot.center.x >= minX) return action()
             return node.children.any { clickNode(it, action) }
