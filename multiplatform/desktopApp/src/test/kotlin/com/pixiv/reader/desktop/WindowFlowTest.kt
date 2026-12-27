@@ -1688,6 +1688,26 @@ class WindowFlowTest {
         scene.click("删除")
         scene.preview()
         scene.assertVisible(option)
+        fun checkbox(node: SemanticsNode): SemanticsNode? =
+            if (node.config.getOrNull(SemanticsProperties.Role) == Role.Checkbox && SemanticsActions.OnClick in node.config) node
+            else node.children.firstNotNullOfOrNull(::checkbox)
+        val bounds = scene.semanticsOwners.firstNotNullOf { checkbox(it.unmergedRootSemanticsNode) }.boundsInRoot
+        suspend fun hover(point: Offset) = with(scene) {
+            sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
+            preview()
+            render(System.nanoTime()).use { it.toComposeImageBitmap().toPixelMap() }
+        }
+        val idle = hover(Offset.Zero)
+        val over = hover(bounds.center)
+        val x = bounds.center.x.toInt()
+        val y = bounds.top.toInt() + 3
+        assertNotEquals("勾选行应有悬停反馈", idle[x, y], over[x, y])
+        for (cx in listOf(bounds.left.toInt() + 1, bounds.right.toInt() - 2)) {
+            for (cy in listOf(bounds.top.toInt() + 1, bounds.bottom.toInt() - 2)) {
+                assertEquals("悬停底色溢出圆角", idle[cx, cy], over[cx, cy])
+            }
+        }
+        hover(Offset.Zero)
         scene.click(option)
         scene.preview()
         scene.click("取消")

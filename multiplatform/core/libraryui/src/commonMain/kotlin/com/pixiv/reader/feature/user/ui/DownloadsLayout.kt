@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +45,7 @@ import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.SegmentedPager
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.resolveAccent
 import com.pixiv.reader.feature.user.state.DownloadFilter
@@ -130,8 +132,10 @@ fun <T : Any> DownloadsPage(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth()
+                        .padding(top = Spacing.sm)
+                        .clip(AppShapes.card)
                         .toggleable(deleteFiles, role = Role.Checkbox) { deleteFiles = it }
-                        .padding(vertical = Spacing.md),
+                        .padding(Spacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = deleteFiles, onCheckedChange = null)
