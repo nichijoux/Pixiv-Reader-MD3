@@ -64,7 +64,7 @@ import com.pixiv.reader.shared.resources.*
 
 @Composable
 fun SearchResultHeader(
-    currentTab: SearchType?,
+    pager: PagerState,
     onTab: (SearchType) -> Unit,
     supportsSelection: Boolean,
     selectionMode: Boolean,
@@ -83,7 +83,8 @@ fun SearchResultHeader(
     ) {
         PillSegmentedRow(
             options = SEARCH_TYPE_OPTIONS,
-            selected = currentTab ?: SearchType.ILLUST,
+            selected = SearchType.entries[pager.currentPage],
+            pagerState = pager,
             onSelect = onTab,
             modifier = Modifier.weight(1f),
         )

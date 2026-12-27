@@ -13,10 +13,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
@@ -36,6 +41,7 @@ import com.pixiv.reader.core.network.model.InboxItem
 import com.pixiv.reader.core.network.model.PIXIV_MESSAGES_URL
 import com.pixiv.reader.core.network.update.AppRelease
 import com.pixiv.reader.core.ui.component.auth.AppLockScreen
+import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.input.UpdatePrompt
 import com.pixiv.reader.core.ui.component.input.UpdateReleaseContent
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
@@ -55,6 +61,9 @@ import com.pixiv.reader.feature.onboarding.images.preview_illust_starlight
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.app.*
 import com.pixiv.reader.shared.design.*
+import com.pixiv.reader.shared.resources.Res
+import com.pixiv.reader.shared.resources.me_thumb_quality_large
+import com.pixiv.reader.shared.resources.me_thumb_quality_medium
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +118,51 @@ class WindowFlowTest {
         return try {
             repeat(3) { scene.render().close() }
             scene.render().toComposeImageBitmap()
+        } finally {
+            scene.close()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun qualityPillSeparatesMousePressFromKeyboardFocus() = runBlocking(Dispatchers.Swing) {
+        val selected = mutableIntStateOf(0)
+        val options = listOf(0 to Res.string.me_thumb_quality_medium, 1 to Res.string.me_thumb_quality_large)
+        val scene = ImageComposeScene(640, 48, density = Density(1f), coroutineContext = Dispatchers.Swing) {
+            PixivReaderTheme(darkTheme = false) {
+                PillSegmentedRow(options, selected.intValue, { selected.intValue = it })
+            }
+        }
+        try {
+            var time = System.nanoTime()
+            suspend fun pixels() = with(scene) {
+                repeat(3) {
+                    render(time).close()
+                    delay(5)
+                    time += 16_000_000L
+                }
+                render(time).use { it.toComposeImageBitmap().toPixelMap() }
+            }
+            val before = pixels()
+            val target = Offset(480f, 24f)
+            scene.sendPointerEvent(PointerEventType.Press, target, type = PointerType.Mouse)
+            val down = pixels()
+            assertEquals(0, selected.intValue)
+            // 避开文字，分别检查目标项的底色和焦点框。
+            assertEquals(before[400, 24], down[400, 24])
+            assertEquals(before[400, 5], down[400, 5])
+            scene.sendPointerEvent(PointerEventType.Release, target, type = PointerType.Mouse)
+            pixels()
+            time += 500_000_000L
+            val after = pixels()
+            assertEquals(1, selected.intValue)
+            assertNotEquals(before[400, 24], after[400, 24])
+            assertEquals(before[80, 24], after[400, 24])
+            assertEquals(before[400, 5], after[400, 5])
+            scene.sendKeyEvent(KeyEvent(Key.Tab, KeyEventType.KeyDown))
+            scene.sendKeyEvent(KeyEvent(Key.Tab, KeyEventType.KeyUp))
+            val keyed = pixels()
+            assertNotEquals(before[80, 5], keyed[80, 5])
+            assertEquals(1, selected.intValue)
         } finally {
             scene.close()
         }

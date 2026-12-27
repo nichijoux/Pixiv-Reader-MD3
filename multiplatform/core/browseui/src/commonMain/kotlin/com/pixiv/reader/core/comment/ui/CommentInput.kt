@@ -392,6 +392,7 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentEmojiPanel(
                 1 to Res.string.comment_stamp_title,
             ),
             selected = pagerState.currentPage,
+            pagerState = pagerState,
             onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
             modifier = Modifier
                 .fillMaxWidth()

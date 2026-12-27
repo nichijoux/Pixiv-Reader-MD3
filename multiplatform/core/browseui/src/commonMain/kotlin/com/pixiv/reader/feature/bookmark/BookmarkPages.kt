@@ -238,7 +238,7 @@ fun ColumnScope.BookmarkPages(
             ) { active ->
                 if (active) selectionBar()
                 else BookmarkFilterHeader(
-                    selectedPage = pager.currentPage,
+                    pager = pager,
                     onSelectPage = select,
                     restrict = restrict,
                     onSelectRestrict = onSelectRestrict,

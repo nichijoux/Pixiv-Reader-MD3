@@ -40,6 +40,7 @@ fun <T> SegmentedPager(
     PillSegmentedRow(
         options = tabs.mapIndexed { index, tab -> index to tabLabel(tab) },
         selected = state.currentPage,
+        pagerState = state,
         onSelect = { index -> scope.launch { state.animateScrollToPage(index) } },
         modifier = modifier
             .fillMaxWidth()

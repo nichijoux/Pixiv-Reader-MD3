@@ -189,7 +189,7 @@ private fun <T : WorkEntry> ColumnScope.SearchResultsPager(
         onSwitchToLatest = { session.applyFilters(session.filters.value.withSort("date_desc")) },
         header = { select ->
             SearchResultHeader(
-                currentTab = current, onTab = { session.prefetch(it); select(it) },
+                pager = pager, onTab = { session.prefetch(it); select(it) },
                 supportsSelection = canSelect && current != SearchType.USER,
                 selectionMode = choosing, hasVisible = visibleIds.isNotEmpty() && current == type,
                 onSelect = { closeDetail(); session.startSelection() },

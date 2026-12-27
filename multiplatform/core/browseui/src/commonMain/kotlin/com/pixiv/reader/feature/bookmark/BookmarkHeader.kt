@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,7 +72,7 @@ fun BookmarkTopBar(
  */
 @Composable
 fun BookmarkFilterHeader(
-    selectedPage: Int,
+    pager: PagerState,
     onSelectPage: (Int) -> Unit,
     restrict: BookmarkRestrict,
     onSelectRestrict: (BookmarkRestrict) -> Unit,
@@ -82,7 +83,8 @@ fun BookmarkFilterHeader(
     Column(modifier = Modifier.fillMaxWidth()) {
         PillSegmentedRow(
             options = BookmarkType.entries.mapIndexed { index, tab -> index to tab.labelRes },
-            selected = selectedPage,
+            selected = pager.currentPage,
+            pagerState = pager,
             onSelect = onSelectPage,
             modifier = Modifier
                 .fillMaxWidth()
