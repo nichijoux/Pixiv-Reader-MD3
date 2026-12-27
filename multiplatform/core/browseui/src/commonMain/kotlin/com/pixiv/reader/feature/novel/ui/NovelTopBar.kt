@@ -9,9 +9,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
-import com.pixiv.reader.shared.design.TabletText as Text
+import com.pixiv.reader.core.ui.component.layout.PagerTabs
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -74,32 +73,23 @@ fun NovelTopBar(
 }
 
 @Composable
-fun NovelTabs(activePage: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun NovelTabs(pager: PagerState, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val tabLabels = listOf(
         Res.string.novel_tab_recommend,
         Res.string.novel_tab_follow,
         Res.string.novel_tab_watchlist,
     )
-    // 等宽铺满；选中态跟 Pager 落页，点击反向滚页
-    PrimaryTabRow(
+    PagerTabs(
+        state = pager,
+        labels = tabLabels,
+        onSelect = onSelect,
         modifier = modifier
             .appTourTarget(
                 target = AppTourTarget.NOVEL_TABS,
                 shape = RevealShape.RoundRect(12.dp),
                 padding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
             ),
-        selectedTabIndex = activePage.coerceIn(0, 2),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        tabLabels.forEachIndexed { index, labelRes ->
-            Tab(
-                selected = activePage == index,
-                onClick = { onSelect(index) },
-                text = { Text(stringResource(labelRes)) },
-            )
-        }
-    }
-
+    )
 }
 
 @Composable
@@ -123,7 +113,7 @@ fun ColumnScope.NovelChannelPages(
         if (ready) onSelect(NovelChannel.entries[pager.currentPage])
     }
     FeedPager(pager, header = { select ->
-        NovelTabs(pager.currentPage, select, Modifier.heroReturnChrome())
+        NovelTabs(pager, select, Modifier.heroReturnChrome())
         recent()
     }) { page, current -> content(NovelChannel.entries[page], ready && current) }
 }

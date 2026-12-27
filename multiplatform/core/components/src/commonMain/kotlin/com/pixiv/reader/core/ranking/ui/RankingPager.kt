@@ -6,12 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
-import com.pixiv.reader.shared.design.TabletText as Text
+import com.pixiv.reader.core.ui.component.layout.PagerTabs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -25,16 +21,13 @@ import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.heroReturnChrome
 import com.pixiv.reader.core.ui.component.feedback.LoadingBox
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
-import com.pixiv.reader.core.ui.theme.Spacing
 import kotlinx.coroutines.launch
-import com.pixiv.reader.shared.design.localizedString as stringResource
 
 /** 漫画/插画排行榜瀑布流最小列宽：必须与 [RankingIllustSkeleton] 同值，否则骨架列数与真实列表不一致。 */
 val RANKING_GRID_MIN_COLUMN_WIDTH = 200.dp
 
 private const val CENTERED_TAB_MAX = 4
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RankingPager(
     modes: List<RankingModeInfo>,
@@ -73,32 +66,13 @@ fun RankingPager(
                 }
             }
             if (modes.size > 1) {
-                val selectedTabIndex = pagerState.currentPage.coerceIn(0, (modes.size - 1).coerceAtLeast(0))
-                val tabsContent: @Composable () -> Unit = {
-                    for (index in modes.indices) {
-                        Tab(
-                            selected = pagerState.currentPage == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            text = { Text(stringResource(modes[index].labelRes)) },
-                        )
-                    }
-                }
-                if (modes.size <= CENTERED_TAB_MAX) {
-                    PrimaryTabRow(
-                        modifier = Modifier.heroReturnChrome(),
-                        selectedTabIndex = selectedTabIndex,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tabs = tabsContent,
-                    )
-                } else {
-                    PrimaryScrollableTabRow(
-                        modifier = Modifier.heroReturnChrome(),
-                        selectedTabIndex = selectedTabIndex,
-                        edgePadding = Spacing.sm,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tabs = tabsContent,
-                    )
-                }
+                PagerTabs(
+                    state = pagerState,
+                    labels = modes.map { it.labelRes },
+                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                    modifier = Modifier.heroReturnChrome(),
+                    scrollable = modes.size > CENTERED_TAB_MAX,
+                )
             }
             HorizontalPager(
                 state = pagerState,

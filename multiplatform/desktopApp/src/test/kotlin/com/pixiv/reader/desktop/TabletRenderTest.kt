@@ -1,7 +1,9 @@
 package com.pixiv.reader.desktop
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +15,8 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -27,6 +31,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
+import com.pixiv.reader.core.ui.component.layout.PagerTabs
+import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
@@ -34,6 +40,9 @@ import com.pixiv.reader.shared.design.BackStack
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.shared.design.LocalBackStack
 import com.pixiv.reader.shared.design.TabletScaffold
+import com.pixiv.reader.shared.resources.Res
+import com.pixiv.reader.shared.resources.me_thumb_quality_large
+import com.pixiv.reader.shared.resources.me_thumb_quality_medium
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +60,34 @@ class TabletRenderTest {
             node.children.forEach(::collect)
         }
         semanticsOwners.forEach { collect(it.unmergedRootSemanticsNode) }
+    }
+
+    @Test fun indicatorsFollowPartialPageBeforeSelectionChanges() = runBlocking(Dispatchers.Swing) {
+        val labels = listOf(Res.string.me_thumb_quality_medium, Res.string.me_thumb_quality_large)
+        val scene = ImageComposeScene(540, 96, Density(1f)) {
+            PixivReaderTheme(darkTheme = false) {
+                val pager = rememberPagerState(initialPageOffsetFraction = 0.4f) { labels.size }
+                Column {
+                    PagerTabs(pager, labels, {}, scrollable = true)
+                    PillSegmentedRow(labels.mapIndexed { i, label -> i to label }, pager.currentPage, {}, pagerState = pager)
+                }
+            }
+        }
+        try {
+            repeat(3) { scene.render().close() }
+            val (first, second) = scene.tabs().map { it.boundsInRoot }
+            val pixels = scene.render().use { it.toComposeImageBitmap().toPixelMap() }
+            // 按实测标签中心取样，防止滚动行再次叠加居中偏移。
+            val x = first.center.x + (second.center.x - first.center.x) * 0.4f
+            val y = first.bottom.toInt() - 2
+            assertEquals(pixels[first.center.x.toInt(), y], pixels[second.center.x.toInt(), y])
+            assertTrue(pixels[x.toInt(), y] != pixels[first.center.x.toInt(), y])
+            // 滑块宽 266，已从第一格向右移动约 106 像素。
+            assertEquals(pixels[160, 72], pixels[320, 72])
+            assertTrue(pixels[64, 72] != pixels[160, 72])
+        } finally {
+            scene.close()
+        }
     }
 
     @Test fun floatingNavigationRespectsBreakpointsAndShortWindows() = runBlocking(Dispatchers.Swing) {
