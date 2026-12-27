@@ -150,6 +150,7 @@ class UgoiraExporter @Inject constructor(
                 ensureDownloadActive()
                 if (!reused) {
                     Files.move(part.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    rememberSavedFile(context.filesDir, output.path, output.path, output)
                 }
             },
             encode = { archive, progress ->
