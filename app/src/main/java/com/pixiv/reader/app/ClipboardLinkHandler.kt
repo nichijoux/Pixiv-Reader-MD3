@@ -1,7 +1,10 @@
 package com.pixiv.reader.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -25,6 +28,7 @@ internal fun AndroidClipboard(
     sameSession: () -> Boolean,
 ) {
     val context = LocalContext.current
+    val resources by rememberUpdatedState(LocalResources.current)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     ClipboardPrompt(
         owner, enabled, notices,
@@ -33,8 +37,8 @@ internal fun AndroidClipboard(
         screen = { navigator.nav.currentBackStackEntry?.currentPage() },
         open = navigator::command,
         resolve = { id, args ->
-            if (args.isEmpty()) context.getString(id.androidResourceId())
-            else context.getString(id.androidResourceId(), *args.toTypedArray())
+            if (args.isEmpty()) resources.getString(id.androidResourceId())
+            else resources.getString(id.androidResourceId(), *args.toTypedArray())
         },
         whenActive = { offer -> lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { offer() } },
     )
