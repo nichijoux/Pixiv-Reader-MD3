@@ -102,7 +102,7 @@ private val parkedCheckpoint = Regex("""\.uid_[1-9]\d*$""")
 private val pageFile = Regex(
     """p_\d+\.jpg(?:\.part(?:\.uid_[1-9]\d*)?|\.bak)?|\.p_\d+\.jpg\.(?:gallery|part\.owner)(?:\.tmp)?""",
 )
-private val chapterFile = Regex(
+internal val chapterFile = Regex(
     """chapter_\d+_\d+\.json|\.(?:committed_path(?:_[a-f0-9]{64})?|owner)(?:\.tmp)?|\.epub(?:-image)?\.part""",
 )
 

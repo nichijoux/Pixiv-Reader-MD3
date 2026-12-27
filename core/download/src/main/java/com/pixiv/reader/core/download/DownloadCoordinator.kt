@@ -141,22 +141,21 @@ class DownloadCoordinator @Inject constructor(
         generation: Long,
         deleteFiles: Boolean = false,
     ): DownloadDeleteResult {
-        // 未完成归属校验前保留记录，避免降级成仅删记录。
-        if (deleteFiles) return DownloadDeleteResult.FAILED
         val row = entry.downloadRow()
         if (!row.canCancel && !row.canRemove) return DownloadDeleteResult.BUSY
-        return remove(entry, row.canRemove, generation)
+        return remove(entry, row.canRemove, generation, deleteFiles)
     }
 
     suspend fun cancelActive() {
         val generation = session.snapshot().generation
-        dao.activeStandaloneEntries().forEach { remove(it, deleteFiles = false, generation) }
+        dao.activeStandaloneEntries().forEach { remove(it, removeRecord = false, generation) }
     }
 
     private suspend fun remove(
         entry: DownloadEntryEntity,
-        deleteFiles: Boolean,
+        removeRecord: Boolean,
         generation: Long,
+        removeExports: Boolean = false,
     ): DownloadDeleteResult = serialized(entry.targetId) {
         val key = ArtifactKey.fromEntry(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
         val tag = DownloadQueue.workTag(entry.targetType, entry.targetId, entry.format, entry.scopeKey)
@@ -164,7 +163,7 @@ class DownloadCoordinator @Inject constructor(
         suspend fun cancel() = WorkManager.getInstance(context).cancelAllWorkByTag(tag).await()
         try {
             if (generation != session.snapshot().generation) return@serialized DownloadDeleteResult.BUSY
-            if (!deleteFiles) {
+            if (!removeRecord) {
                 val stopped = settleInterruptedDownload(
                     row = DownloadEntryEntity::downloadRow,
                     read = ::latest,
@@ -183,17 +182,30 @@ class DownloadCoordinator @Inject constructor(
                 if (generation != session.snapshot().generation || !current.sameRecord(entry) || !current.downloadRow().canRemove) {
                     return@withClaims DownloadDeleteResult.BUSY
                 }
-                val shared = current.targetType == "illust" &&
+                val uid = session.loggedInUid
+                fun active() {
+                    check(uid > 0 && uid == session.loggedInUid && generation == session.snapshot().generation)
+                }
+                if (removeExports) {
+                    active()
+                    val refs = dao.fileRefs()
+                    deleteSavedFiles(context.filesDir, current, refs, uid, ::active) { uri, digest ->
+                        deletePublishedUri(context, uri, digest, ::active)
+                    }
+                    active()
+                }
+                val shared = !removeExports && current.targetType == "illust" &&
                     dao.fileRefs(current.targetType, current.targetId).any { it.scopeKey != current.scopeKey }
                 removeDownloadRecord(
-                    path = if (!shared) current.deletionPath(context.filesDir) else null,
+                    path = if (!removeExports && !shared) current.deletionPath(context.filesDir) else null,
                     deleteFile = { path -> deletePrivateArtifact(context.filesDir, current, File(path)) },
                     deleteCheckpoint = {
-                        current.targetType != "novel" ||
+                        removeExports || current.targetType != "novel" ||
                             clearNovelCheckpoint(context.filesDir, current.targetId, current.format, current.scopeKey)
                     },
                     deleteRecord = {
                         if (current.status != DownloadEntryEntity.STATUS_DONE) cancel()
+                        if (removeExports) active()
                         dao.deleteIfUnowned(entry.targetType, entry.targetId, entry.format, entry.scopeKey) > 0
                     },
                 )

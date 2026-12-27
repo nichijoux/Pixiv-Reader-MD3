@@ -24,6 +24,8 @@ import com.pixiv.reader.core.download.DownloadFailure
 import com.pixiv.reader.core.download.ensureDownloadActive
 import com.pixiv.reader.core.download.executeDownload
 import com.pixiv.reader.core.download.bindDownloadCheckpoint
+import com.pixiv.reader.core.download.rememberSavedFile
+import com.pixiv.reader.core.download.ArtifactKey
 import com.pixiv.reader.core.download.clearNovelCheckpoint
 import com.pixiv.reader.core.download.novelCheckpointDirectory
 import com.pixiv.reader.core.network.novel.NovelContentLoader
@@ -144,6 +146,9 @@ class NovelExporter @Inject constructor(
                     }
                 }) { file ->
                     storage.writeExportFile(fileName, mime, file, novelId, existingOwnPath, committedMarker)
+                        .also { path ->
+                            rememberSavedFile(context.filesDir, ArtifactKey.novel(novelId, format.name, scopeKey), path, file)
+                        }
                 }
             },
             confirm = { (chapters, _), localPath ->
