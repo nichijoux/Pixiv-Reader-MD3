@@ -88,9 +88,12 @@ class TabletRenderTest {
             val y = first.bottom.toInt() - 2
             assertEquals(pixels[first.center.x.toInt(), y], pixels[second.center.x.toInt(), y])
             assertTrue(pixels[x.toInt(), y] != pixels[first.center.x.toInt(), y])
-            // 滑块宽 266，已从第一格向右移动约 106 像素。
-            assertEquals(pixels[160, 72], pixels[320, 72])
-            assertTrue(pixels[64, 72] != pixels[160, 72])
+            // 英文 Standard 会覆盖中线取样点。在滑块上半部比较两格底色和两端轨道。
+            val button = scene.nodesWithRole(Role.RadioButton).first().boundsInRoot
+            val trackY = (button.top + button.height / 4).toInt()
+            assertEquals(pixels[160, trackY], pixels[320, trackY])
+            assertTrue(pixels[64, trackY] != pixels[160, trackY])
+            assertEquals(pixels[64, trackY], pixels[444, trackY])
         } finally {
             scene.close()
         }
