@@ -24,6 +24,8 @@ class ListDetailLayout(
 ) {
     private val pane = detailPaneWidth(availableWidth.value, minListWidth.value)?.dp
     val paneEnabled = pane != null
+    // 将双栏预留空间平分给栏间距与外边距，保持列表和详情的内容宽度不变。
+    val detailInset = if (paneEnabled) (PANE_GAP_DP / 2).dp else 0.dp
     val showDetail = selected != null
     val showList = paneEnabled || !showDetail
     val listWidth = if (pane != null) {

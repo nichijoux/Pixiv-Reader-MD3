@@ -33,7 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -47,8 +49,10 @@ import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.grid.rememberWaterfallGridCells
+import com.pixiv.reader.core.ui.component.layout.LocalDetailPaneColor
 import com.pixiv.reader.core.ui.component.list.LazyStaggeredGridPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.loadMoreFooter
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import com.pixiv.reader.shared.resources.*
@@ -288,10 +292,15 @@ fun <T> IllustDetailGrid(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalItemSpacing = Spacing.sm,
     ) {
-        // 持有 seed 时即渲染 pager，保证 hero 元素全程由同一容器独占；fullBleed 抵消列表左右边距保持贴边全宽
+        // 双栏保留网格边距，再补到与标题对齐。种子、真图和翻页底色共用圆角。
         if (hasPager) {
             item(key = "pager", span = StaggeredGridItemSpan.FullLine, contentType = "pager") {
-                Box(modifier = Modifier.fillMaxWidth().fullBleed(Spacing.md)) {
+                val frame = if (LocalDetailPaneColor.current.isSpecified) {
+                    Modifier.padding(horizontal = Spacing.lg - Spacing.md)
+                        .padding(top = Spacing.lg, bottom = Spacing.xsPlus)
+                        .clip(AppShapes.cardLarge)
+                } else Modifier.fullBleed(Spacing.md)
+                Box(modifier = Modifier.fillMaxWidth().then(frame)) {
                     pager()
                 }
             }

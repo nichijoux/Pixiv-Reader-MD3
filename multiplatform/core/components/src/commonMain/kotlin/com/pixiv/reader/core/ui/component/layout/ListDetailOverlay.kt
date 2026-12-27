@@ -6,6 +6,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,9 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -39,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.detail.LocalHeroMorphEnabled
 import com.pixiv.reader.core.ui.component.detail.LocalNavAnimatedVisibilityScope
 import com.pixiv.reader.shared.design.BackHandler
+
+/** 仅并排展示的详情卡片提供底色，单栏沿用各页面的背景。 */
+val LocalDetailPaneColor = compositionLocalOf { Color.Unspecified }
 
 /** 与实际列表相同的限宽；[availableWidth] 应已扣除导航栏、用户列等占用。 */
 fun detailListWidth(availableWidth: Dp, minListWidth: Dp = LIST_MIN_DP.dp): Dp =
@@ -115,11 +123,24 @@ fun ListDetailOverlay(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
-                        .width(panes.detailWidth)
+                        .width(panes.detailWidth + panes.detailInset)
                         .padding(bottom = LocalNavBarBottomPadding.current),
                 ) {
-                    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides null) {
-                        detailPane()
+                    val inset = panes.detailInset
+                    val colors = MaterialTheme.colorScheme
+                    val paneColor = if (panes.paneEnabled) colors.surfaceContainerLow else Color.Unspecified
+                    // 卡片随详情滑动。跨过双栏断点只切换样式，保留内容和评论的组合位置。
+                    Surface(
+                        modifier = Modifier.fillMaxSize().padding(top = inset, end = inset, bottom = inset),
+                        shape = if (panes.paneEnabled) MaterialTheme.shapes.extraLarge else RectangleShape,
+                        color = if (panes.paneEnabled) paneColor else Color.Transparent,
+                        border = if (panes.paneEnabled) BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)) else null,
+                    ) {
+                        CompositionLocalProvider(
+                            LocalNavAnimatedVisibilityScope provides null,
+                            LocalDetailPaneColor provides paneColor,
+                            content = detailPane,
+                        )
                     }
                 }
             }

@@ -1841,6 +1841,22 @@ class WindowFlowTest {
         }
         if (name == null) return
         render(System.nanoTime()).use { image ->
+            if (name == "detail" || name == "detail-dark") {
+                // 固定宽窗样例中，头图与标题左对齐。四角应透出栏底色，边缘中段仍为图片。
+                val pixels = image.toComposeImageBitmap().toPixelMap()
+                val background = pixels[1080, 72]
+                val surface = pixels[1080, 84]
+                assertNotEquals("$name 详情卡片底色", background, surface)
+                assertEquals("$name 卡片外角", background, pixels[868, 79])
+                assertEquals("$name 右侧留白", background, pixels[1274, 222])
+                for (x in listOf(883, 1249)) {
+                    assertEquals("$name 上圆角 x=$x", surface, pixels[x, 94])
+                    assertEquals("$name 下圆角 x=$x", surface, pixels[x, 349])
+                    assertNotEquals("$name 图片边缘 x=$x", surface, pixels[x, 222])
+                }
+                assertNotEquals(surface, pixels[1080, 94])
+                assertNotEquals(surface, pixels[1080, 349])
+            }
             requireNotNull(image.encodeToData()).use { data ->
                 assertTrue("Empty frame $name", data.size > 5000)
                 out.mkdirs()

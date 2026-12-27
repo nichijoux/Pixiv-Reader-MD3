@@ -14,10 +14,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
+import com.pixiv.reader.core.ui.component.layout.LocalDetailPaneColor
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 
@@ -53,7 +55,7 @@ fun NovelBannerLayout(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.surface,
+                            1f to LocalDetailPaneColor.current.takeOrElse { MaterialTheme.colorScheme.surface },
                         ),
                     ),
                 ),

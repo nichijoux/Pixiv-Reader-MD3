@@ -3,18 +3,21 @@ package com.pixiv.reader.desktop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
@@ -22,6 +25,8 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -44,6 +49,7 @@ import com.pixiv.reader.shared.resources.Res
 import com.pixiv.reader.shared.resources.me_thumb_quality_large
 import com.pixiv.reader.shared.resources.me_thumb_quality_medium
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -234,6 +240,37 @@ class TabletRenderTest {
             }
         } finally {
             Locale.setDefault(initial)
+        }
+    }
+
+    @Test fun detailCardKeepsItsContentAndFillsNarrowWindows() = runBlocking(Dispatchers.Swing) {
+        val width = mutableStateOf(704.dp)
+        var bounds = Rect.Zero
+        var content: Any? = null
+        val scene = ImageComposeScene(704, 400, Density(1f)) {
+            PixivReaderTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize()) {
+                    ListDetailOverlay("sample", {}, Modifier.width(width.value), listContent = { _, _ -> }) {
+                        val instance = remember { Any() }
+                        SideEffect { content = instance }
+                        Box(Modifier.fillMaxSize().onGloballyPositioned { bounds = it.boundsInRoot() })
+                    }
+                }
+            }
+        }
+        try {
+            val split = Rect(412f, 12f, 692f, 388f)
+            repeat(3) { scene.render().close() }
+            assertEquals(split, bounds)
+            val original = checkNotNull(content)
+            for (next in listOf(703, 360, 704)) {
+                width.value = next.dp
+                repeat(3) { scene.render().close() }
+                assertEquals(if (next == 704) split else Rect(0f, 0f, next.toFloat(), 400f), bounds)
+                assertSame(original, content)
+            }
+        } finally {
+            scene.close()
         }
     }
 

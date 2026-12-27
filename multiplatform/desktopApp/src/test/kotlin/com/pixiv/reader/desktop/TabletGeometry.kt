@@ -31,9 +31,11 @@ internal fun checkTabletGeometry(file: File, root: SemanticsNode) {
             expect("首页", 36, 187, 24)
             expect("星空与海 · 1", 119, 279, 74)
             expect("星空与海 · 9", 119, 729, 74)
-            expect("星空与海 · 1", 893, 395, 107)
-            expect("评论", 1210, 630, 24)
-            expect("翻译", 927, 709, 24)
+            // 新卡片相对原平板样例左移、下移各 12dp，内容宽度和行距保持不变。
+            val inset = 12
+            expect("星空与海 · 1", 893 - inset, 395 + inset, 107)
+            expect("评论", 1210 - inset, 630 + inset, 24)
+            expect("翻译", 927 - inset, 709 + inset, 24)
             val caption = rows.single { it.label == TabletSceneData.CAPTION }
             assertTrue("简介需要两个汉字的首行缩进 $caption", abs(caption.firstLineLeft - 28f) <= 1f)
         }
