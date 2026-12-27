@@ -47,7 +47,7 @@ class NovelViewModel @Inject constructor(
         fetch = novels::detail, project = Novel::detailWork,
         rememberVisit = { novels.recordVisit(it) }, progress = { novels.onlineProgress(it)?.percentage },
         bind = { work ->
-            directory.reset(work?.seriesId?.takeIf { it > 0L })
+            directory.reset(work?.detailSeriesId)
             bind(work)
         },
         extras = { work, _ -> launch { refreshAuthor(work) } },

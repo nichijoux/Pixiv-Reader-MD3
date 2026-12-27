@@ -4,8 +4,10 @@ import com.pixiv.reader.core.data.asSeries
 import com.pixiv.api.model.Novel
 import com.pixiv.api.model.NovelSeriesDetail
 import com.pixiv.api.model.NovelSeriesResp
+import com.pixiv.api.model.Series
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.network.model.detailWork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +33,13 @@ class NovelDirectoryTest {
     private val page = NovelSeriesResp(NovelSeriesDetail(id = 7, content_count = 2), novels = listOf(first, second))
 
     @After fun close() = scope.cancel()
+
+    @Test fun onlyPositiveSeriesIdsEnableNovelDetailLinks() {
+        for (series in listOf(null, Series(), Series(id = -1, title = "旧记录"))) {
+            assertNull(first.copy(series = series).detailWork().detailSeriesId)
+        }
+        assertEquals(7L, first.copy(series = Series(id = 7)).detailWork().detailSeriesId)
+    }
 
     @Test fun terminalPreviewIsReusableAndFiltersCanChangeOffline() = runBlocking {
         val directory = NovelDirectory(scope, filters) { error("应复用已验证的首屏") }

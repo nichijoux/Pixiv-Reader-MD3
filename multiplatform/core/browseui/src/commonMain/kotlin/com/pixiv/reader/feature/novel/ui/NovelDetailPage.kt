@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.download.NovelExports
 import com.pixiv.reader.core.detail.state.DetailSnapshot
+import com.pixiv.reader.core.detail.state.detailSeriesId
 import com.pixiv.reader.core.ui.component.detail.DetailControls
 import com.pixiv.reader.core.ui.component.detail.HeroSeed
 import com.pixiv.reader.core.ui.component.detail.heroBoundsModifier
@@ -56,13 +57,13 @@ fun NovelDetailPage(
 ) {
     val id = state.id
     val book = state.work
-    val series = book?.seriesId
+    val series = book?.detailSeriesId
     var exporting by rememberSaveable(id) { mutableStateOf(false) }
     val controller = rememberBottomBarAutoHideController()
     val style = LocalBottomNavBarStyle.current
     LaunchedEffect(id, style) { controller.show() }
-    val chapters = remember(state.series, rules) {
-        if (rules == null) emptyList() else state.series?.visible(rules).orEmpty()
+    val chapters = remember(series, state.series, rules) {
+        if (series == null || rules == null) emptyList() else state.series?.visible(rules).orEmpty()
     }
     val body: @Composable BoxScope.(Dp) -> Unit = { padding ->
         when {

@@ -312,6 +312,7 @@ class WindowFlowTest {
 
     private fun withDetailPane(
         feed: Feed,
+        novels: List<Work> = paneNovels,
         check: suspend ImageComposeScene.(Library, BackStack) -> Unit,
     ) = runBlocking(Dispatchers.Swing) {
         val initial = Locale.getDefault()
@@ -350,7 +351,7 @@ class WindowFlowTest {
                 override suspend fun isUserBlocked(id: Long) = false
                 override suspend fun fetch(query: Query, cursor: String?) = Page(when (query.feed) {
                     Feed.HOME -> paneArt
-                    Feed.NOVELS -> paneNovels
+                    Feed.NOVELS -> novels
                     else -> emptyList()
                 })
                 override suspend fun detail(work: Work) = work.copy(title = "详情 ${work.title}")
@@ -404,6 +405,26 @@ class WindowFlowTest {
             assertVisible("详情 ${rows.first().title}")
             assertVisible(rows[1].title)
             assertEquals(settled, formatted.count { it == 919 })
+        }
+    }
+
+    @Test fun novelDetailOnlyOffersSeriesForPositiveIdsEvenWithoutChapters() {
+        val books = listOf(0L, 9L, -1L, null).mapIndexed { index, seriesId ->
+            paneNovels.first().copy(id = 51L + index, title = "小说 ${index + 1}", seriesId = seriesId)
+        }
+        withDetailPane(Feed.HOME, books) { _, _ ->
+            preview(frames = 18)
+            click("小说")
+            preview(frames = 18)
+            for ((index, book) in books.withIndex()) {
+                if (!hasText(book.title)) scrollTo(index)
+                click(book.title)
+                preview(frames = 16)
+                assertVisible("详情 ${book.title}")
+                assertVisible("开始阅读")
+                assertFalse(hasText("系列目录"))
+                assertEquals("系列 ID ${book.seriesId}", book.seriesId == 9L, hasText("查看系列"))
+            }
         }
     }
 

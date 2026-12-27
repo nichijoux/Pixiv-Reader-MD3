@@ -149,7 +149,7 @@ class DetailController<T : Any>(
                     if (!allowExtras(work)) return@publish
                     scope.launch { optional { rememberVisit(source) } }
                     if (work.isImage) related?.select(work.id)
-                    val series = work.seriesId?.takeIf { it > 0 }
+                    val series = work.detailSeriesId
                     if (series != null && loadSeries != null && (work.isNovel || work.isImage)) launch series@{
                         val page = optional { loadSeries.invoke(work, series) } ?: return@series
                         currentCoroutineContext().ensureActive()
@@ -174,3 +174,6 @@ class DetailController<T : Any>(
 }
 
 val Work.detailType: String get() = if (isImage) "illust" else kind.name.lowercase()
+
+// 空系列对象的默认 ID 为 0，目录请求和详情入口都只接受有效 ID。
+val Work.detailSeriesId: Long? get() = seriesId?.takeIf { it > 0L }
