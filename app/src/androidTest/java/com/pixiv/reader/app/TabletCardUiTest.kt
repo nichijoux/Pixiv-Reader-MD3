@@ -4,7 +4,8 @@ import com.pixiv.reader.core.ui.component.card.illustCards
 import com.pixiv.reader.core.ui.component.card.userCards
 import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.Destination
-import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.shared.Feed
+import com.pixiv.reader.shared.Query
 import com.pixiv.reader.shared.cardWork
 import com.pixiv.reader.core.network.feed.UserEntry
 import android.graphics.Bitmap
@@ -89,7 +90,8 @@ class TabletCardUiTest {
         )
         var event = ""
         val pages = PageActions { target ->
-            if (target is Destination.Detail && target.work.kind == Kind.USER) event = "author"
+            assertEquals(Destination.Listing(Query(Feed.USER_WORKS, id = 6L, contentType = "illust")), target)
+            event = "author"
         }
         compose.setContent {
             BoxWithConstraints(Modifier.fillMaxSize()) {
