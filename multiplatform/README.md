@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Windows | `PixivReader-<版本>-windows-x64.zip` | 完整解压后运行 `PixivReader\PixivReader.exe`，保留旁边的 `app` 和 `runtime` 目录 |
 | Windows | `PixivReader-<版本>.msi` 或同名 `.exe` | 两者任选其一，面向当前用户安装。安装程序和便携目录里的启动器是两个不同文件 |
-| Ubuntu | `pixiv-reader_<版本>_amd64.deb` | 通过软件安装器打开，或执行 `sudo apt install ./pixiv-reader_1.0.0_amd64.deb`，从应用菜单或 `/opt/pixiv-reader/bin/PixivReader` 启动 |
+| Ubuntu | `pixiv-reader_<版本>_amd64.deb` | 通过软件安装器打开，或执行 `sudo apt install ./pixiv-reader_1.1.0_amd64.deb`，从应用菜单或 `/opt/pixiv-reader/bin/PixivReader` 启动 |
 | Linux | `PixivReader-<版本>-linux-x64.tar.gz` | 使用 `tar -xzf` 解压，在图形会话运行 `./PixivReader/bin/PixivReader`。保留可执行权限和 `lib` 目录 |
 
 包内带有 Java 运行时。Ubuntu 建议安装 `xdg-utils libsecret-tools gnome-keyring` 并解锁桌面密钥环。包内带有拉丁及中日韩界面字体，额外安装 `fonts-noto-cjk` 可为阅读器和系统对话框提供更多字体。其他发行版、CPU 架构及纯 Wayland 会话需各自验证。WSL 图形会话默认使用软件渲染。若 Linux 图形驱动不兼容，可以尝试在本次启动前设置 `SKIKO_RENDER_API=SOFTWARE_FAST`。
