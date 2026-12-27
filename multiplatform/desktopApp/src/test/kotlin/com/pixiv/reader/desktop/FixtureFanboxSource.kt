@@ -5,6 +5,7 @@ import com.pixiv.reader.core.network.fanbox.*
 /** 不依赖站点会话，验证空态、受限内容、正文和回复的分支。 */
 internal class FixtureFanboxSource : FanboxSource {
     var active = false
+    var failOnce: String? = null
     var planReads = 0
     var lockedReads = 0
     private val artist = FanboxActor("125", "Hana", "fixture")
@@ -23,6 +24,10 @@ internal class FixtureFanboxSource : FanboxSource {
         FanboxCreatorPreview("hana", artist, "记录旅途与生活", "插画", true, true, false, listOf("fixture")),
     )
     override suspend fun article(postId: String) = when (postId) {
+        failOnce -> {
+            failOnce = null
+            error("首次读取正文失败")
+        }
         restricted.id -> {
             lockedReads++
             FanboxArticle(restricted, listOf(FanboxSection.Paragraph("不可显示的正文")), false)

@@ -115,8 +115,8 @@ fun FanboxHomeLayout(
         if (!postsState.loading && selectedPostId == null) requested = null
     }
     fun onSelect(id: String?) {
-        if (id != null && selectedPostId == id) session.select(id)
-        requested = id
+        // 点击时再读取选择，避免每次开合都替换所有帖子的回调。重复点击由会话复核可见性并重试。
+        if (id != null && requested == id) session.select(id) else requested = id
     }
     Scaffold(
         topBar = {

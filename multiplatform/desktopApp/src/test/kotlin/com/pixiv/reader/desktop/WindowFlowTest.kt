@@ -341,6 +341,10 @@ class WindowFlowTest {
                 }
             }
             val fixtureCatalog = object : Catalog by host.catalog {
+                override val fanbox = FixtureFanboxSource().apply {
+                    active = true
+                    failOnce = "701"
+                }
                 override suspend fun trending() = emptyList<Trend>()
                 override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) = emptyList<String>()
                 override suspend fun isUserBlocked(id: Long) = false
@@ -401,6 +405,28 @@ class WindowFlowTest {
             assertVisible(rows[1].title)
             assertEquals(settled, formatted.count { it == 919 })
         }
+    }
+
+    @Test fun fanboxSwitchesArticlesWithoutRebuildingPosts() = withDetailPane(Feed.FANBOX) { _, back ->
+        preview(frames = 18)
+        val posts = formatted.count { it == 19 }
+        assertTrue(posts > 0)
+        click("小镇散步")
+        preview(frames = 16)
+        assertVisible("重试")
+        assertEquals(posts, formatted.count { it == 19 })
+        click("小镇散步")
+        preview(frames = 16)
+        assertVisible("春日的小镇，美好而安静。")
+        assertEquals(posts, formatted.count { it == 19 })
+        click("夏日画集")
+        preview()
+        assertVisible("需赞助解锁")
+        assertEquals(posts, formatted.count { it == 19 })
+        assertTrue(back.back())
+        preview(frames = 16)
+        assertFalse(hasText("需赞助解锁"))
+        assertEquals(posts, formatted.count { it == 19 })
     }
 
     @Test fun historyVisitKeepsLoadedPagesAndStillMovesRecordToTop() = checkStoredPane(Feed.HISTORY)
