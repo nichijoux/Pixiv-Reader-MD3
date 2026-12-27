@@ -94,7 +94,7 @@ class ReaderLayoutUiTest {
                     ReaderChapterPaper(
                         state = paper,
                         document = doc,
-                        layout = ReaderLayout(columns, 0.dp),
+                        layout = ReaderLayout(columns),
                         prefs = ReaderPrefsState(pageMode = mode, fontSize = fontSize),
                         themeColors = readerThemeColors(ReaderThemeMode.PAPER),
                         fontFamily = FontFamily.SansSerif,

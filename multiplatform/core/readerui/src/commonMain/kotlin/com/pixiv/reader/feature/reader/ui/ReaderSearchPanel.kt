@@ -50,56 +50,54 @@ fun ReaderSearchPanel(
         contentColor = themeColors.text,
         disabledContentColor = themeColors.text.copy(alpha = 0.38f),
     )
-    ReaderPanelSurface(themeColors) {
-        Column(Modifier.padding(horizontal = Spacing.md).padding(top = Spacing.sm)) {
-            PixivTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = enabled,
-                placeholder = stringResource(Res.string.reader_search_placeholder),
-                showClear = true,
-                focusRequester = focusRequester,
-                shape = AppShapes.pill,
-                containerColor = themeColors.divider.copy(alpha = 0.28f),
-                textColor = themeColors.text,
-                placeholderColor = themeColors.secondary,
-                focusedBorderColor = themeColors.secondary,
-                unfocusedBorderColor = themeColors.divider,
-                cursorColor = themeColors.text,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (pending) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.weight(1f),
-                        color = themeColors.secondary,
-                        trackColor = themeColors.divider,
-                    )
-                } else {
-                    Text(
-                        text = when {
-                            query.isBlank() -> stringResource(Res.string.reader_search_prompt)
-                            matchCount == 0 -> stringResource(Res.string.reader_search_empty)
-                            searchIndex >= 0 -> stringResource(Res.string.reader_search_position, searchIndex + 1, matchCount)
-                            else -> stringResource(Res.string.reader_search_total, matchCount)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = themeColors.secondary,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                IconButton(onClick = onPrev, enabled = enabled && searchIndex > 0, colors = iconColors) {
-                    Icon(Icons.Filled.ArrowUpward, stringResource(Res.string.reader_search_previous_match))
-                }
-                IconButton(
-                    onClick = onNext,
-                    enabled = enabled && searchIndex in 0 until matchCount - 1,
-                    colors = iconColors,
-                ) {
-                    Icon(Icons.Filled.ArrowDownward, stringResource(Res.string.reader_search_next_match))
-                }
+    Column(Modifier.padding(horizontal = Spacing.md).padding(top = Spacing.sm)) {
+        PixivTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            placeholder = stringResource(Res.string.reader_search_placeholder),
+            showClear = true,
+            focusRequester = focusRequester,
+            shape = AppShapes.pill,
+            containerColor = themeColors.divider.copy(alpha = 0.28f),
+            textColor = themeColors.text,
+            placeholderColor = themeColors.secondary,
+            focusedBorderColor = themeColors.secondary,
+            unfocusedBorderColor = themeColors.divider,
+            cursorColor = themeColors.text,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (pending) {
+                LinearProgressIndicator(
+                    modifier = Modifier.weight(1f),
+                    color = themeColors.secondary,
+                    trackColor = themeColors.divider,
+                )
+            } else {
+                Text(
+                    text = when {
+                        query.isBlank() -> stringResource(Res.string.reader_search_prompt)
+                        matchCount == 0 -> stringResource(Res.string.reader_search_empty)
+                        searchIndex >= 0 -> stringResource(Res.string.reader_search_position, searchIndex + 1, matchCount)
+                        else -> stringResource(Res.string.reader_search_total, matchCount)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = themeColors.secondary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            IconButton(onClick = onPrev, enabled = enabled && searchIndex > 0, colors = iconColors) {
+                Icon(Icons.Filled.ArrowUpward, stringResource(Res.string.reader_search_previous_match))
+            }
+            IconButton(
+                onClick = onNext,
+                enabled = enabled && searchIndex in 0 until matchCount - 1,
+                colors = iconColors,
+            ) {
+                Icon(Icons.Filled.ArrowDownward, stringResource(Res.string.reader_search_next_match))
             }
         }
     }

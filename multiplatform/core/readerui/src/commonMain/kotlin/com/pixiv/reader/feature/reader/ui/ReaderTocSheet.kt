@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -36,17 +35,12 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.pressScale
-import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.state.ReaderTocItem
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
-/**
- * 阅读器目录浮层面板：复用 [ReaderPanelSurface] 与阅读器四套独立配色，
- * 与搜索 / 快捷设置 / 进度保持一致的锚点展开风格与互斥交互。
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReaderTocPanel(
@@ -55,158 +49,150 @@ fun ReaderTocPanel(
     currentIndex: Int,
     themeColors: ReaderThemeColors,
     enabled: Boolean,
-    sidePanel: Boolean,
     onJumpToChar: (Int) -> Unit,
     onOpenNovel: (Long) -> Unit,
     onClose: () -> Unit,
 ) {
-    ReaderPanelSurface(themeColors, if (sidePanel) Modifier.fillMaxHeight() else Modifier) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.mdPlus, vertical = Spacing.smPlus),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                if (sidePanel) {
-                    BackIconButton(onClick = onClose)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.mdPlus, vertical = Spacing.smPlus),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(Res.string.reader_panel_toc),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = themeColors.text,
+            )
+            if (!tocLoading && toc.isNotEmpty()) {
+                val countText = if (currentIndex >= 0) {
+                    "${currentIndex + 1} / ${toc.size}"
+                } else {
+                    "${toc.size}"
                 }
                 Text(
-                    text = stringResource(Res.string.reader_panel_toc),
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    text = countText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = themeColors.secondary,
+                )
+            }
+        }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = themeColors.divider,
+            modifier = Modifier.padding(horizontal = Spacing.md),
+        )
+        when {
+            tocLoading -> Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.mdPlus, vertical = Spacing.xl),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+            ) {
+                LoadingIndicator(
+                    modifier = Modifier.size(20.dp),
                     color = themeColors.text,
                 )
-                if (!tocLoading && toc.isNotEmpty()) {
-                    val countText = if (currentIndex >= 0) {
-                        "${currentIndex + 1} / ${toc.size}"
-                    } else {
-                        "${toc.size}"
-                    }
-                    Text(
-                        text = countText,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = themeColors.secondary,
-                    )
-                }
+                Text(
+                    text = stringResource(Res.string.reader_toc_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = themeColors.secondary,
+                )
             }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = themeColors.divider,
-                modifier = Modifier.padding(horizontal = Spacing.md),
-            )
-            when {
-                tocLoading -> Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.mdPlus, vertical = Spacing.xl),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
-                ) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = themeColors.text,
-                    )
-                    Text(
-                        text = stringResource(Res.string.reader_toc_loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = themeColors.secondary,
-                    )
-                }
 
-                toc.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.mdPlus, vertical = Spacing.xl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.reader_toc_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = themeColors.secondary,
-                    )
-                }
+            toc.isEmpty() -> Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.mdPlus, vertical = Spacing.xl),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(Res.string.reader_toc_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = themeColors.secondary,
+                )
+            }
 
-                else -> {
-                    val listState = rememberLazyListState()
-                    LaunchedEffect(toc, currentIndex) {
-                        if (currentIndex in toc.indices) {
-                            listState.scrollToItem((currentIndex - 2).coerceAtLeast(0))
-                        }
+            else -> {
+                val listState = rememberLazyListState()
+                LaunchedEffect(toc, currentIndex) {
+                    if (currentIndex in toc.indices) {
+                        listState.scrollToItem((currentIndex - 2).coerceAtLeast(0))
                     }
-                    val haptic = rememberHapticCue()
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxWidth().then(
-                            if (sidePanel) Modifier.weight(1f) else Modifier.heightIn(max = 320.dp),
-                        ),
-                        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xsPlus),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        // 页内目录项 novelId 均为 -1L，复合 key 防止 LazyColumn 重复键崩溃
-                        itemsIndexed(toc, key = { index, item -> "${item.novelId}:${item.charOffset}:$index" }) { index, item ->
-                            val isCurrent = index == currentIndex
-                            val isInDoc = item.novelId == -1L
-                            val rowInteraction = remember { MutableInteractionSource() }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .pressScale(rowInteraction)
-                                    .clip(AppShapes.card)
-                                    .background(
-                                        if (isCurrent) {
-                                            themeColors.text.copy(alpha = 0.10f)
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    )
-                                    .clickable(
-                                        interactionSource = rowInteraction,
-                                        indication = LocalIndication.current,
-                                        enabled = enabled,
-                                    ) {
-                                        haptic(PixivHaptics.HapticCue.SELECT)
-                                        if (isCurrent || isInDoc) {
-                                            onJumpToChar(item.charOffset)
-                                        } else {
-                                            onOpenNovel(item.novelId)
-                                        }
-                                        onClose()
+                }
+                val haptic = rememberHapticCue()
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xsPlus),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    // 页内目录项 novelId 均为 -1L，复合 key 防止 LazyColumn 重复键崩溃
+                    itemsIndexed(toc, key = { index, item -> "${item.novelId}:${item.charOffset}:$index" }) { index, item ->
+                        val isCurrent = index == currentIndex
+                        val isInDoc = item.novelId == -1L
+                        val rowInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pressScale(rowInteraction)
+                                .clip(AppShapes.card)
+                                .background(
+                                    if (isCurrent) {
+                                        themeColors.text.copy(alpha = 0.10f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .clickable(
+                                    interactionSource = rowInteraction,
+                                    indication = LocalIndication.current,
+                                    enabled = enabled,
+                                ) {
+                                    haptic(PixivHaptics.HapticCue.SELECT)
+                                    if (isCurrent || isInDoc) {
+                                        onJumpToChar(item.charOffset)
+                                    } else {
+                                        onOpenNovel(item.novelId)
                                     }
-                                    .padding(horizontal = Spacing.smPlus, vertical = Spacing.smPlus),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            ) {
-                                if (isCurrent) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(themeColors.text),
-                                    )
-                                } else {
-                                    Text(
-                                        text = "${index + 1}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = themeColors.secondary,
-                                    )
+                                    onClose()
                                 }
+                                .padding(horizontal = Spacing.smPlus, vertical = Spacing.smPlus),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            if (isCurrent) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(themeColors.text),
+                                )
+                            } else {
                                 Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isCurrent) themeColors.text else themeColors.text.copy(alpha = 0.88f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+                                    text = "${index + 1}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = themeColors.secondary,
                                 )
                             }
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isCurrent) themeColors.text else themeColors.text.copy(alpha = 0.88f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }

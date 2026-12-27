@@ -87,10 +87,6 @@ private enum class ReaderSettingsTab(val labelRes: UiStringId) {
 internal const val READER_BRIGHTNESS_MAX_MANUAL = 0.99f
 internal val ReaderManualBrightnessRange = 0.05f..READER_BRIGHTNESS_MAX_MANUAL
 
-/**
- * 统一阅读设置浮层面板：复用 [ReaderPanelSurface] 与阅读器四套独立配色，
- * 内置「外观 / 排版」双分段直达全部高频与进阶排版项，无全屏黑幕遮罩，调节时可实时预览正文变化。
- */
 @Composable
 fun ReaderSettingsPanel(
     prefs: ReaderPrefsState,
@@ -119,81 +115,79 @@ fun ReaderSettingsPanel(
     var selectedTab by remember { mutableStateOf(ReaderSettingsTab.APPEARANCE) }
     val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
-    ReaderPanelSurface(themeColors) {
-        ReaderScopedTheme(themeColors) {
-            Column(
+    ReaderScopedTheme(themeColors) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+        ) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+                    .padding(horizontal = Spacing.mdPlus, vertical = Spacing.smPlus),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.mdPlus, vertical = Spacing.smPlus),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.reader_settings_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = themeColors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PillSegmentedRow(
-                        options = ReaderSettingsTab.entries.map { it to it.labelRes },
-                        selected = selectedTab,
-                        onSelect = { if (enabled) selectedTab = it },
-                        optionEnabled = { enabled },
-                        modifier = Modifier.width(148.dp),
-                    )
-                }
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = themeColors.divider,
-                    modifier = Modifier.padding(horizontal = Spacing.md),
+                Text(
+                    text = stringResource(Res.string.reader_settings_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = themeColors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = {
-                        fadeIn(animationSpec = fadeSpec) togetherWith fadeOut(animationSpec = fadeSpec)
-                    },
-                    label = "readerSettingsTabContent",
-                ) { tab ->
-                    when (tab) {
-                        ReaderSettingsTab.APPEARANCE -> AppearanceTabContent(
-                            prefs = prefs,
-                            effectiveTheme = effectiveTheme,
-                            themeColors = themeColors,
-                            enabled = enabled,
-                            onBrightnessChange = onBrightnessChange,
-                            onFontSizeChange = onFontSizeChange,
-                            onThemeChange = onThemeChange,
-                            onFollowSystemChange = onFollowSystemChange,
-                            onPageModeChange = onPageModeChange,
-                            onVolumeKeyPagingChange = onVolumeKeyPagingChange,
-                        )
+                PillSegmentedRow(
+                    options = ReaderSettingsTab.entries.map { it to it.labelRes },
+                    selected = selectedTab,
+                    onSelect = { if (enabled) selectedTab = it },
+                    optionEnabled = { enabled },
+                    modifier = Modifier.width(148.dp),
+                )
+            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = themeColors.divider,
+                modifier = Modifier.padding(horizontal = Spacing.md),
+            )
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = fadeSpec) togetherWith fadeOut(animationSpec = fadeSpec)
+                },
+                label = "readerSettingsTabContent",
+            ) { tab ->
+                when (tab) {
+                    ReaderSettingsTab.APPEARANCE -> AppearanceTabContent(
+                        prefs = prefs,
+                        effectiveTheme = effectiveTheme,
+                        themeColors = themeColors,
+                        enabled = enabled,
+                        onBrightnessChange = onBrightnessChange,
+                        onFontSizeChange = onFontSizeChange,
+                        onThemeChange = onThemeChange,
+                        onFollowSystemChange = onFollowSystemChange,
+                        onPageModeChange = onPageModeChange,
+                        onVolumeKeyPagingChange = onVolumeKeyPagingChange,
+                    )
 
-                        ReaderSettingsTab.TYPOGRAPHY -> TypographyTabContent(
-                            prefs = prefs,
-                            themeColors = themeColors,
-                            showChineseConvert = showChineseConvert,
-                            enabled = enabled,
-                            onFontFamilyChange = onFontFamilyChange,
-                            onFontWeightChange = onFontWeightChange,
-                            onParagraphIndentChange = onParagraphIndentChange,
-                            onParagraphSpacingChange = onParagraphSpacingChange,
-                            onLineHeightChange = onLineHeightChange,
-                            onLetterSpacingChange = onLetterSpacingChange,
-                            onDualPageModeChange = onDualPageModeChange,
-                            onChineseConvertChange = onChineseConvertChange,
-                            onResetTypography = onResetTypography,
-                            onImportFont = onImportFont,
-                            onClearFont = onClearFont,
-                        )
-                    }
+                    ReaderSettingsTab.TYPOGRAPHY -> TypographyTabContent(
+                        prefs = prefs,
+                        themeColors = themeColors,
+                        showChineseConvert = showChineseConvert,
+                        enabled = enabled,
+                        onFontFamilyChange = onFontFamilyChange,
+                        onFontWeightChange = onFontWeightChange,
+                        onParagraphIndentChange = onParagraphIndentChange,
+                        onParagraphSpacingChange = onParagraphSpacingChange,
+                        onLineHeightChange = onLineHeightChange,
+                        onLetterSpacingChange = onLetterSpacingChange,
+                        onDualPageModeChange = onDualPageModeChange,
+                        onChineseConvertChange = onChineseConvertChange,
+                        onResetTypography = onResetTypography,
+                        onImportFont = onImportFont,
+                        onClearFont = onClearFont,
+                    )
                 }
             }
         }

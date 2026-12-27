@@ -1,31 +1,14 @@
 package com.pixiv.reader.feature.reader.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -34,7 +17,6 @@ import androidx.compose.ui.unit.sp
 import com.pixiv.reader.core.common.config.ReaderDualPageMode
 import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
-import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.feature.reader.state.ReaderPrefsState
 
 /**
@@ -49,7 +31,7 @@ class ReaderAnchor(var offset: Int) {
     }
 }
 
-data class ReaderLayout(val columns: Int, val sideTocWidth: Dp) {
+data class ReaderLayout(val columns: Int) {
     val maxPaperWidth get() = (MAX_CONTENT_WIDTH_DP * columns).dp
 }
 
@@ -77,8 +59,7 @@ internal fun Density.readerLayout(
     }
     val dual = prefs.pageMode != ReaderPageMode.SCROLL && requested &&
         minOf(width / 2, MAX_CONTENT_WIDTH_DP.dp) - margins >= minLine
-    val sideTocWidth = if (width >= 840.dp && height >= 480.dp) (width * 0.31f).coerceIn(284.dp, 352.dp) else 0.dp
-    return ReaderLayout(if (dual) 2 else 1, sideTocWidth)
+    return ReaderLayout(if (dual) 2 else 1)
 }
 
 /** 每侧 padding 各自取整，奇数像素的跨页以较窄的一栏为准，避免边界字被挤到下一行。 */
@@ -88,44 +69,12 @@ fun Density.readerTextWidth(paperWidthPx: Int, columns: Int): Dp =
 @Composable
 fun ReaderWorkspace(
     prefs: ReaderPrefsState,
-    tocOpen: Boolean,
-    onDismissToc: () -> Unit,
-    toc: @Composable (enabled: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.(layout: ReaderLayout, sideTocVisible: Boolean) -> Unit,
+    content: @Composable BoxScope.(layout: ReaderLayout) -> Unit,
 ) {
     BoxWithConstraints(
         modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
-        val layout = LocalDensity.current.readerLayout(maxWidth, maxHeight, prefs)
-        val sideTocVisible = tocOpen && layout.sideTocWidth > 0.dp
-        // 目录只覆盖纸面，开合时正文始终使用相同的约束和分页结果。
-        Box(Modifier.fillMaxSize()) { content(layout, sideTocVisible) }
-        if (layout.sideTocWidth > 0.dp) {
-            val motion = MaterialTheme.motionScheme
-            val dismiss by rememberUpdatedState(onDismissToc)
-            AnimatedVisibility(
-                visible = sideTocVisible,
-                modifier = Modifier.matchParentSize(),
-                enter = fadeIn(motion.fastEffectsSpec()),
-                exit = fadeOut(motion.fastEffectsSpec()),
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    Box(
-                        Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.24f))
-                            .pointerInput(Unit) { detectTapGestures { dismiss() } },
-                    )
-                    Box(
-                        Modifier.width(layout.sideTocWidth).fillMaxHeight()
-                            .animateEnterExit(
-                                enter = slideInHorizontally(motion.defaultSpatialSpec()) { -it },
-                                exit = slideOutHorizontally(motion.fastEffectsSpec()) { -it },
-                            )
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
-                            .padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.md),
-                    ) { toc(sideTocVisible) }
-                }
-            }
-        }
+        content(LocalDensity.current.readerLayout(maxWidth, maxHeight, prefs))
     }
 }

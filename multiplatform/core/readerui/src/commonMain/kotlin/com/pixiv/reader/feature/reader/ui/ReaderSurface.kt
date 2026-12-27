@@ -7,7 +7,9 @@ import com.pixiv.reader.shared.PageActions
 import com.pixiv.reader.shared.Work
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import com.pixiv.reader.core.common.LoadState
@@ -143,25 +146,8 @@ fun ReaderSurface(
     BackHandler(enabled = activePanel != null) { closePanel() }
     BackHandler(enabled = translation.enabled && activePanel == null) { translationSession.stop() }
 
-    val tocPanel: @Composable (Boolean, Boolean) -> Unit = { enabled, sidePanel ->
-        ReaderTocPanel(
-            toc = toc,
-            tocLoading = tocLoading,
-            currentIndex = tocIndex,
-            themeColors = themeColors,
-            enabled = enabled,
-            sidePanel = sidePanel,
-            onJumpToChar = { jumpToChar = it },
-            onOpenNovel = { id -> toc.firstOrNull { it.novelId == id }?.let { onOpenChapter(it, false) } },
-            onClose = closePanel,
-        )
-    }
-
     ReaderWorkspace(
         prefs = prefs,
-        tocOpen = activePanel == ReaderPanel.TOC,
-        onDismissToc = closePanel,
-        toc = { enabled -> tocPanel(enabled, true) },
         modifier = Modifier
             .fillMaxSize()
             .background(themeColors.background)
@@ -201,9 +187,8 @@ fun ReaderSurface(
             }
             .focusRequester(readerFocus)
             .focusable(),
-    ) { layout, sideTocVisible ->
-        val controlsVisible = barsVisible && !sideTocVisible
-        val gestures = readerGestureInput(prefs, controlsVisible, session::fontSize, session::brightness)
+    ) { layout ->
+        val gestures = readerGestureInput(prefs, barsVisible, session::fontSize, session::brightness)
         val toggleBars: () -> Unit = { setBarsVisible(!barsVisible) }
         VolumeKeyPaging(
             prefs.volumeKeyPaging && prefs.pageMode != ReaderPageMode.SCROLL &&
@@ -219,7 +204,7 @@ fun ReaderSurface(
             },
             themeColors = themeColors,
             onRetry = { session.load() },
-            modifier = gestures.modifier.tapZones(prefs.pageMode, paper, controlsVisible, toggleBars) {
+            modifier = gestures.modifier.tapZones(prefs.pageMode, paper, barsVisible, toggleBars) {
                 setBarsVisible(false)
             },
         ) { original ->
@@ -235,7 +220,7 @@ fun ReaderSurface(
                 onJumpHandled = onJumpHandled,
                 onPosition = session::reportPosition,
                 onOpenImage = onOpenImage,
-                barsVisible = controlsVisible,
+                barsVisible = barsVisible,
                 onCloseBars = { setBarsVisible(false) },
                 onToggleBars = toggleBars,
                 onPrevChapterRequest = { openChapter(-1, true) },
@@ -245,7 +230,12 @@ fun ReaderSurface(
             )
         }
 
-        val topBarVisible = controlsVisible || loadState is ReaderLoadState.Error || loadState is ReaderLoadState.Empty
+        if (activePanel == ReaderPanel.TOC) {
+            // 点击正文只收起目录，避免触发翻页或隐藏仍可切换的工具栏。
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { closePanel() } })
+        }
+
+        val topBarVisible = barsVisible || loadState is ReaderLoadState.Error || loadState is ReaderLoadState.Empty
         ReaderBar(visible = topBarVisible, top = true) {
             ReaderTopBar(
                 themeColors = themeColors,
@@ -277,27 +267,38 @@ fun ReaderSurface(
         ReaderTranslationLayer(
             translation, themeColors, prefs.fontSize,
             visible = book != null && activePanel == null,
-            controlsVisible = controlsVisible,
+            controlsVisible = barsVisible,
             onMove = translationSession::move,
             onRetry = translationSession::retry,
             onClose = translationSession::stop,
         )
 
-        ReaderBar(visible = controlsVisible, top = false) {
+        ReaderBar(visible = barsVisible, top = false) {
             ReaderBottomToolBar(
                 themeColors = themeColors,
                 paper = paper,
                 pageMode = prefs.pageMode,
                 percentage = percentage,
                 documentLength = document?.textLength,
-                activePanel = activePanel.takeUnless { sideTocVisible },
+                activePanel = activePanel,
                 onTogglePanel = togglePanel,
                 onJump = { jumpToChar = it },
                 canPrevChapter = toc.adjacentChapter(tocIndex, -1) != null,
                 canNextChapter = toc.adjacentChapter(tocIndex, 1) != null,
                 onPrevChapter = { openChapter(-1) },
                 onNextChapter = { openChapter(1) },
-                tocContent = { enabled -> tocPanel(enabled, false) },
+                tocContent = { enabled ->
+                    ReaderTocPanel(
+                        toc = toc,
+                        tocLoading = tocLoading,
+                        currentIndex = tocIndex,
+                        themeColors = themeColors,
+                        enabled = enabled,
+                        onJumpToChar = { jumpToChar = it },
+                        onOpenNovel = { id -> toc.firstOrNull { it.novelId == id }?.let { onOpenChapter(it, false) } },
+                        onClose = closePanel,
+                    )
+                },
                 searchContent = { enabled ->
                     ReaderSearchPanel(
                         query = search.query,
@@ -349,7 +350,7 @@ fun ReaderSurface(
         val showGestureHint = tours.visible(Tour.READER) && !translation.enabled && !confirmingTranslation &&
             book != null && displayDocument != null && activePanel == null && !confirmClearFont && !barsVisible
         ReaderGestureHints(showGestureHint, prefs, themeColors) { tours.finish(Tour.READER) }
-        overlay(controlsVisible, showGestureHint)
+        overlay(barsVisible, showGestureHint)
     }
 
     if (confirmingTranslation) {

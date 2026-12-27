@@ -58,19 +58,19 @@ class ReaderWorkspaceTest {
         val horizontal = paged.copy(dualPageMode = ReaderDualPageMode.LANDSCAPE)
         assertEquals(1, layout(800, 1200, horizontal).columns)
         assertEquals(2, layout(1150, 850, horizontal).columns)
-        assertTrue(layout(1150, 850, horizontal).sideTocWidth > 0.dp)
+        assertEquals(1520.dp, layout(1150, 850, horizontal).maxPaperWidth)
     }
 
-    @Test fun sideOverlayNeverSubtractsFromPaperWidthAndFallsBackOnSmallWindows() {
-        assertEquals(0.dp, layout(839).sideTocWidth)
-        assertEquals(0.dp, layout(900, 400).sideTocWidth)
-        assertEquals(284.dp, layout(840, 480).sideTocWidth)
-        assertEquals(352.dp, layout(1280, prefs = ReaderPrefsState()).sideTocWidth)
+    @Test fun toolbarPanelsLeaveTheFullWindowAvailableForReading() {
+        assertEquals(2, layout(839).columns)
+        assertEquals(2, layout(900, 400).columns)
+        assertEquals(2, layout(840, 480).columns)
+        assertEquals(760.dp, layout(1280, prefs = ReaderPrefsState()).maxPaperWidth)
         for (mode in listOf(ReaderPageMode.PAGINATE, ReaderPageMode.SIMULATION)) {
             for (width in listOf(840, 980, 1280)) {
                 val window = layout(width, prefs = paged.copy(pageMode = mode))
-                assertTrue(window.sideTocWidth > 0.dp)
                 assertEquals(2, window.columns)
+                assertEquals((width / 2 - 48).dp, Density(2f).readerTextWidth(width * 2, window.columns))
                 assertEquals(1520.dp, window.maxPaperWidth)
             }
         }

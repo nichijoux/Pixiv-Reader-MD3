@@ -2,8 +2,8 @@ package com.pixiv.reader.feature.reader.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -302,13 +302,14 @@ fun ReaderBottomToolBar(
     val panelContent: @Composable (Modifier) -> Unit = { panelModifier ->
         ReaderToolbarPanel(
             activePanel = activePanel,
+            themeColors = themeColors,
             floating = floating,
             modifier = panelModifier,
             tocContent = tocContent,
             searchContent = searchContent,
             appearanceContent = appearanceContent,
             progressContent = {
-                ReaderProgressPanelCard(
+                ReaderProgressPanel(
                     themeColors = themeColors,
                     progressFraction = progressFraction,
                     progressLabel = progressLabel,
@@ -321,7 +322,6 @@ fun ReaderBottomToolBar(
                     canNextChapter = progressExpanded && canNextChapter,
                     onPrevChapter = onPrevChapter,
                     onNextChapter = onNextChapter,
-                    modifier = Modifier.fillMaxWidth(),
                 )
             },
         )
@@ -332,19 +332,18 @@ fun ReaderBottomToolBar(
             modifier = modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = Spacing.lg)
                 .padding(bottom = Spacing.md),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 420.dp)
+                    .widthIn(max = 420.dp + Spacing.lg * 2)
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                panelContent(Modifier.fillMaxWidth())
+                panelContent(Modifier.weight(1f, fill = false).fillMaxWidth())
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
                 ) {
@@ -419,9 +418,9 @@ fun ReaderBottomToolBar(
         ) {
             panelContent(
                 Modifier
+                    .weight(1f, fill = false)
                     .widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.lg),
+                    .fillMaxWidth(),
             )
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -463,6 +462,7 @@ fun ReaderBottomToolBar(
 @Composable
 private fun ReaderToolbarPanel(
     activePanel: ReaderPanel?,
+    themeColors: ReaderThemeColors,
     floating: Boolean,
     modifier: Modifier,
     tocContent: @Composable (Boolean) -> Unit,
@@ -477,49 +477,40 @@ private fun ReaderToolbarPanel(
     ExpandableBottomPanel(
         expanded = activePanel != null,
         anchorPivotX = readerPanelAnchorPivotX(shownPanel, floating),
-        modifier = modifier
-            .padding(bottom = Spacing.smPlus)
-            .animateContentSize(motion.defaultSpatialSpec()),
+        modifier = modifier,
     ) {
-        AnimatedContent(
-            targetState = shownPanel,
-            transitionSpec = {
-                fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
-            },
-            label = "readerToolbarPanelSwitch",
-        ) { panel ->
-            when (panel) {
-                ReaderPanel.TOC -> tocContent(activePanel == ReaderPanel.TOC)
-                ReaderPanel.PROGRESS -> progressContent()
-                ReaderPanel.SEARCH -> searchContent(activePanel == ReaderPanel.SEARCH)
-                ReaderPanel.APPEARANCE -> appearanceContent(activePanel == ReaderPanel.APPEARANCE)
-                null -> Unit
+        // 阴影留在尺寸动画外，缩放和淡入时也要在合成层内给圆角投影留出空间。
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg)
+                .padding(top = Spacing.md, bottom = Spacing.smPlus),
+            shape = RoundedCornerShape(if (floating) 24.dp else 20.dp),
+            color = themeColors.topBar,
+            contentColor = themeColors.text,
+            shadowElevation = 6.dp,
+            border = BorderStroke(0.5.dp, themeColors.text.copy(alpha = 0.12f)),
+        ) {
+            AnimatedContent(
+                targetState = shownPanel,
+                transitionSpec = {
+                    (fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()))
+                        .using(SizeTransform { _, _ -> motion.defaultSpatialSpec() })
+                },
+                label = "readerToolbarPanelSwitch",
+            ) { panel ->
+                when (panel) {
+                    ReaderPanel.TOC -> tocContent(activePanel == ReaderPanel.TOC)
+                    ReaderPanel.PROGRESS -> progressContent()
+                    ReaderPanel.SEARCH -> searchContent(activePanel == ReaderPanel.SEARCH)
+                    ReaderPanel.APPEARANCE -> appearanceContent(activePanel == ReaderPanel.APPEARANCE)
+                    null -> Unit
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun ReaderPanelSurface(
-    themeColors: ReaderThemeColors,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val floating = LocalBottomNavBarStyle.current == BottomNavBarStyle.FLOATING_CAPSULE
-    val panelShape = if (floating) RoundedCornerShape(24.dp) else RoundedCornerShape(20.dp)
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = panelShape,
-        color = themeColors.topBar,
-        contentColor = themeColors.text,
-        shadowElevation = 6.dp,
-        border = BorderStroke(0.5.dp, themeColors.text.copy(alpha = 0.12f)),
-        content = content,
-    )
-}
-
-@Composable
-private fun ReaderProgressPanelCard(
+private fun ReaderProgressPanel(
     themeColors: ReaderThemeColors,
     progressFraction: Float,
     progressLabel: String,
@@ -528,68 +519,65 @@ private fun ReaderProgressPanelCard(
     canNextChapter: Boolean,
     onPrevChapter: () -> Unit,
     onNextChapter: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     // 拖动期间由卡片顶栏实时显示拖拽百分比，松手后恢复外部页码/进度文案
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val shownText = dragValue?.let { "${(it * 100).toInt()}%" } ?: progressLabel
 
-    ReaderPanelSurface(themeColors = themeColors, modifier = modifier) {
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.smPlus),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.md, vertical = Spacing.smPlus),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                .padding(horizontal = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(Res.string.reader_bar_progress),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = themeColors.text.copy(alpha = 0.65f),
-                )
-                Text(
-                    text = shownText,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (dragValue != null) FontWeight.SemiBold else FontWeight.Medium,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = if (dragValue != null) themeColors.text else themeColors.text.copy(alpha = 0.85f),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                ReaderChapterButton(
-                    enabled = canPrevChapter,
-                    forward = false,
-                    themeColors = themeColors,
-                    onClick = onPrevChapter,
-                )
-                ReaderDotSlider(
-                    fraction = progressFraction,
-                    dragValue = dragValue,
-                    onDragValueChange = { dragValue = it },
-                    dotColor = themeColors.text.copy(alpha = 0.45f),
-                    thumbColor = themeColors.text,
-                    capsuleColor = themeColors.text.copy(alpha = 0.06f),
-                    onSeekFinished = onSeekFinished,
-                    modifier = Modifier.weight(1f),
-                )
-                ReaderChapterButton(
-                    enabled = canNextChapter,
-                    forward = true,
-                    themeColors = themeColors,
-                    onClick = onNextChapter,
-                )
-            }
+            Text(
+                text = stringResource(Res.string.reader_bar_progress),
+                style = MaterialTheme.typography.labelMedium,
+                color = themeColors.text.copy(alpha = 0.65f),
+            )
+            Text(
+                text = shownText,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (dragValue != null) FontWeight.SemiBold else FontWeight.Medium,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = if (dragValue != null) themeColors.text else themeColors.text.copy(alpha = 0.85f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            ReaderChapterButton(
+                enabled = canPrevChapter,
+                forward = false,
+                themeColors = themeColors,
+                onClick = onPrevChapter,
+            )
+            ReaderDotSlider(
+                fraction = progressFraction,
+                dragValue = dragValue,
+                onDragValueChange = { dragValue = it },
+                dotColor = themeColors.text.copy(alpha = 0.45f),
+                thumbColor = themeColors.text,
+                capsuleColor = themeColors.text.copy(alpha = 0.06f),
+                onSeekFinished = onSeekFinished,
+                modifier = Modifier.weight(1f),
+            )
+            ReaderChapterButton(
+                enabled = canNextChapter,
+                forward = true,
+                themeColors = themeColors,
+                onClick = onNextChapter,
+            )
         }
     }
 }

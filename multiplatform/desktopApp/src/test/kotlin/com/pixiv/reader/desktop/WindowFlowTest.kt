@@ -480,14 +480,14 @@ class WindowFlowTest {
         }
     }
 
-    @OptIn(InternalComposeUiApi::class)
-    @Test fun readerTocOverlaysBothPagesWithoutMovingTheText() {
+    private fun withReader(
+        text: String,
+        check: suspend ImageComposeScene.(Library, BackStack, List<Work>) -> Unit,
+    ) {
         val chapters = paneNovels.map { it.copy(seriesId = 9, title = "沿岸故事 · ${it.id}") }
         val books = object : BookSource {
-            override suspend fun read(id: Long, source: String, conversion: Int): Book {
-                val text = (1..160).joinToString("\n\n") { "海风掠过灯塔，远处的船缓缓驶入港口。第 $it 段" }
-                return Book("沿岸故事 · $id", "Sora", MarkdownNovelParser.parse(text), 9)
-            }
+            override suspend fun read(id: Long, source: String, conversion: Int) =
+                Book("沿岸故事 · $id", "Sora", MarkdownNovelParser.parse(text), 9)
         }
         withDetailPane(Feed.HOME, chapters, { Page(chapters) }, books, width = 980) { db, back ->
             db.save(db.preferences.value.copy(seenTours = setOf("main", "novel", "reader")))
@@ -498,6 +498,16 @@ class WindowFlowTest {
             preview(frames = 16)
             click("开始阅读")
             preview(frames = 25)
+            tap(490f, 400f)
+            preview(frames = 16)
+            check(db, back, chapters)
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun readerTocOverlaysBothPagesWithoutMovingTheText() {
+        val text = (1..160).joinToString("\n\n") { "海风掠过灯塔，远处的船缓缓驶入港口。第 $it 段" }
+        withReader(text) { db, back, chapters ->
             fun paper() = buildList {
                 fun visit(node: SemanticsNode) {
                     val bounds = node.boundsInRoot
@@ -510,14 +520,13 @@ class WindowFlowTest {
                 }
                 semanticsOwners.forEach { visit(it.unmergedRootSemanticsNode) }
             }
-            tap(490f, 400f)
-            preview(frames = 16)
             fun press(key: Key) {
                 sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
                 sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             }
             for (mode in ReaderPageMode.entries) {
-                db.save(db.preferences.value.copy(readerMode = mode.value))
+                val style = if (mode == ReaderPageMode.PAGINATE) BottomNavBarStyle.FLOATING_CAPSULE else BottomNavBarStyle.DOCKED
+                db.save(db.preferences.value.copy(readerMode = mode.value, bottomNavBarStyle = style.value))
                 preview(frames = 20)
                 val before = paper()
                 assertTrue(before.any { "海风" in it.first && it.second.left < 490f })
@@ -526,6 +535,8 @@ class WindowFlowTest {
                 click("目录")
                 preview("reader-toc-${mode.name.lowercase()}", 20)
                 assertVisible(chapters[1].title)
+                assertVisible("设置")
+                assertVisible("搜索")
                 assertEquals(before, paper())
                 press(Key.PageDown)
                 preview()
@@ -545,6 +556,48 @@ class WindowFlowTest {
             assertVisible(chapters[1].title)
             assertFalse(hasText(chapters[2].title))
             assertTrue(back.back())
+        }
+    }
+
+    @Test fun readerToolbarPanelsShareRoundedShadowsAboveBothBarStyles() {
+        withReader("海风掠过灯塔。") { db, _, chapters ->
+            for (style in BottomNavBarStyle.entries) {
+                db.save(db.preferences.value.copy(bottomNavBarStyle = style.value))
+                preview(frames = 16)
+                val floating = style == BottomNavBarStyle.FLOATING_CAPSULE
+                val left = if (floating) 280 else 126
+                val bottom = if (floating) 718 else 730
+                val progress = if (floating) "展开进度跳转" else "进度"
+                for ((label, expected) in listOf(
+                    "目录" to chapters[1].title, "搜索" to "输入关键词搜索正文",
+                    "设置" to "阅读设置", progress to "进度",
+                )) {
+                    click(label)
+                    preview("reader-${style.name.lowercase()}-$label", 20)
+                    assertVisible(expected)
+                    assertEquals(label == "目录", hasText(chapters[1].title))
+                    assertEquals(label == "搜索", hasText("输入关键词搜索正文"))
+                    assertEquals(label == "设置", hasText("阅读设置"))
+                    render(System.nanoTime()).use { image ->
+                        val pixels = image.toComposeImageBitmap().toPixelMap()
+                        // 短正文在面板后留出纯色纸面。两侧和底部应有渐淡的投影，角外比直边更浅。
+                        for (x in listOf(left, image.width - left - 1)) {
+                            val out = if (x == left) -1 else 1
+                            val edge = pixels[x + out * 2, bottom - 36].red
+                            val paper = pixels[x + out * 14, bottom - 36].red
+                            assertTrue("$style $label 侧边投影 x=$x", edge < paper)
+                            assertTrue("$style $label 圆角 x=$x", pixels[x + out * 2, bottom - 2].red > edge)
+                            assertTrue("$style $label 底部投影 x=$x", pixels[x - out * 36, bottom + 1].red < paper)
+                        }
+                    }
+                }
+                click("目录")
+                preview(frames = 18)
+                assertVisible(chapters[1].title)
+                click("目录")
+                preview(frames = 18)
+                assertFalse(hasText(chapters[1].title))
+            }
         }
     }
 
