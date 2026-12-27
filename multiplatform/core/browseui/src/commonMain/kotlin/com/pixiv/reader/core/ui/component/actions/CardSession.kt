@@ -129,7 +129,6 @@ class WorkCards<T, P>(
     val animated: (T) -> Boolean,
     val count: (Int) -> String,
     val characters: (Int) -> String,
-    private val selected: Work? = null,
     private val browse: ((List<T>, Long) -> Unit)? = null,
     private val imageTag: ((String) -> Unit)? = null,
     private val coverUrl: (Work) -> String? = Work::cover,
@@ -192,13 +191,12 @@ class WorkCards<T, P>(
         )
         val menu = controls.menu
         val gestures = if (select == null && menu != null) modifier.context(menu) else modifier
-        val highlighted = if (select != null) checked else selected?.key == work.key
         if (work.isImage) {
             ArtworkCard(
                 work, controls, author, tag ?: imageTag, count, height ?: fallbackCoverHeight(work.id),
                 compact = LocalIllustDisplayConfig.current.compactCard,
                 modifier = gestures.fillMaxWidth(), rank = rank,
-                selectionMode = select != null, selected = highlighted, onToggleSelect = select,
+                selectionMode = select != null, selected = checked, onToggleSelect = select,
                 coverUrl = coverUrl(work), download = download, cover = cover, animation = animation?.invoke(row),
             )
         } else {
@@ -208,7 +206,7 @@ class WorkCards<T, P>(
                 coverBadge = badge, onOpenAuthor = author,
                 onTagClick = if (links) tag ?: pages::searchNovelTag else ({}),
                 onSeriesClick = if (links) series else ({}), modifier = gestures, rank = rank,
-                selectionMode = select != null, selected = highlighted, onToggleSelect = select,
+                selectionMode = select != null, selected = checked, onToggleSelect = select,
             )
         }
     }

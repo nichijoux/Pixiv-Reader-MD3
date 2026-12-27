@@ -27,7 +27,7 @@ internal fun UserScreen(
         webVersion = session.connectionVersion to session.webVersion,
         initial = listing?.initial?.artistList() ?: UserList.ILLUSTRATIONS,
         onOpenCover = { app.navigate(Destination.Viewer(work.copy(cover = it))) },
-        cards = desktopCards(detail.selected),
+        cards = desktopCards(),
         formatCount = { app.actions.count(it.toInt()) },
         pane = detail,
         detailPane = {

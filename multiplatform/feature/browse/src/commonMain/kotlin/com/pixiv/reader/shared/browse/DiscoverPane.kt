@@ -58,7 +58,7 @@ internal fun ColumnScope.DiscoverPane(state: BrowseState, open: (Work) -> Unit) 
         session.submitInput(app, word, target, criteria, state.pane::close)
     }
     DiscoverPage(
-        session, desktopCards(state.selection), open, onSearch = { submit(it) },
+        session, desktopCards(), open, onSearch = { submit(it) },
         onEdit = state.pane::close,
         onApply = { if (input.changed) submit(input.draft, criteria = it) else session.applyFilters(it) },
         fieldModifier = Modifier.focusRequester(focus).onPreviewKeyEvent {

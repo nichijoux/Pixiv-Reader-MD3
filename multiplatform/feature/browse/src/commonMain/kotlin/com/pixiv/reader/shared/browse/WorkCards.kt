@@ -30,17 +30,21 @@ fun DownloadWorkCard(
 }
 
 @Composable
-internal fun desktopCards(selected: Work? = null): WorkCards<Work, Work> {
+internal fun desktopCards(): WorkCards<Work, Work> {
     val app = LocalApp.current
     val host = LocalCards.current
     val rules = LocalFeedFilter.current
     val quality = LocalIllustDisplayConfig.current.thumbQuality
-    return remember(app, host, rules, selected, quality) {
+    return remember(app, host, rules, quality) {
         WorkCards(
-            app, host, display = { app.latest(it) }, payload = { _, shown -> shown },
+            app, host,
+            display = { row ->
+                // 详情共用一张覆盖表，只有当前作品的内容变化才需要重组这张卡片。
+                remember(app, row) { derivedStateOf { app.latest(row) } }.value
+            },
+            payload = { _, shown -> shown },
             id = Work::id, animated = { it.kind == Kind.UGOIRA },
             count = app.actions::count, characters = app.actions::novelCount,
-            selected = selected,
             imageTag = app::searchIllustTag, context = { contextMenu(true, it) },
             coverUrl = { quality.chooseCover(it.cover, it.pages.firstOrNull()) },
             blocked = { item, local -> item.blockKey in rules.blockedWorks || local && !rules.allows(item) },

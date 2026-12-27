@@ -22,7 +22,7 @@ internal fun FollowingFeed(state: BrowseState, detail: @Composable () -> Unit) {
         state.pane, following, app.actions::compareUserNames,
         filterKey = filters, initial = state.query, onSection = state::choose,
         grid = { state.results(it).grid },
-        cards = desktopCards(state.selection),
+        cards = desktopCards(),
         detail = detail,
     )
 }

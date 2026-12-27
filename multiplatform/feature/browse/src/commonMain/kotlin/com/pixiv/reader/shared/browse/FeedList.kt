@@ -33,12 +33,11 @@ internal fun Results.controllerFor(app: AppUi, query: Query, filters: FeedFilter
 internal fun FeedList(
     query: Query,
     results: Results,
-    selected: Work?,
     open: (Work) -> Unit,
     modifier: Modifier = Modifier,
     empty: StringResource = Res.string.home_empty,
 ) {
-    val cards = desktopCards(selected)
+    val cards = desktopCards()
     val feed = catalogPage(query, results)
     val images = when (query.feed) {
         Feed.HOME, Feed.FOLLOWING, Feed.MANGA,

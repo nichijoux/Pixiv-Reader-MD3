@@ -75,6 +75,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -301,6 +302,91 @@ class WindowFlowTest {
             job.cancelAndJoin()
             network.connection.value.close()
             Locale.setDefault(initial)
+        }
+    }
+
+    private val paneArt = works.take(3).map { if (it.id == 2L) it.copy(favorites = 919) else it }
+    private val paneNovels = paneArt.map { it.copy(kind = Kind.NOVEL, title = "小说样例 ${it.id}") }
+    private val formatted = mutableListOf<Int>()
+
+    private fun withDetailPane(
+        feed: Feed,
+        check: suspend ImageComposeScene.(Library, BackStack) -> Unit,
+    ) = runBlocking(Dispatchers.Swing) {
+        val initial = Locale.getDefault()
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        val root = folder.root.toPath()
+        DesktopConsent(root).accept()
+        val network = DesktopNetwork(root) { error("Unexpected browser") }
+        val session = DesktopSession(root, network, null)
+        val job = launch { session.run() }
+        try {
+            val host = withTimeout(10_000) { session.status.filterIsInstance<DesktopSession.Status.Ready>().first() }.services
+            host.library.finishAppearance("light", "zh")
+            host.library.save(host.library.preferences.value.copy(seenTours = setOf("main", "illust", "novel")))
+            val auth = object : Accounts by network {
+                override val state = MutableStateFlow(SessionState(Identity(91, "fixture"), generation = 1))
+            }
+            val fixtureCatalog = object : Catalog by host.catalog {
+                override suspend fun trending() = emptyList<Trend>()
+                override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) = emptyList<String>()
+                override suspend fun isUserBlocked(id: Long) = false
+                override suspend fun fetch(query: Query, cursor: String?) = Page(when (query.feed) {
+                    Feed.HOME -> paneArt
+                    Feed.NOVELS -> paneNovels
+                    else -> emptyList()
+                })
+                override suspend fun detail(work: Work) = work.copy(title = "详情 ${work.title}")
+            }
+            // 用各卡片的计数格式化次数检测无关重组，不依赖机器速度。
+            val platform = object : PlatformActions by host.actions {
+                override fun resolveLink(text: String) = if (text == "pixiv://fixture") Destination.Listing(Query(feed)) else null
+                override fun count(value: Int): String {
+                    formatted += value
+                    return host.actions.count(value)
+                }
+            }
+            val image = ImageBitmap(320, 240)
+            val images = object : ArtworkLoader by host.artwork {
+                override suspend fun load(url: String) = image
+            }
+            val services = with(host) { AppServices(auth, library, fixtureCatalog, downloads, platform, books, images, consent) }
+            val back = BackStack()
+            val events = if (feed == Feed.HOME) emptyFlow() else flowOf("pixiv://fixture")
+            val scene = ImageComposeScene(1280, 800, Density(1f), coroutineContext = Dispatchers.Swing) {
+                ProvideTabletFonts { ReaderApp(services, back, events, false) {} }
+            }
+            try {
+                scene.check(host.library, back)
+            } finally {
+                scene.close()
+            }
+        } finally {
+            job.cancelAndJoin()
+            network.connection.value.close()
+            Locale.setDefault(initial)
+        }
+    }
+
+    @Test fun openingAndSwitchingDetailsOnlyUpdatesTheMatchingCard() = withDetailPane(Feed.HOME) { _, back ->
+        for (rows in listOf(paneArt, paneNovels)) {
+            val before = formatted.count { it == 919 }
+            if (rows === paneNovels) click("小说")
+            preview(frames = 18)
+            val settled = formatted.count { it == 919 }
+            assertTrue(settled > before)
+            for (row in listOf(rows.first(), rows.last())) {
+                click(row.title)
+                preview(frames = 16)
+                assertVisible("详情 ${row.title}")
+                assertFalse(hasText(row.title))
+                assertEquals(settled, formatted.count { it == 919 })
+            }
+            assertTrue(back.back())
+            preview(frames = 16)
+            assertVisible("详情 ${rows.first().title}")
+            assertVisible(rows[1].title)
+            assertEquals(settled, formatted.count { it == 919 })
         }
     }
 

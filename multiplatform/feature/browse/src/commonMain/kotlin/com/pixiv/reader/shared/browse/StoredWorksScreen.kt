@@ -36,7 +36,7 @@ internal fun StoredWorksScreen(state: BrowseState) {
         detail = { WorkDetail(it, state.pane::close, state.pane::replace) },
         initialType = state.query.contentType,
         onSelect = { state.choose(query(it.targetType)) },
-        cards = desktopCards(state.selection),
+        cards = desktopCards(),
         bookmarkUnknown = { app.bookmarkStored(it, app.library.preferences.value.privateFavorites) },
         onPreview = { opened = it },
         feed = { tab, _ ->

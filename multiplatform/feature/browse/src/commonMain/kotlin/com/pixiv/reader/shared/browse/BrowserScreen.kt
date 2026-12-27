@@ -70,7 +70,6 @@ fun BrowserScreen(
     val follow = rootTab == MainTab.FOLLOW
     val discover = page == BrowsePage.SEARCH
     if (q.feed in rankingFeeds) return RankingPane(state)
-    val back = detailPaneBackAction(state.selection, app.back)
     val results = state.results(q)
     val scope = rememberCoroutineScope()
     LaunchedEffect(state, discover, app.catalog) {
@@ -83,7 +82,7 @@ fun BrowserScreen(
     if (home || manga || novel) {
         val filter = state.initial.channelRules(LocalFeedFilter.current)
         val error = stringResource(Res.string.load_more_failed_retry)
-        val cards = desktopCards(state.selection)
+        val cards = desktopCards()
         when {
             home -> {
                 val tab = if (q.feed == Feed.FOLLOWING) HomeFeed.FOLLOW else HomeFeed.RECOMMEND
@@ -147,7 +146,7 @@ fun BrowserScreen(
         minListWidth = 400.dp,
         topBar = {
             if (!discover) TopAppBar(
-                navigationIcon = { if (rootTab == null) BackButton(back) },
+                navigationIcon = { if (rootTab == null) BackButton(detailPaneBackAction(state.selection, app.back)) },
                 title = {
                     Text(
                         stringResource(q.feed.listTitle()), maxLines = 1, style = MaterialTheme.typography.titleLarge,
@@ -170,7 +169,7 @@ fun BrowserScreen(
                 }
                 key(q) {
                     val empty = if (q.feed == Feed.USER_RANK) Res.string.ranking_user_empty else Res.string.home_empty
-                    FeedList(q, results, state.selection, onOpen, Modifier.weight(1f), empty)
+                    FeedList(q, results, onOpen, Modifier.weight(1f), empty)
                 }
             }
         },

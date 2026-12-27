@@ -43,7 +43,7 @@ internal fun RankingPane(state: BrowseState) {
     val session = rememberRankings(state)
     key(session) {
         RankingPage(
-            session, state.pane, desktopCards(state.selection),
+            session, state.pane, desktopCards(),
             detail = { WorkDetail(it, close = state.pane::close, onRelated = state.pane::replace) },
             errorText = stringResource(Res.string.load_more_failed_retry),
             onQuery = { mode, date -> state.choose(state.query.copy(sort = mode, date = date.orEmpty())) },
