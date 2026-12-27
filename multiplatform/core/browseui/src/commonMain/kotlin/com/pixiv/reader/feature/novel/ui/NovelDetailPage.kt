@@ -6,7 +6,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,10 +23,10 @@ import com.pixiv.reader.core.ui.component.detail.novelCoverKey
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.LocalAppTourRevealState
 import com.pixiv.reader.core.ui.component.layout.*
+import com.pixiv.reader.core.ui.component.list.LoadMoreItem
 import com.pixiv.reader.core.ui.component.text.CaptionLayout
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.Work
-import com.pixiv.reader.shared.design.TabletText as Text
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
 
@@ -46,6 +45,7 @@ fun NovelDetailPage(
     onOpenReader: (Long) -> Unit = pages::openReader,
     onOpenSeries: (Long) -> Unit = pages::openSeries,
     onSearchTag: (String) -> Unit = pages::searchNovelTag,
+    onMoreSeries: () -> Unit,
     download: @Composable (dismiss: () -> Unit) -> Unit,
     onComments: () -> Unit,
     count: (Int) -> String,
@@ -62,9 +62,18 @@ fun NovelDetailPage(
     val controller = rememberBottomBarAutoHideController()
     val style = LocalBottomNavBarStyle.current
     LaunchedEffect(id, style) { controller.show() }
-    val chapters = remember(series, state.series, rules) {
-        if (series == null || rules == null) emptyList() else state.series?.visible(rules).orEmpty()
+    val directory = state.series
+    val chapters = remember(series, directory?.preview, rules) {
+        if (series == null || rules == null) emptyList() else directory?.visible(rules).orEmpty()
     }
+    val footer: (@Composable () -> Unit)? = if (series != null && directory != null && (directory.loading || directory.hasMore)) {
+        {
+            LoadMoreItem(
+                isLoadingMore = directory.loading, onLoadMore = onMoreSeries, autoLoad = false,
+                error = if (directory.failed) stringResource(Res.string.detail_load_retry) else null,
+            )
+        }
+    } else null
     val body: @Composable BoxScope.(Dp) -> Unit = { padding ->
         when {
             book == null && error != null -> ErrorBox(error, onRetry)
@@ -78,6 +87,7 @@ fun NovelDetailPage(
                     tocMaxHeight = maxHeight * NOVEL_TOC_MAX_HEIGHT_FRACTION,
                     seriesNovels = labels, seriesId = series, currentNovelId = id,
                     onOpenSeries = onOpenSeries, onOpenNovel = onOpenNovel, onBack = onBack,
+                    seriesFooter = footer,
                     bottomContentPadding = padding, listState = list,
                     banner = { height ->
                         // 固定 Hero 容器，封面加载期间在同一位置用种子垫底。
@@ -96,7 +106,8 @@ fun NovelDetailPage(
                         NovelHeader(book, controls, expandable, count, pages::openUser, pages::openIllust, onOpenNovel, onSearchTag, onOpenUrl)
                         NovelActions(exports.summary(), { onOpenReader(id) }, state.percentage)
                         if (series != null && labels.isEmpty()) {
-                            TextButton(onClick = { onOpenSeries(series) }) { Text(stringResource(Res.string.novel_series_view_all)) }
+                            footer?.invoke()
+                            SeriesMoreRow(series, onOpenSeries)
                         }
                     }
                 }

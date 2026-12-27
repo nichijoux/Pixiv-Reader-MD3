@@ -44,7 +44,7 @@ class IllustViewModel @Inject constructor(
         scope = viewModelScope, initialId = illustId, initialType = "illust",
         fetch = illustrations::detail, project = Illust::detailWork,
         rememberVisit = { illustrations.recordVisit(it) }, related = related,
-        loadSeries = { _, id -> DetailSeries(series.manga(id).watched) },
+        loadSeries = { _, id, _ -> DetailSeries(series.manga(id).watched) },
         sizes = illustrations::detailSizes, cacheLimit = 12,
         bind = ::bind,
         extras = { work, cached -> if (!cached) launch { refreshAuthor(work) } },

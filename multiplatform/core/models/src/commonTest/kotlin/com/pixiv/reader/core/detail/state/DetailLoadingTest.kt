@@ -3,6 +3,8 @@ package com.pixiv.reader.core.detail.state
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.Kind
+import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.config.FeedFilter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -15,6 +17,69 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DetailLoadingTest {
+    @Test fun novelPreviewFindsTheCurrentChapterBeyondHiddenPagesAndKeepsTheWatchState() = runTest {
+        val current = Work(29769347L, Kind.NOVEL, "当前篇", Creator(31, "作者"), seriesId = 12795527L)
+        val hidden = current.copy(id = 1, muted = true)
+        val adult = current.copy(id = 2, adult = true)
+        val other = current.copy(id = 3, title = "上一章")
+        val requests = mutableListOf<String?>()
+        val controller = DetailController<Work>(
+            this, 0, "novel", fetch = { current }, project = { it }, rememberVisit = {},
+            loadSeries = { _, id, cursor ->
+                assertEquals(current.seriesId, id)
+                requests += cursor
+                when (cursor) {
+                    null -> DetailSeries(true, listOf(hidden), "30")
+                    "30" -> DetailSeries(null, listOf(adult, other), "61")
+                    "61" -> DetailSeries(false, listOf(other), "92")
+                    "92" -> DetailSeries(null, listOf(current), "next")
+                    else -> error("已找到当前章，不应预取下一页")
+                }
+            },
+        )
+        controller.switchTo(current.id)
+        testScheduler.advanceUntilIdle()
+        val result = requireNotNull(controller.state.value.series)
+        assertEquals(listOf(null, "30", "61", "92"), requests)
+        assertEquals(true, result.watching)
+        assertFalse(result.loading || result.failed)
+        assertEquals(listOf(other, current), result.visible(FeedFilter(ContentFilterConfig(hideR18 = true))))
+        assertEquals(listOf(adult, other, current), result.visible(FeedFilter()))
+    }
+
+    @Test fun previewStopsAtItsBudgetAndRetriesOnlyTheFailedCursor() = runTest {
+        val current = Work(91, Kind.NOVEL, "本章", Creator(31, "作者"), seriesId = 7)
+        val requests = mutableListOf<String?>()
+        var retry = false
+        val controller = DetailController<Work>(
+            this, 0, "novel", fetch = { current }, project = { it }, rememberVisit = {},
+            loadSeries = { _, _, cursor ->
+                requests += cursor
+                when (cursor) {
+                    null -> DetailSeries(false, listOf(current.copy(id = 1)), "1")
+                    "4" -> if (retry) DetailSeries(null, listOf(current), "1") else error("断线")
+                    else -> DetailSeries(null, cursor = (cursor.toInt() + 1).toString())
+                }
+            },
+        )
+        controller.switchTo(current.id)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(null, "1", "2", "3"), requests)
+        controller.moreSeries()
+        controller.moreSeries()
+        testScheduler.advanceUntilIdle()
+        val failed = requireNotNull(controller.state.value.series)
+        assertTrue(failed.failed && !failed.loading)
+        assertEquals(listOf(1L), failed.preview.map { it.id })
+        retry = true
+        controller.moreSeries()
+        testScheduler.advanceUntilIdle()
+        controller.moreSeries()
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(null, "1", "2", "3", "4", "4"), requests)
+        assertEquals(DetailSeries(false, listOf(current.copy(id = 1), current)), controller.state.value.series)
+    }
+
     @Test fun lateDetailAndCommentCannotFollowTheSameIdAcrossTypesOrBack() = runTest {
         val selection = DetailSelection(11)
         val comment = selection.currentCheck()
@@ -71,7 +136,7 @@ class DetailLoadingTest {
         val controller = DetailController<Work>(
             this, 0, "illust", fetch = { requests.removeAt(0) }, project = { it },
             rememberVisit = {}, cacheLimit = 2,
-            loadSeries = { _, _ ->
+            loadSeries = { _, _, _ ->
                 if (++visits == 1) {
                     pending.complete(Unit)
                     withContext(NonCancellable) { release.await() }

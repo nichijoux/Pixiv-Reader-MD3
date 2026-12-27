@@ -3,6 +3,7 @@ package com.pixiv.reader.core.detail.state
 import com.pixiv.reader.shared.Page
 import com.pixiv.reader.core.network.novel.acceptsVolume
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.model.MAX_FILTERED_PAGE_FILLS
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.core.common.model.optional
@@ -18,14 +19,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-data class DetailSeries(val watching: Boolean?, val preview: List<Work> = emptyList()) {
+data class DetailSeries(
+    val watching: Boolean?,
+    val preview: List<Work> = emptyList(),
+    val cursor: String? = null,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+) {
+    val hasMore get() = cursor != null || failed
+
     fun visible(rules: FeedFilter) = preview.filter { book ->
         book.isNovel && rules.acceptsVolume(book)
     }
 }
 
 fun Page<Work>.seriesPreview(novel: Boolean) =
-    DetailSeries(watched, if (novel) items.distinctBy(Work::id) else emptyList())
+    if (novel) DetailSeries(watched, items, cursor) else DetailSeries(watched)
 
 data class DetailSnapshot<T : Any>(
     val id: Long,
@@ -89,7 +98,7 @@ class DetailController<T : Any>(
     private val fetch: suspend (Long) -> T?,
     private val project: (T) -> Work,
     private val rememberVisit: suspend (T) -> Unit,
-    private val loadSeries: (suspend (Work, Long) -> DetailSeries)? = null,
+    private val loadSeries: (suspend (Work, Long, String?) -> DetailSeries)? = null,
     private val progress: (suspend (Long) -> Int?)? = null,
     private val sizes: (suspend (Long, List<IllustPageInfo>) -> List<IllustPageInfo>)? = null,
     val related: RelatedWorks<T>? = null,
@@ -102,6 +111,8 @@ class DetailController<T : Any>(
     private val mutable = MutableStateFlow(DetailSnapshot<T>(initialId, initialType))
     val state = mutable.asStateFlow()
     private var request: Job? = null
+    private var seriesRequest: Job? = null
+    private val seriesCursors = mutableSetOf<String>()
     private val cache = linkedMapOf<Pair<String, Long>, DetailSnapshot<T>>()
 
     fun currentCheck() = selection.currentCheck()
@@ -134,6 +145,8 @@ class DetailController<T : Any>(
     }
 
     private fun start(cached: DetailSnapshot<T>?) {
+        seriesRequest?.cancel()
+        seriesCursors.clear()
         val target = state.value
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             selection.load(
@@ -150,10 +163,8 @@ class DetailController<T : Any>(
                     scope.launch { optional { rememberVisit(source) } }
                     if (work.isImage) related?.select(work.id)
                     val series = work.detailSeriesId
-                    if (series != null && loadSeries != null && (work.isNovel || work.isImage)) launch series@{
-                        val page = optional { loadSeries.invoke(work, series) } ?: return@series
-                        currentCoroutineContext().ensureActive()
-                        if (current()) store(state.value.copy(series = page))
+                    if (series != null && (work.isNovel || work.isImage)) {
+                        requestSeries(work, series, DetailSeries(null))
                     }
                     if (work.isNovel && progress != null) launch {
                         val percent = optional { progress.invoke(work.id) }
@@ -169,6 +180,44 @@ class DetailController<T : Any>(
                 },
                 failed = { mutable.value = state.value.copy(loading = false, error = it) },
             )
+        }
+    }
+
+    fun moreSeries() {
+        val snapshot = state.value
+        val work = snapshot.work ?: return
+        val series = snapshot.series ?: return
+        if (snapshot.loading || !work.isNovel || series.loading || !series.hasMore) return
+        requestSeries(work, work.detailSeriesId ?: return, series)
+    }
+
+    private fun requestSeries(work: Work, id: Long, previous: DetailSeries) {
+        val fetchPage = loadSeries ?: return
+        val current = selection.currentCheck()
+        var result = previous.copy(loading = true, failed = false)
+        if (work.isNovel) store(state.value.copy(series = result))
+        seriesRequest = scope.launch {
+            // 首批分册可能全不可见。沿服务端游标有界查找当前章，不能用章节序号推算偏移。
+            for (step in 0..MAX_FILTERED_PAGE_FILLS) {
+                val page = optional { fetchPage(work, id, result.cursor) }
+                currentCoroutineContext().ensureActive()
+                if (!current()) return@launch
+                if (!work.isNovel) {
+                    if (page != null) store(state.value.copy(series = page))
+                    return@launch
+                }
+                if (page == null) {
+                    store(state.value.copy(series = result.copy(loading = false, failed = true)))
+                    return@launch
+                }
+                result.cursor?.let(seriesCursors::add)
+                val next = page.cursor?.takeIf { it.isNotBlank() && it !in seriesCursors }
+                val books = (result.preview + page.preview).distinctBy(Work::id)
+                val more = next != null && step < MAX_FILTERED_PAGE_FILLS && books.none { it.id == work.id }
+                result = DetailSeries(result.watching ?: page.watching, books, next, loading = more)
+                store(state.value.copy(series = result))
+                if (!more) return@launch
+            }
         }
     }
 }

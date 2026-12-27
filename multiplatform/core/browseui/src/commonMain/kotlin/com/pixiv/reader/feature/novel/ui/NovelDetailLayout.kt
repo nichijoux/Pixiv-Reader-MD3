@@ -47,6 +47,7 @@ fun NovelDetailLayout(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 0.dp,
+    seriesFooter: (@Composable () -> Unit)? = null,
     banner: @Composable (Dp) -> Unit,
     infoSection: @Composable (Boolean) -> Unit,
 ) {
@@ -89,6 +90,7 @@ fun NovelDetailLayout(
                             onOpenNovel = onOpenNovel,
                             onOpenSeries = onOpenSeries,
                             maxHeight = tocMaxHeight,
+                            footer = seriesFooter,
                         )
                     }
                 }
@@ -108,6 +110,7 @@ fun NovelDetailLayout(
                     onOpenNovel = onOpenNovel,
                     onOpenSeries = onOpenSeries,
                     maxHeight = null,
+                    footer = seriesFooter,
                     modifier = Modifier
                         .width(NOVEL_TOC_PANEL_WIDTH)
                         .fillMaxHeight(),

@@ -73,8 +73,8 @@ private fun DetailContent(
             DetailController<Work>(
                 scope, 0, seed.detailType, fetch = { app.catalog.detail(target) }, project = { it },
                 rememberVisit = { item -> app.recordVisit(item, listing) },
-                loadSeries = { work, id ->
-                    val page = app.catalog.fetch(Query(if (work.isNovel) Feed.SERIES else Feed.MANGA_SERIES, id = id))
+                loadSeries = { work, id, cursor ->
+                    val page = app.catalog.fetch(Query(if (work.isNovel) Feed.SERIES else Feed.MANGA_SERIES, id = id), cursor)
                     page.seriesPreview(work.isNovel)
                 },
                 progress = { app.library.readingPlace(it, "")?.percentage },
@@ -118,6 +118,7 @@ private fun DetailContent(
             val exports = rememberNovelExports(work.id, work.seriesId)
             NovelDetail(
                 work, state, seed, controls, list, exports, onRelated, onSeries, close, showComments, controller::reload,
+                controller::moreSeries,
             )
         } else IllustrationDetail(
             work, state, controls, requireNotNull(controller.related), onRelated, showComments, close, controller::reload,

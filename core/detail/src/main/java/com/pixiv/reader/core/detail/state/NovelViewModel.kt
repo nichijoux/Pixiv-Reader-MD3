@@ -51,10 +51,10 @@ class NovelViewModel @Inject constructor(
             bind(work)
         },
         extras = { work, _ -> launch { refreshAuthor(work) } },
-        loadSeries = { _, id ->
-            val page = series.novel(id)
+        loadSeries = { _, id, cursor ->
+            val page = series.novel(id, cursor)
             currentCoroutineContext().ensureActive()
-            directory.rememberFirstPage(id, page)
+            if (cursor == null) directory.rememberFirstPage(id, page)
             page.seriesWorks { it.work() }.seriesPreview(novel = true)
         },
     )

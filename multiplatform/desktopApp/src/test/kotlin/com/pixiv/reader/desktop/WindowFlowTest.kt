@@ -313,6 +313,7 @@ class WindowFlowTest {
     private fun withDetailPane(
         feed: Feed,
         novels: List<Work> = paneNovels,
+        seriesPage: (String?) -> Page<Work> = { Page(emptyList()) },
         check: suspend ImageComposeScene.(Library, BackStack) -> Unit,
     ) = runBlocking(Dispatchers.Swing) {
         val initial = Locale.getDefault()
@@ -349,11 +350,12 @@ class WindowFlowTest {
                 override suspend fun trending() = emptyList<Trend>()
                 override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) = emptyList<String>()
                 override suspend fun isUserBlocked(id: Long) = false
-                override suspend fun fetch(query: Query, cursor: String?) = Page(when (query.feed) {
-                    Feed.HOME -> paneArt
-                    Feed.NOVELS -> novels
-                    else -> emptyList()
-                })
+                override suspend fun fetch(query: Query, cursor: String?) = when (query.feed) {
+                    Feed.HOME -> Page(paneArt)
+                    Feed.NOVELS -> Page(novels)
+                    Feed.SERIES -> seriesPage(cursor)
+                    else -> Page(emptyList())
+                }
                 override suspend fun detail(work: Work) = work.copy(title = "详情 ${work.title}")
             }
             // 用各卡片的计数格式化次数检测无关重组，不依赖机器速度。
@@ -428,6 +430,50 @@ class WindowFlowTest {
         }
     }
 
+    @Test fun novelPaneShowsLaterChaptersAfterAHiddenFirstPage() {
+        val book = paneNovels.first().copy(id = 29769347L, seriesId = 12795527L, title = "旅途终章")
+        val requests = mutableListOf<String?>()
+        withDetailPane(Feed.HOME, listOf(book), seriesPage = { cursor ->
+            requests += cursor
+            when (cursor) {
+                null -> Page(listOf(book.copy(id = 1, title = "不可见章节", muted = true)), "30")
+                "30" -> Page(listOf(book.copy(id = 24027688L, title = "海边的车站")), "60")
+                "60" -> Page(listOf(book.copy(id = 24941253L, title = "夜航")), "90")
+                "90" -> {
+                    if (requests.count { it == "90" } == 2) error("续页暂时不可用")
+                    Page(listOf(book.copy(title = "旅途终章 · 正文")))
+                }
+                else -> error("错误游标")
+            }
+        }) { _, _ ->
+            preview(frames = 18)
+            click("小说")
+            preview(frames = 18)
+            click(book.title)
+            preview(frames = 18)
+            assertEquals(listOf(null, "30", "60", "90"), requests)
+            scrollTo(2, minX = 800f)
+            preview("novel-series-late-chapter")
+            assertVisible("系列目录")
+            assertVisible("旅途终章 · 正文")
+            assertVisible("当前")
+            assertVisible("查看系列")
+            assertFalse(hasText("不可见章节"))
+            click("夜航")
+            preview(frames = 18)
+            assertVisible("详情 夜航")
+            assertEquals(listOf(null, "30", "60"), requests.drop(4))
+            scrollTo(2, minX = 800f)
+            click("加载更多", minX = 800f)
+            preview()
+            assertVisible("夜航")
+            click("加载更多失败 · 点击重试", minX = 800f)
+            preview()
+            assertVisible("旅途终章 · 正文")
+            assertEquals(listOf("90", "90"), requests.drop(7))
+        }
+    }
+
     @Test fun fanboxSwitchesArticlesWithoutRebuildingPosts() = withDetailPane(Feed.FANBOX) { _, back ->
         preview(frames = 18)
         val posts = formatted.count { it == 19 }
@@ -453,9 +499,9 @@ class WindowFlowTest {
     @Test fun historyVisitKeepsLoadedPagesAndStillMovesRecordToTop() = checkStoredPane(Feed.HISTORY)
     @Test fun readLaterVisitKeepsPaneUntilActualRemoval() = checkStoredPane(Feed.LATER)
 
-    private suspend fun ImageComposeScene.scrollTo(index: Int) {
+    private suspend fun ImageComposeScene.scrollTo(index: Int, minX: Float = Float.NEGATIVE_INFINITY) {
         fun scroll(node: SemanticsNode): Boolean {
-            if (node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
+            if (node.boundsInRoot.left >= minX && node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
                 node.config.getOrNull(SemanticsActions.ScrollToIndex)?.action?.invoke(index) == true) return true
             return node.children.any(::scroll)
         }

@@ -27,6 +27,7 @@ internal fun NovelDetail(
     onClose: () -> Unit,
     onComments: () -> Unit,
     onRetry: () -> Unit,
+    onMoreSeries: () -> Unit,
 ) {
     val app = LocalApp.current
     val menu = requireNotNull(LocalCards.current).menu
@@ -37,7 +38,7 @@ internal fun NovelDetail(
         state = state, seed = preview?.let { HeroSeed(it, 0.75f, seed.title, seed.creator.name) },
         controls = controls, rules = LocalFeedFilter.current.withoutNovelLanguage(), exports = exports,
         error = if (state.error == null) null else stringResource(Res.string.detail_load_retry),
-        onRetry = onRetry, onBack = onClose.takeIf { onRelated == null },
+        onRetry = onRetry, onMoreSeries = onMoreSeries, onBack = onClose.takeIf { onRelated == null },
         onOpenNovel = { id ->
             val chapter = state.series?.preview?.firstOrNull { it.id == id }
             if (chapter == null) app.openNovel(id)

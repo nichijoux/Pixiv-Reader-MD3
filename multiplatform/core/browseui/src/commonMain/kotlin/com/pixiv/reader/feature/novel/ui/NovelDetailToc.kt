@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -161,12 +162,13 @@ internal fun NovelTocList(
     onOpenNovel: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
     maxHeight: Dp?,
+    footer: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    // 当前章不在列表时（如详情页未加载完）不滚
-    LaunchedEffect(seriesNovels, currentId) {
-        val index = seriesNovels.indexOfFirst { it.id == currentId }
+    // 目录续页首次找到当前章时定位，之后手动翻页不拉回原处。
+    val index = remember(seriesNovels, currentId) { seriesNovels.indexOfFirst { it.id == currentId } }
+    LaunchedEffect(currentId, index) {
         if (index >= 0) listState.scrollToItem(index)
     }
     if (maxHeight != null) {
@@ -182,6 +184,7 @@ internal fun NovelTocList(
                 seriesNovels = seriesNovels,
                 currentId = currentId,
                 onOpenNovel = onOpenNovel,
+                footer = footer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
@@ -206,6 +209,7 @@ internal fun NovelTocList(
                 seriesNovels = seriesNovels,
                 currentId = currentId,
                 onOpenNovel = onOpenNovel,
+                footer = footer,
                 modifier = Modifier.weight(1f),
             )
             SeriesMoreRow(seriesId, onOpenSeries)
@@ -219,6 +223,7 @@ private fun TocRows(
     seriesNovels: List<NovelChapterInfo>,
     currentId: Long,
     onOpenNovel: (Long) -> Unit,
+    footer: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(state = listState, modifier = modifier) {
@@ -230,6 +235,7 @@ private fun TocRows(
                 onClick = { onOpenNovel(chapter.id) },
             )
         }
+        if (footer != null) item(key = "series_footer") { footer() }
     }
 }
 

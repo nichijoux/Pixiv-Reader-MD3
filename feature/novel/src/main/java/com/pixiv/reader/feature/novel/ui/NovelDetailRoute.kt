@@ -60,6 +60,7 @@ internal fun BoundNovelDetail(
                 onFormat = { format, selected -> viewModel.export(format.name, selected) }, onDismiss = dismiss,
             )
         },
+        onMoreSeries = viewModel.detail::moreSeries,
         onComments = onComments, count = { formatCountForNovel(it) },
         messages = messages,
     )
