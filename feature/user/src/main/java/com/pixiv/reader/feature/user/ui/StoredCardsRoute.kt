@@ -7,6 +7,7 @@ import com.pixiv.reader.core.ui.component.list.PagedUiState
 import com.pixiv.reader.shared.PageActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,7 +16,9 @@ import com.pixiv.reader.core.ui.component.feedback.rememberNotificationHostState
 import com.pixiv.reader.core.ui.component.layout.WorkDetailTarget
 import com.pixiv.reader.core.ui.component.layout.rememberWorkDetailState
 import com.pixiv.reader.feature.user.R
+import com.pixiv.reader.feature.user.state.HistoryFilter
 import com.pixiv.reader.feature.user.state.StoredCardsViewModel
+import com.pixiv.reader.feature.user.state.inPaneOrder
 
 @Composable
 fun StoredCardsRoute(
@@ -40,9 +43,15 @@ fun StoredCardsRoute(
         bookmarkUnknown = viewModel::bookmarkFromUnknown,
         bookTag = {}, bookSeries = { if (!later) pages.openSeries(it) },
         filter = LocalFeedFilter.current.content,
-        feed = { _, page ->
+        feed = { tab, page, dual ->
             val rows by page.collectAsStateWithLifecycle()
-            FeedPage(PagedUiState(rows, false, false, false, null), {}, {})
+            val displayed = if (dual && !later && tab != HistoryFilter.USER) {
+                // 集合相等忽略顺序，只有增删作品或重新进入时才重取数据库顺序。
+                val ids = remember(rows) { rows.mapTo(linkedSetOf()) { it.work.id } }
+                val order = remember(page, ids) { ids }
+                remember(rows, order) { if (order === ids) rows else rows.inPaneOrder(order) }
+            } else rows
+            FeedPage(PagedUiState(displayed, false, false, false, null), {}, {})
         },
     )
 }

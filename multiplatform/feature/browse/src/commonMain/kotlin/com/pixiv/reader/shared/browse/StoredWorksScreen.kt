@@ -46,7 +46,7 @@ internal fun StoredWorksScreen(state: BrowseState) {
         cards = desktopCards(),
         bookmarkUnknown = { app.bookmarkStored(it, app.library.preferences.value.privateFavorites) },
         onPreview = { opened = it },
-        feed = { tab, _ ->
+        feed = { tab, _, _ ->
             val q = query(tab.targetType)
             catalogPage(q, state.results(q))
         },

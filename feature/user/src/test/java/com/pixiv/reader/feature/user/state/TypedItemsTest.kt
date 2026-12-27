@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -14,12 +16,53 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TypedItemsTest {
+    @Test
+    fun `重访历史时复用未变快照并更新变化的插画载荷`() = runTest {
+        val first = BrowseHistoryEntity(targetType = "illust", targetId = 1, title = "一")
+        val second = first.copy(targetId = 2, title = "二", payloadJson = """{"width":480,"height":360}""")
+        val moved = second.copy(id = 12, viewedAt = second.viewedAt + 1)
+        val updated = moved.copy(payloadJson = """{"width":960,"height":720}""")
+        val pages = flowOf(
+            listOf(first, second), listOf(moved, first), listOf(updated, first, second),
+            emptyList(), listOf(first),
+        ).historyEntries("illust").toList()
+        assertEquals(listOf(2L, 1L), pages[1].map { it.work.id })
+        assertSame(pages[0][1], pages[1][0])
+        assertSame(pages[0][0], pages[2][1])
+        assertEquals(2, pages[2].size)
+        assertEquals(480, pages[0][1].work.width)
+        assertEquals(960, pages[2][0].work.width)
+        assertNotSame(pages[0][0], pages[4].single())
+    }
+
+    @Test
+    fun `双栏历史置顶只更新内容且增删后恢复最近顺序`() = runTest {
+        val first = BrowseHistoryEntity(targetType = "novel", targetId = 1, title = "一")
+        val second = first.copy(targetId = 2, title = "二")
+        val latest = second.copy(title = "新标题")
+        val third = first.copy(targetId = 3, title = "三")
+        val history = flowOf(
+            listOf(first, second), listOf(latest, first), listOf(third, latest),
+            listOf(first, third, latest), listOf(latest), emptyList(),
+        ).historyEntries("novel").toList()
+        val order = history.first().mapTo(linkedSetOf()) { it.work.id }
+        val pages = history.map { it.inPaneOrder(order) }
+        assertEquals(listOf("一", "新标题"), pages[1].map { it.work.title })
+        assertSame(pages[0][0], pages[1][0])
+        assertEquals(listOf(3L, 2L), pages[2].map { it.work.id })
+        assertEquals(listOf(1L, 3L, 2L), pages[3].map { it.work.id })
+        assertEquals(2L, pages[4].single().work.id)
+        assertTrue(pages.last().isEmpty())
+        assertEquals(listOf(2L, 1L), history[1].map { it.work.id })
+    }
+
     @Test
     fun `历史三页同时订阅时延迟发射的小说页不会复用插画或用户 ID`() = runTest {
         val types = HistoryFilter.entries.map { it.targetType }

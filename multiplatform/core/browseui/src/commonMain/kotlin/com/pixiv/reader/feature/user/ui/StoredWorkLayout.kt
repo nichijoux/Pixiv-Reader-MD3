@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.core.ui.component.list.FeedPage
 import com.pixiv.reader.core.common.config.ContentFilterConfig
+import com.pixiv.reader.core.common.model.selectState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.pager.rememberPagerState
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.ui.UiStringId
@@ -54,7 +56,7 @@ fun <T : WorkEntry, D : Any> StoredWorkLayout(
     onPreview: (Work) -> Unit = {},
     bookTag: ((String) -> Unit)? = null,
     bookSeries: (Long) -> Unit = cards.pages::openSeries,
-    feed: @Composable (HistoryFilter, StateFlow<List<T>>) -> FeedPage<T>,
+    feed: @Composable (HistoryFilter, StateFlow<List<T>>, Boolean) -> FeedPage<T>,
     grid: (HistoryFilter) -> LazyStaggeredGridState? = { null },
     list: (HistoryFilter) -> LazyListState? = { null },
     refresh: ((HistoryFilter) -> Unit)? = null,
@@ -64,7 +66,9 @@ fun <T : WorkEntry, D : Any> StoredWorkLayout(
     val pager = rememberPagerState(tabs.indexOfFirst { it.targetType == initialType }.coerceAtLeast(0)) { tabs.size }
     val active = tabs[pager.currentPage]
     val page = items.page(active)
-    val entries by key(page) { page.collectAsState() }
+    val hasEntries by key(page) {
+        remember(page) { page.selectState { it.isNotEmpty() } }.collectAsState()
+    }
     var previous by remember { mutableStateOf(active) }
     val selected = pane.selected
     LaunchedEffect(page, selected) {
@@ -78,7 +82,7 @@ fun <T : WorkEntry, D : Any> StoredWorkLayout(
     Scaffold(
         topBar = {
             BackTopAppBar(title = title, onBack = back) {
-                if (entries.isNotEmpty()) {
+                if (hasEntries) {
                     TopBarClearButton(
                         text = stringResource(Res.string.user_action_clear),
                         onClick = {
@@ -105,7 +109,7 @@ fun <T : WorkEntry, D : Any> StoredWorkLayout(
                     tabLabel = { it.labelRes },
                     pagerModifier = Modifier.weight(1f),
                 ) { _, tab ->
-                    val current = feed(tab, items.page(tab))
+                    val current = feed(tab, items.page(tab), enabled)
                     val images = tab == HistoryFilter.ILLUST
                     WorkFeed(
                         page = current.state, key = { it.work.key },
@@ -124,8 +128,9 @@ fun <T : WorkEntry, D : Any> StoredWorkLayout(
                             StoredEmpty(tab.empty(items.later), items.later, images, if (items.later) Modifier else scroll)
                         },
                     ) { row, visible, modifier ->
+                        val currentRows by rememberUpdatedState(visible)
                         cards.Card(
-                            row, modifier, { visible }, unknown = bookmarkUnknown,
+                            row, modifier, { currentRows }, unknown = bookmarkUnknown,
                             tag = bookTag.takeIf { row.work.isNovel }, series = bookSeries,
                         ) { work ->
                             if (enabled && (work.isImage || work.isNovel)) onPreview(work)
