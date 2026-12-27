@@ -1,6 +1,6 @@
 package com.pixiv.reader.core.common.download
 
-private val reservedName = Regex("""(?i)(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])""")
+private val reservedName = Regex("""(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])""", RegexOption.IGNORE_CASE)
 
 fun completeFile(bytes: Long, expected: Long? = null) =
     bytes > 0 && (expected == null || bytes == expected)

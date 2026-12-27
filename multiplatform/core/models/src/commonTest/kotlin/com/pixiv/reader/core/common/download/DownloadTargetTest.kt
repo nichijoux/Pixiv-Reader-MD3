@@ -38,6 +38,8 @@ class DownloadTargetTest {
         assertEquals("novel_41_1.txt", publicationName("novel.txt", 2, 41))
         assertEquals("chapter_41", publicationName("chapter", 1, 41))
         assertEquals("_NuL (1).png", publicationName("NuL.png", 1))
+        assertEquals("_lPt².pdf", publicationName("lPt².pdf"))
+        assertEquals("company.txt", publicationName("company.txt"))
         assertEquals("中_文", publicationName("中\u0000文. "))
         for (name in listOf(".", "..", "../image", "a\\b", "c:photo", " ", "/")) {
             assertFailsWith<IllegalArgumentException> { publicationName(name) }
