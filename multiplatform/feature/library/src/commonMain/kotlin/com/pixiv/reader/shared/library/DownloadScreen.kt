@@ -1,6 +1,14 @@
 package com.pixiv.reader.shared.library
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.pixiv.reader.core.ui.component.input.ConfirmDialog
+import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.data.ExportSnapshot
 import com.pixiv.reader.core.data.resolveOriginalLinks
 import com.pixiv.reader.core.common.download.downloadFormat
@@ -31,6 +39,7 @@ private fun DownloadListFilter.select(entries: List<Download>) =
 fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -> Unit)?, () -> Unit) -> Unit) {
     val app = LocalApp.current
     val items by app.downloads.entries.collectAsState()
+    var review by remember(app) { mutableStateOf<DownloadFileReview?>(null) }
     val batches by app.downloads.batches.collectAsState()
     val grouped = remember(items) { items.groupBy { it.tab } }
     val formats = remember(items) {
@@ -59,7 +68,7 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
         onRemove = { row, cancel, deleteFiles ->
             app.runTask(if (cancel) Res.string.desktop_failed else Res.string.downloads_delete_failed) {
                 if (cancel) app.downloads.cancel(row.key, row)
-                else app.downloads.forget(row.key, row, deleteFiles)
+                else review = app.downloads.forget(row.key, row, deleteFiles)
             }
         },
         published = { it.state == "done" && (it.key.format == "original" || !it.files.firstOrNull().isNullOrBlank()) },
@@ -81,6 +90,24 @@ fun DownloadScreen(card: @Composable (Download, DownloadBadge, (@Composable () -
         openFile = { item -> app.runTask(Res.string.downloads_open_failed) { app.actions.openFile(item.files.first()) } },
         card = card,
     )
+    review?.let { pending ->
+        ConfirmDialog(
+            title = stringResource(Res.string.desktop_review_download),
+            confirmText = stringResource(Res.string.common_delete),
+            reserveActionSpace = true,
+            bodyContent = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    TabletText(stringResource(Res.string.desktop_review_download_message), style = MaterialTheme.typography.bodyMedium)
+                    pending.paths.forEach { TabletText(it, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            onDismiss = { review = null },
+            onConfirm = {
+                review = null
+                app.runTask(Res.string.downloads_delete_failed, pending.confirm)
+            },
+        )
+    }
 }
 
 internal fun downloadLinkRequest(

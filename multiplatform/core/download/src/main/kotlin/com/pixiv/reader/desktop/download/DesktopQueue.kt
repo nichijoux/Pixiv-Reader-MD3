@@ -248,25 +248,69 @@ class DesktopQueue(
         )
     }
 
-    override suspend fun forget(key: DownloadKey, expected: Download?, deleteFiles: Boolean) {
+    override suspend fun forget(key: DownloadKey, expected: Download?, deleteFiles: Boolean): DownloadFileReview? {
         if (expected == null && !deleteFiles) stopTask(key)
-        mutex.withLock {
-            check(current() && root.isActive)
-            val row = rows.value.find { it.key == key } ?: return@withLock
-            if (expected != null && expected !== row) return@withLock
-            if (key in running || !row.validOwner() || !row.downloadRow(batches.value).canRemove) return@withLock
-            if (deleteFiles) {
-                check(row.validTarget())
-                checkNotNull(store as? DesktopFileStore).removeSaved(row, cleanup = {
-                    DownloadStaging.reopen(row.staging, uid, strict = true)?.discardStrict()
-                }) { row.validOwner() }
-            } else {
-                store.remove(key)
+        val row = expected ?: rows.value.find { it.key == key } ?: return null
+        if (row.key != key) return null
+        try {
+            remove(row, deleteFiles)
+        } catch (review: UnverifiedFiles) {
+            return DownloadFileReview(review.fingerprints.keys.map(Path::toString)) {
+                remove(row, true, review.fingerprints)
             }
-            rows.update { all -> all.filterNot { it.key == key } }
-            if (!deleteFiles) DownloadStaging.reopen(row.staging, uid)?.discard()
         }
+        return null
     }
+
+    private suspend fun remove(
+        row: Download, deleteFiles: Boolean, confirmed: Map<Path, String> = emptyMap(),
+    ) = mutex.withLock {
+        check(current() && root.isActive)
+        val key = row.key
+        if (rows.value.none { it === row }) return@withLock
+        if (key in running || !row.validOwner() || !row.downloadRow(batches.value).canRemove) return@withLock
+        if (deleteFiles) {
+            check(row.validTarget())
+            checkNotNull(store as? DesktopFileStore).removeSaved(
+                row, cleanup = {
+                    DownloadStaging.reopen(row.staging, uid, strict = true)?.discardStrict()
+                },
+                legacyTarget = { index, file -> row.matchesExport(index, file) },
+                confirmed = confirmed,
+            ) { row.validOwner() }
+        } else {
+            store.remove(key)
+        }
+        rows.update { all -> all.filterNot { it.key == key } }
+        if (!deleteFiles) DownloadStaging.reopen(row.staging, uid)?.discard()
+    }
+
+    private fun Download.matchesExport(index: Int, file: Path): Boolean {
+        val prefs = library.preferences.value
+        val output = prefs.outputFolder.takeIf { it.isNotBlank() }?.let { Path.of(it) } ?: defaultOutput
+        val root = output.toRealPath()
+        val config = prefs.settings.imageDownload
+        val author = if (work.isImage) config.authorFolder(work.creator.name, work.creator.id) else null
+        if (file.parent != (author?.let { root.resolve(publicationName(it)) } ?: root)) return false
+        val name = file.fileName.toString()
+        val expected = when {
+            work.isNovel -> prefs.bookName(work, key.format, chapters != null)
+            key.format == "original" -> {
+                val page = key.scope.toIntOrNull() ?: index
+                if (page !in 0 until work.pageCount) return false
+                config.fileName(work.title, work.creator.name, work.creator.id, work.id, page, work.pageCount,
+                    work.date, work.favorites, inferImageExtension(work.originals.getOrNull(page) ?: name))
+            }
+            else -> "${sanitizeFileName(work.title)}_${work.id}.${key.format}"
+        }
+        if (name == publicationName(expected)) return true
+        val collision = name.substringBeforeLast('.').substringAfterLast(" (").removeSuffix(")").toIntOrNull()
+        return collision != null && collision in 1..9999 && name == publicationName(expected, collision)
+    }
+
+    private fun Preferences.bookName(work: Work, format: String, series: Boolean) =
+        settings.renderNovelExportName(work.title, work.creator.name, work.id, work.seriesTitle, work.date,
+            work.favorites, seriesExport = series, extension = format)
 
     private suspend fun commit(row: Download) {
         require(row.owner == uid)
@@ -381,8 +425,7 @@ class DesktopQueue(
         if (work.isNovel) {
             require(format in novelFormats)
             val chapters = row.exportChapters()
-            val filename = prefs.settings.renderNovelExportName(work.title, work.creator.name, work.id,
-                work.seriesTitle, work.date, work.favorites, seriesExport = chapters != null, extension = format)
+            val filename = prefs.bookName(work, format, chapters != null)
             staging.writeBook(checkConnection, write = { target ->
                 if (chapters == null) writeBook(work, books.read(work.id, ""), format, target, media)
                 else {

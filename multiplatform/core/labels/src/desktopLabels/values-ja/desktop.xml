@@ -64,6 +64,8 @@
     <string name="desktop_register">ブラウザからアプリに戻る</string>
     <string name="desktop_registered">ブラウザ連携を有効にしました</string>
     <string name="desktop_remove_download">履歴だけを削除し、保存したファイルは残します。</string>
+    <string name="desktop_review_download">以前のダウンロードを確認</string>
+    <string name="desktop_review_download_message">以前の履歴ではファイルが置き換えられていないか確認できません。次のパスを確認してから、ファイルとダウンロード履歴を削除してください。</string>
     <string name="desktop_replies">返信を見る</string>
     <string name="desktop_return_login">ログイン画面に戻る</string>
     <string name="desktop_reverse_invalid_key">SauceNAO の API キーを確認してください</string>

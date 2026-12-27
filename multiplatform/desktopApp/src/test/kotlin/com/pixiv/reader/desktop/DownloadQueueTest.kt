@@ -1169,6 +1169,86 @@ class DownloadQueueTest {
         assertEquals(first.key, store.queue().single().key)
     }
 
+    @Test fun legacyTextRequiresConfirmationAndRechecksFileBeforeDeleting() {
+        withSavedFiles { store, jobs ->
+            val row = jobs.saved(work.copy(kind = Kind.NOVEL, title = "旧版中文小说"), "txt")
+            jobs.forget(row.key, row)
+            store.put(row)
+        }
+        withSavedFiles { store, jobs ->
+            val row = jobs.entries.value.single()
+            val file = Path.of(row.files.single())
+            val review = requireNotNull(jobs.forget(row.key, row, true))
+            assertEquals(row.files, review.paths)
+            assertTrue(Files.exists(file))
+            assertEquals(row, store.queue().single())
+            Files.writeString(file, "用户在确认之前替换了文件")
+            assertTrue(runCatching { review.confirm() }.isFailure)
+            assertEquals("用户在确认之前替换了文件", Files.readString(file))
+            assertSame(row, jobs.entries.value.single())
+            requireNotNull(jobs.forget(row.key, row, true)).confirm()
+            assertFalse(Files.exists(file))
+            assertTrue(store.queue().isEmpty())
+            assertTrue(jobs.entries.value.isEmpty())
+        }
+    }
+
+    @Test fun legacyImageReviewRechecksOtherAccountReferences() {
+        withSavedFiles { store, jobs ->
+            val row = jobs.saved(work.copy(pageCount = 2, originals = listOf("a.jpg", "b.jpg")))
+            jobs.forget(row.key, row)
+            store.put(row)
+        }
+        withSavedFiles { store, jobs ->
+            val row = jobs.entries.value.single()
+            val review = requireNotNull(jobs.forget(row.key, row, true))
+            assertEquals(row.files, review.paths)
+            DesktopLibrary(folder.root.toPath(), 666L).use { other ->
+                other.put(row.copy(owner = other.owner, files = row.files.take(1)))
+            }
+            review.confirm()
+            assertTrue(Files.exists(Path.of(row.files.first())))
+            assertFalse(Files.exists(Path.of(row.files.last())))
+            assertTrue(store.queue().isEmpty())
+        }
+    }
+
+    @Test fun legacyRecordCannotOfferUnrelatedFileForDeletion() {
+        val unrelated = folder.newFile("personal.txt").apply { writeText("保留") }
+        withSavedFiles { store, _ ->
+            val book = work.copy(kind = Kind.NOVEL)
+            store.put(Download(DownloadKey("novel", book.id, "txt"), book, store.owner, "done", 1f,
+                files = listOf(unrelated.absolutePath)))
+        }
+        withSavedFiles { store, jobs ->
+            val row = jobs.entries.value.single()
+            assertTrue(runCatching { jobs.forget(row.key, row, true) }.isFailure)
+            assertEquals(row, store.queue().single())
+            jobs.forget(row.key, row)
+            assertTrue(store.queue().isEmpty())
+            assertEquals("保留", unrelated.readText())
+        }
+    }
+
+    @Test fun legacyConfirmationCannotRemoveAnotherDownloadWithTheSameKey() {
+        withSavedFiles { store, jobs ->
+            val row = jobs.saved(work.copy(kind = Kind.NOVEL), "txt")
+            jobs.forget(row.key, row)
+            store.put(row)
+        }
+        withSavedFiles { store, jobs ->
+            val old = jobs.entries.value.single()
+            val review = requireNotNull(jobs.forget(old.key, old, true))
+            jobs.forget(old.key, old)
+            val replacement = jobs.saved(old.work, "txt")
+            review.confirm()
+            assertSame(replacement, jobs.entries.value.single())
+            assertEquals(replacement.files, store.queue().single().files)
+            assertTrue(Files.exists(Path.of(old.files.single())))
+            assertTrue(Files.exists(Path.of(replacement.files.single())))
+        }
+    }
+
     @Test fun otherAccountHardLinkAndStaleDatabaseRowsBlockDeletion() = withSavedFiles { store, jobs ->
         val row = jobs.saved()
         val file = Path.of(row.files.single())

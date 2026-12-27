@@ -1059,9 +1059,14 @@ class WindowFlowTest {
                 error("Unexpected series download")
             override suspend fun retry(key: DownloadKey, expected: Download?) = error("Unexpected download")
             override suspend fun cancel(key: DownloadKey, expected: Download?) = error("Unexpected download")
-            override suspend fun forget(key: DownloadKey, expected: Download?, deleteFiles: Boolean) {
+            override suspend fun forget(key: DownloadKey, expected: Download?, deleteFiles: Boolean): DownloadFileReview? {
                 assertEquals(key, expected?.key)
-                removals.add(requireNotNull(expected) to deleteFiles)
+                val row = requireNotNull(expected)
+                if (deleteFiles && key.type == "novel") {
+                    return DownloadFileReview(row.files) { removals.add(row to true) }
+                }
+                removals.add(row to deleteFiles)
+                return null
             }
         }
         val localBook = folder.newFile("local-reader.txt").apply {
@@ -1724,6 +1729,20 @@ class WindowFlowTest {
         scene.click("删除")
         scene.preview()
         scene.click(option)
+        scene.preview()
+        scene.click("删除", textOnly = true)
+        scene.preview()
+        scene.assertVisible("核对旧下载文件")
+        scene.assertVisible(saved.last().files.single())
+        assertEquals(listOf(saved.first() to false), removals)
+        scene.click("取消")
+        scene.preview()
+        assertEquals(listOf(saved.first() to false), removals)
+        scene.click("删除")
+        scene.preview()
+        scene.click(option)
+        scene.preview()
+        scene.click("删除", textOnly = true)
         scene.preview()
         scene.click("删除", textOnly = true)
         scene.preview()

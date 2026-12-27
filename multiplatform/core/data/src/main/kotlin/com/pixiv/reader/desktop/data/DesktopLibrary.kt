@@ -843,12 +843,15 @@ class DesktopLibrary internal constructor(
 
     override suspend fun remove(key: DownloadKey) = access { transaction { removeDownload(key) } }
 
-    override suspend fun removeSaved(download: Download, cleanup: () -> Unit, active: () -> Boolean) = access {
+    override suspend fun removeSaved(
+        download: Download, cleanup: () -> Unit, legacyTarget: (Int, Path) -> Boolean,
+        confirmed: Map<Path, String>, active: () -> Boolean,
+    ) = access {
         transaction {
             update("UPDATE device.network SET id=id WHERE 0")
             check(active() && download.owner == owner && download.validTarget())
             check(downloads().single { it.key == download.key } == download)
-            deleteSavedFiles(directory, download, active)
+            deleteSavedFiles(directory, download, legacyTarget, confirmed, active)
             check(active())
             cleanup()
             check(active())

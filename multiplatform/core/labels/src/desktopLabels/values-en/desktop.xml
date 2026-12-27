@@ -64,6 +64,8 @@
     <string name="desktop_register">Allow the browser to return to the app</string>
     <string name="desktop_registered">Browser callback enabled</string>
     <string name="desktop_remove_download">Remove the download record and keep the saved files.</string>
+    <string name="desktop_review_download">Review older downloads</string>
+    <string name="desktop_review_download_message">This older record cannot verify whether the files have been replaced. Check the paths below before deleting these files and the download record.</string>
     <string name="desktop_replies">View replies</string>
     <string name="desktop_return_login">Return to sign-in</string>
     <string name="desktop_reverse_invalid_key">Check your SauceNAO API key</string>

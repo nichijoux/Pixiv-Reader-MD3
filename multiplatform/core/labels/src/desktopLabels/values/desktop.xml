@@ -64,6 +64,8 @@
     <string name="desktop_register">允许浏览器返回应用</string>
     <string name="desktop_registered">已启用浏览器回调</string>
     <string name="desktop_remove_download">移除下载记录，保留已保存的文件。</string>
+    <string name="desktop_review_download">核对旧下载文件</string>
+    <string name="desktop_review_download_message">旧记录无法验证文件是否已被替换。请核对以下路径，确认要删除这些文件及下载记录。</string>
     <string name="desktop_replies">查看回复</string>
     <string name="desktop_return_login">返回登录</string>
     <string name="desktop_reverse_invalid_key">请检查 SauceNAO API Key</string>

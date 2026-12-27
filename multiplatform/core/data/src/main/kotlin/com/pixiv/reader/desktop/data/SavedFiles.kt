@@ -3,6 +3,7 @@ package com.pixiv.reader.desktop.data
 import com.google.gson.JsonParser
 import com.pixiv.reader.shared.Download
 import com.pixiv.reader.shared.DownloadKey
+import com.pixiv.reader.shared.UnverifiedFiles
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -52,7 +53,10 @@ private fun Connection.references(exclude: Download?): Set<Path> = buildSet {
 private fun Path.sameFile(other: Path) =
     this == other || !Files.notExists(other) && Files.isSameFile(this, other)
 
-internal fun Connection.deleteSavedFiles(directory: Path, row: Download, active: () -> Boolean) {
+internal fun Connection.deleteSavedFiles(
+    directory: Path, row: Download, legacyTarget: (Int, Path) -> Boolean,
+    confirmed: Map<Path, String>, active: () -> Boolean,
+) {
     val references = references(row).toMutableSet()
     Files.newDirectoryStream(directory.parent).use { accounts ->
         for (account in accounts) {
@@ -76,6 +80,9 @@ internal fun Connection.deleteSavedFiles(directory: Path, row: Download, active:
         key.type, key.id, key.format, key.scope, row.owner) {
         it.getInt(1) to Triple(it.getString(2), Path.of(it.getString(3)), it.getString(4))
     }.toMap()
+    // 先收集整批旧文件，等待确认时不持有事务，也不提前删除有凭据的页。
+    val pending = mutableMapOf<Path, String>()
+    val targets = mutableMapOf<Path, String>()
     for ((index, name) in row.files.withIndex()) {
         if (name.isBlank()) continue
         val file = Path.of(name)
@@ -83,9 +90,24 @@ internal fun Connection.deleteSavedFiles(directory: Path, row: Download, active:
         if (Files.notExists(file, NOFOLLOW_LINKS)) continue
         check(file.attributes().isRegularFile && file.toRealPath() == file)
         if (references.any(file::sameFile)) continue
-        // 旧记录无凭据，或预登记后尚未移动成功，均不能仅靠同名路径删除。
-        val (saved, part, fingerprint) = checkNotNull(proofs[index])
-        check(saved == name && Files.notExists(part, NOFOLLOW_LINKS))
+        check(file !in targets && file !in pending)
+        // 已登记的文件始终使用发布时的凭据，不能以人工确认绕过替换检测。
+        val proof = proofs[index]
+        if (proof != null) {
+            val (saved, part, digest) = proof
+            check(saved == name && Files.notExists(part, NOFOLLOW_LINKS))
+            targets[file] = digest
+        } else {
+            check(active() && row.state == "done" && row.staging == null && legacyTarget(index, file))
+            if (confirmed.isEmpty()) {
+                pending[file] = file.fingerprint()
+            } else {
+                targets[file] = checkNotNull(confirmed[file])
+            }
+        }
+    }
+    if (pending.isNotEmpty()) throw UnverifiedFiles(pending)
+    for ((file, fingerprint) in targets) {
         check(active() && file.fingerprint() == fingerprint && active())
         Files.deleteIfExists(file)
     }

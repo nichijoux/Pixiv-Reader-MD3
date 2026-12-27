@@ -386,6 +386,8 @@ interface QueueStore {
     suspend fun remove(key: DownloadKey)
 }
 
+class DownloadFileReview(val paths: List<String>, val confirm: suspend () -> Unit)
+
 interface Downloads {
     val batches: StateFlow<List<BatchProgress>>
     suspend fun startBatch(user: AuthorInfo, options: UserBatchOptions)
@@ -397,7 +399,7 @@ interface Downloads {
     suspend fun enqueueSeries(work: Work, format: String, chapters: List<Chapter>, complete: Boolean)
     suspend fun retry(key: DownloadKey, expected: Download? = null)
     suspend fun cancel(key: DownloadKey, expected: Download? = null)
-    suspend fun forget(key: DownloadKey, expected: Download? = null, deleteFiles: Boolean = false)
+    suspend fun forget(key: DownloadKey, expected: Download? = null, deleteFiles: Boolean = false): DownloadFileReview?
 }
 
 interface PlatformActions {
