@@ -11,7 +11,6 @@ import com.pixiv.reader.feature.reader.state.ReaderProgress
 import com.pixiv.reader.feature.reader.state.buildSpreads
 import com.pixiv.reader.feature.reader.state.indexForChar
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
 
@@ -23,8 +22,7 @@ class ReaderWorkspaceTest {
         height: Int = 720,
         prefs: ReaderPrefsState = paged,
         fontScale: Float = 1f,
-        toc: Boolean = false,
-    ) = Density(2f, fontScale).readerLayout(width.dp, height.dp, prefs, toc)
+    ) = Density(2f, fontScale).readerLayout(width.dp, height.dp, prefs)
 
     @Test fun narrowLandscapeAndSplitWindowsKeepOnePageEvenWhenForced() {
         for (mode in listOf(ReaderPageMode.PAGINATE, ReaderPageMode.SIMULATION)) {
@@ -60,17 +58,22 @@ class ReaderWorkspaceTest {
         val horizontal = paged.copy(dualPageMode = ReaderDualPageMode.LANDSCAPE)
         assertEquals(1, layout(800, 1200, horizontal).columns)
         assertEquals(2, layout(1150, 850, horizontal).columns)
-        assertEquals(1, layout(1150, 850, horizontal, toc = true).columns)
+        assertTrue(layout(1150, 850, horizontal).sideTocWidth > 0.dp)
     }
 
-    @Test fun sidebarReservesRealSpaceAndFallsBackOnSmallWindows() {
-        assertFalse(layout(839, toc = true).tocDocked)
-        assertFalse(layout(900, 400, toc = true).tocDocked)
-        assertTrue(layout(840, toc = true).tocDocked)
-        assertEquals(2, layout(980).columns)
-        assertEquals(1, layout(980, toc = true).columns)
-        assertEquals(2, layout(1280, toc = true).columns)
-        assertTrue(layout(1280, prefs = ReaderPrefsState(), toc = true).tocDocked)
+    @Test fun sideOverlayNeverSubtractsFromPaperWidthAndFallsBackOnSmallWindows() {
+        assertEquals(0.dp, layout(839).sideTocWidth)
+        assertEquals(0.dp, layout(900, 400).sideTocWidth)
+        assertEquals(284.dp, layout(840, 480).sideTocWidth)
+        assertEquals(352.dp, layout(1280, prefs = ReaderPrefsState()).sideTocWidth)
+        for (mode in listOf(ReaderPageMode.PAGINATE, ReaderPageMode.SIMULATION)) {
+            for (width in listOf(840, 980, 1280)) {
+                val window = layout(width, prefs = paged.copy(pageMode = mode))
+                assertTrue(window.sideTocWidth > 0.dp)
+                assertEquals(2, window.columns)
+                assertEquals(1520.dp, window.maxPaperWidth)
+            }
+        }
     }
 
     @Test fun reflowAcrossLastSpreadDoesNotWriteProgressOrLoseTheOriginalCharacter() {
@@ -80,9 +83,9 @@ class ReaderWorkspaceTest {
         val anchor = ReaderAnchor(progress.restoreOffset)
         val writes = mutableListOf<Int>()
         val closed = layout(980)
-        val docked = layout(980, toc = true)
+        val wide = layout(1150, 850, paged.copy(dualPageMode = ReaderDualPageMode.LANDSCAPE))
         repeat(3) {
-            for (window in listOf(closed, docked, layout(540, 320), layout(980))) {
+            for (window in listOf(closed, wide, layout(540, 320), layout(980))) {
                 val size = if (window.columns == 1) 350 else 220
                 val pages = (0 until 1000 step size).map {
                     ReaderPage(it, minOf(it + size, 1000), emptyList())

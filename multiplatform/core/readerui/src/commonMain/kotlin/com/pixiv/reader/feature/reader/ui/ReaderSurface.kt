@@ -143,14 +143,14 @@ fun ReaderSurface(
     BackHandler(enabled = activePanel != null) { closePanel() }
     BackHandler(enabled = translation.enabled && activePanel == null) { translationSession.stop() }
 
-    val tocPanel: @Composable (Boolean, Boolean) -> Unit = { enabled, docked ->
+    val tocPanel: @Composable (Boolean, Boolean) -> Unit = { enabled, sidePanel ->
         ReaderTocPanel(
             toc = toc,
             tocLoading = tocLoading,
             currentIndex = tocIndex,
             themeColors = themeColors,
             enabled = enabled,
-            docked = docked,
+            sidePanel = sidePanel,
             onJumpToChar = { jumpToChar = it },
             onOpenNovel = { id -> toc.firstOrNull { it.novelId == id }?.let { onOpenChapter(it, false) } },
             onClose = closePanel,
@@ -159,8 +159,9 @@ fun ReaderSurface(
 
     ReaderWorkspace(
         prefs = prefs,
-        tocOpen = activePanel == ReaderPanel.TOC && (toc.size > 1 || keyboardWindow),
-        toc = { tocPanel(true, true) },
+        tocOpen = activePanel == ReaderPanel.TOC,
+        onDismissToc = closePanel,
+        toc = { enabled -> tocPanel(enabled, true) },
         modifier = Modifier
             .fillMaxSize()
             .background(themeColors.background)
@@ -183,7 +184,7 @@ fun ReaderSurface(
                         }
                         true
                     }
-                    confirmClearFont || activePanel == ReaderPanel.SEARCH -> false
+                    confirmClearFont || activePanel == ReaderPanel.SEARCH || activePanel == ReaderPanel.TOC -> false
                     event.key == Key.DirectionRight || event.key == Key.PageDown || event.key == Key.Spacebar -> turn(1)
                     event.key == Key.DirectionLeft || event.key == Key.PageUp -> turn(-1)
                     keyboardWindow && (event.key == Key.Menu || event.key == Key.Enter) -> {
@@ -200,15 +201,13 @@ fun ReaderSurface(
             }
             .focusRequester(readerFocus)
             .focusable(),
-    ) { layout ->
-        val controlsVisible = barsVisible && !layout.tocDocked
+    ) { layout, sideTocVisible ->
+        val controlsVisible = barsVisible && !sideTocVisible
         val gestures = readerGestureInput(prefs, controlsVisible, session::fontSize, session::brightness)
-        val toggleBars: () -> Unit = {
-            if (layout.tocDocked) closePanel() else setBarsVisible(!barsVisible)
-        }
+        val toggleBars: () -> Unit = { setBarsVisible(!barsVisible) }
         VolumeKeyPaging(
             prefs.volumeKeyPaging && prefs.pageMode != ReaderPageMode.SCROLL &&
-                (activePanel == null || layout.tocDocked) && !confirmClearFont && !confirmingTranslation,
+                activePanel == null && !confirmClearFont && !confirmingTranslation,
         ) { forward -> if (forward) paper.nextPage() else paper.previousPage() }
 
         ReaderDocument(
@@ -291,7 +290,7 @@ fun ReaderSurface(
                 pageMode = prefs.pageMode,
                 percentage = percentage,
                 documentLength = document?.textLength,
-                activePanel = activePanel.takeUnless { layout.tocDocked },
+                activePanel = activePanel.takeUnless { sideTocVisible },
                 onTogglePanel = togglePanel,
                 onJump = { jumpToChar = it },
                 canPrevChapter = toc.adjacentChapter(tocIndex, -1) != null,

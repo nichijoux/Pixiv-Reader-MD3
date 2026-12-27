@@ -55,12 +55,12 @@ fun ReaderTocPanel(
     currentIndex: Int,
     themeColors: ReaderThemeColors,
     enabled: Boolean,
-    docked: Boolean,
+    sidePanel: Boolean,
     onJumpToChar: (Int) -> Unit,
     onOpenNovel: (Long) -> Unit,
     onClose: () -> Unit,
 ) {
-    ReaderPanelSurface(themeColors, if (docked) Modifier.fillMaxHeight() else Modifier) {
+    ReaderPanelSurface(themeColors, if (sidePanel) Modifier.fillMaxHeight() else Modifier) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -69,7 +69,7 @@ fun ReaderTocPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (docked) {
+                if (sidePanel) {
                     BackIconButton(onClick = onClose)
                 }
                 Text(
@@ -142,7 +142,7 @@ fun ReaderTocPanel(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxWidth().then(
-                            if (docked) Modifier.weight(1f) else Modifier.heightIn(max = 320.dp),
+                            if (sidePanel) Modifier.weight(1f) else Modifier.heightIn(max = 320.dp),
                         ),
                         contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xsPlus),
                         verticalArrangement = Arrangement.spacedBy(2.dp),

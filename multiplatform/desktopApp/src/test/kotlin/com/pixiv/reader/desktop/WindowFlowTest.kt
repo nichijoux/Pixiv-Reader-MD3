@@ -31,6 +31,7 @@ import com.pixiv.reader.app.TabletSceneData
 import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.common.config.ReaderPageMode
 import com.pixiv.reader.core.common.model.AuthorCounts
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.BatchProgress
@@ -314,6 +315,8 @@ class WindowFlowTest {
         feed: Feed,
         novels: List<Work> = paneNovels,
         seriesPage: (String?) -> Page<Work> = { Page(emptyList()) },
+        bookSource: BookSource? = null,
+        width: Int = 1280,
         check: suspend ImageComposeScene.(Library, BackStack) -> Unit,
     ) = runBlocking(Dispatchers.Swing) {
         val initial = Locale.getDefault()
@@ -350,6 +353,7 @@ class WindowFlowTest {
                 override suspend fun trending() = emptyList<Trend>()
                 override suspend fun bookmarkTags(novel: Boolean, privateOnly: Boolean) = emptyList<String>()
                 override suspend fun isUserBlocked(id: Long) = false
+                override suspend fun marker(novelId: Long): Int? = null
                 override suspend fun fetch(query: Query, cursor: String?) = when (query.feed) {
                     Feed.HOME -> Page(paneArt)
                     Feed.NOVELS -> Page(novels)
@@ -370,10 +374,10 @@ class WindowFlowTest {
             val images = object : ArtworkLoader by host.artwork {
                 override suspend fun load(url: String) = image
             }
-            val services = with(host) { AppServices(auth, store, fixtureCatalog, downloads, platform, books, images, consent) }
+            val services = with(host) { AppServices(auth, store, fixtureCatalog, downloads, platform, bookSource ?: books, images, consent) }
             val back = BackStack()
             val events = if (feed == Feed.HOME) emptyFlow() else flowOf("pixiv://fixture")
-            val scene = ImageComposeScene(1280, 800, Density(1f), coroutineContext = Dispatchers.Swing) {
+            val scene = ImageComposeScene(width, 800, Density(1f), coroutineContext = Dispatchers.Swing) {
                 ProvideTabletFonts { ReaderApp(services, back, events, false) {} }
             }
             try {
@@ -473,6 +477,74 @@ class WindowFlowTest {
             assertVisible("详情 ${rows.first().title}")
             assertVisible(rows[1].title)
             assertEquals(settled, formatted.count { it == 919 })
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun readerTocOverlaysBothPagesWithoutMovingTheText() {
+        val chapters = paneNovels.map { it.copy(seriesId = 9, title = "沿岸故事 · ${it.id}") }
+        val books = object : BookSource {
+            override suspend fun read(id: Long, source: String, conversion: Int): Book {
+                val text = (1..160).joinToString("\n\n") { "海风掠过灯塔，远处的船缓缓驶入港口。第 $it 段" }
+                return Book("沿岸故事 · $id", "Sora", MarkdownNovelParser.parse(text), 9)
+            }
+        }
+        withDetailPane(Feed.HOME, chapters, { Page(chapters) }, books, width = 980) { db, back ->
+            db.save(db.preferences.value.copy(seenTours = setOf("main", "novel", "reader")))
+            preview(frames = 16)
+            click("小说")
+            preview(frames = 16)
+            click(chapters.first().title)
+            preview(frames = 16)
+            click("开始阅读")
+            preview(frames = 25)
+            fun paper() = buildList {
+                fun visit(node: SemanticsNode) {
+                    val bounds = node.boundsInRoot
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().forEach {
+                        if (bounds.height > 0 && ("海风" in it.text || (" / " in it.text && bounds.top > 760f))) {
+                            add(it.text to bounds)
+                        }
+                    }
+                    node.children.forEach(::visit)
+                }
+                semanticsOwners.forEach { visit(it.unmergedRootSemanticsNode) }
+            }
+            tap(490f, 400f)
+            preview(frames = 16)
+            fun press(key: Key) {
+                sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+                sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+            }
+            for (mode in ReaderPageMode.entries) {
+                db.save(db.preferences.value.copy(readerMode = mode.value))
+                preview(frames = 20)
+                val before = paper()
+                assertTrue(before.any { "海风" in it.first && it.second.left < 490f })
+                assertEquals(mode != ReaderPageMode.SCROLL, before.any { "海风" in it.first && it.second.left > 490f })
+                assertTrue(before.any { " / " in it.first })
+                click("目录")
+                preview("reader-toc-${mode.name.lowercase()}", 20)
+                assertVisible(chapters[1].title)
+                assertEquals(before, paper())
+                press(Key.PageDown)
+                preview()
+                when (mode) {
+                    ReaderPageMode.SCROLL -> press(Key.Escape)
+                    ReaderPageMode.PAGINATE -> tap(900f, 420f)
+                    ReaderPageMode.SIMULATION -> assertTrue(back.back())
+                }
+                preview(frames = 18)
+                assertFalse(hasText(chapters[1].title))
+                assertEquals(before, paper())
+            }
+            click("目录")
+            preview(frames = 16)
+            click(chapters[1].title)
+            preview(frames = 24)
+            assertVisible(chapters[1].title)
+            assertFalse(hasText(chapters[2].title))
+            assertTrue(back.back())
         }
     }
 
