@@ -5,6 +5,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -19,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -106,6 +112,35 @@ class TabletCardRenderTest {
             assertTrue(node(title).boundsInRoot.height > 28f)
             assertTrue(node("+3").boundsInRoot.top > node("Alice").boundsInRoot.bottom)
             assertTrue(node("+1").boundsInRoot.left > 220f)
+
+            var time = System.nanoTime()
+            fun moveMouse(point: Offset) = with(scene) {
+                sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
+                repeat(3) {
+                    render(time).close()
+                    time += 100_000_000L
+                }
+                render(time).use { it.toComposeImageBitmap().toPixelMap() }
+            }
+            val idle = moveMouse(Offset.Zero)
+            for (label in listOf(novel.title, "Selected")) {
+                val card = generateSequence(node(label)) { it.parent }
+                    .first { SemanticsActions.OnClick in it.config }.boundsInRoot
+                val hovered = moveMouse(card.center)
+                // 在上沿留白处确认悬停生效，同时检查圆角外的四个像素不被染色。
+                val x = card.center.x.toInt()
+                val y = card.top.toInt() + 3
+                assertNotEquals("$label 悬停反馈未显示", idle[x, y], hovered[x, y])
+                for (cx in listOf(card.left.toInt() + 1, card.right.toInt() - 2)) {
+                    for (cy in listOf(card.top.toInt() + 1, card.bottom.toInt() - 2)) {
+                        assertEquals("$label ($cx, $cy)", idle[cx, cy], hovered[cx, cy])
+                    }
+                }
+                val exited = moveMouse(Offset.Zero)
+                assertEquals("$label 移出后仍有悬停反馈", idle[x, y], exited[x, y])
+            }
+            assertEquals("", event)
+            tap(novel.title, "novel")
             tap("Alice", "author")
             tap("#cloud", "novel:cloud")
             tap("Selected", "select")

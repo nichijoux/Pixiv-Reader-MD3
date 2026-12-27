@@ -90,7 +90,7 @@ fun NovelCardLayout(
         color = Color.White,
     )
 
-    // 共享 interactionSource：pressScale 须与 combinedClickable 共用 source 才能收到 pressed 态
+    // 手势留在整张卡片上，悬停和按压反馈放在 Card 内部绘制，复用圆角裁剪。
     val cardInteraction = remember { MutableInteractionSource() }
     Card(
         modifier = modifier
@@ -99,7 +99,7 @@ fun NovelCardLayout(
             .then(detailSelection)
             .combinedClickable(
                 interactionSource = cardInteraction,
-                indication = LocalIndication.current,
+                indication = null,
                 onClick = if (selectionMode) {
                     { onToggleSelect?.invoke(); Unit }
                 } else {
@@ -122,7 +122,7 @@ fun NovelCardLayout(
         ),
         shape = AppShapes.large,
     ) {
-        Box {
+        Box(Modifier.indication(cardInteraction, LocalIndication.current)) {
             Column(
                 modifier = Modifier
                     .padding(Spacing.mdPlus)
