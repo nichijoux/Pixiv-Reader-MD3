@@ -32,6 +32,7 @@ import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
 import com.pixiv.reader.core.common.config.ReaderPageMode
+import com.pixiv.reader.core.common.config.ThumbImageQuality
 import com.pixiv.reader.core.common.model.AuthorCounts
 import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.BatchProgress
@@ -68,6 +69,7 @@ import com.pixiv.reader.shared.resources.me_thumb_quality_large
 import com.pixiv.reader.shared.resources.me_thumb_quality_medium
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -306,7 +308,13 @@ class WindowFlowTest {
         }
     }
 
-    private val paneArt = works.take(3).map { if (it.id == 2L) it.copy(favorites = 919) else it }
+    private val paneArt = works.take(3).map {
+        when (it.id) {
+            1L -> it.copy(cover = "medium")
+            2L -> it.copy(favorites = 919)
+            else -> it
+        }
+    }
     private val paneNovels = paneArt.map { it.copy(kind = Kind.NOVEL, title = "小说样例 ${it.id}") }
     private val storedReads = mutableListOf<String?>()
     private val formatted = mutableListOf<Int>()
@@ -317,6 +325,8 @@ class WindowFlowTest {
         seriesPage: (String?) -> Page<Work> = { Page(emptyList()) },
         bookSource: BookSource? = null,
         width: Int = 1280,
+        fetchDetail: suspend (Work) -> Work = { it.copy(title = "详情 ${it.title}") },
+        loadImage: (suspend (String) -> ImageBitmap)? = null,
         check: suspend ImageComposeScene.(Library, BackStack) -> Unit,
     ) = runBlocking(Dispatchers.Swing) {
         val initial = Locale.getDefault()
@@ -360,7 +370,7 @@ class WindowFlowTest {
                     Feed.SERIES -> seriesPage(cursor)
                     else -> Page(emptyList())
                 }
-                override suspend fun detail(work: Work) = work.copy(title = "详情 ${work.title}")
+                override suspend fun detail(work: Work) = fetchDetail(work)
             }
             // 用各卡片的计数格式化次数检测无关重组，不依赖机器速度。
             val platform = object : PlatformActions by host.actions {
@@ -372,7 +382,7 @@ class WindowFlowTest {
             }
             val image = ImageBitmap(320, 240)
             val images = object : ArtworkLoader by host.artwork {
-                override suspend fun load(url: String) = image
+                override suspend fun load(url: String) = loadImage?.invoke(url) ?: image
             }
             val services = with(host) { AppServices(auth, store, fixtureCatalog, downloads, platform, bookSource ?: books, images, consent) }
             val back = BackStack()
@@ -477,6 +487,94 @@ class WindowFlowTest {
             assertVisible("详情 ${rows.first().title}")
             assertVisible(rows[1].title)
             assertEquals(settled, formatted.count { it == 919 })
+        }
+    }
+
+    @Test fun detailKeepsThePreviewUntilTheFullImageIsReady() {
+        val details = CompletableDeferred<Unit>()
+        val full = CompletableDeferred<Unit>()
+        val loads = mutableListOf<String>()
+        val row = paneArt.first()
+        val thumbnail = previewCover(SampleArt.drawable.preview_illust_dawn, row.height)
+        val original = previewCover(SampleArt.drawable.preview_illust_starlight, row.height)
+        withDetailPane(Feed.HOME, fetchDetail = {
+            details.await()
+            it.copy(title = "详情 ${it.title}", pages = listOf("full", "second"))
+        }, loadImage = { url ->
+            loads.add(url)
+            // 重建预览时让重新解码也经过异步等待，避免内存命中掩盖空白帧。
+            if (details.isCompleted && url == row.cover) full.await()
+            if (url == "full") {
+                full.await()
+                original
+            } else thumbnail
+        }) { _, _ ->
+            preview(frames = 16)
+            click(row.title)
+            preview(frames = 20)
+            fun pixel() = render(System.nanoTime()).use { it.toComposeImageBitmap().toPixelMap()[1080, 170] }
+            val before = pixel()
+            loads.clear()
+            details.complete(Unit)
+            repeat(12) { frame ->
+                preview(frames = 1)
+                assertEquals("详情回填第 ${frame + 1} 帧", before, pixel())
+            }
+            assertVisible("详情 ${row.title}")
+            assertEquals("重复加载预览图 $loads", 0, loads.count { it == row.cover })
+            assertEquals(1, loads.count { it == "full" })
+            full.complete(Unit)
+            preview()
+            assertNotEquals(before, pixel())
+            assertEquals(1, loads.count { it == "full" })
+        }
+    }
+
+    @Test fun detailKeepsIdenticalCoverAndRetriesOnlyTheFailedPage() {
+        val details = CompletableDeferred<Unit>()
+        val loads = mutableListOf<String>()
+        val row = paneArt.first()
+        val image = previewCover(SampleArt.drawable.preview_illust_dawn, row.height)
+        withDetailPane(Feed.HOME, fetchDetail = {
+            details.await()
+            it.copy(pages = listOf(it.pages.first(), "second"))
+        }, loadImage = { url ->
+            loads.add(url)
+            if (url == "second" && loads.count { it == url } == 1) error("模拟第二页首次加载失败")
+            image
+        }) { db, _ ->
+            db.save(db.preferences.value.copy(thumbQuality = ThumbImageQuality.LARGE.value))
+            preview(frames = 16)
+            loads.clear()
+            click(row.title)
+            preview(frames = 20)
+            assertEquals(listOf(row.pages.first()), loads)
+            loads.clear()
+            details.complete(Unit)
+            preview(frames = 16)
+            assertVisible("1 / 2")
+            assertFalse(hasText("加载失败，重试"))
+            assertEquals(listOf("second"), loads)
+            suspend fun swipe(from: Float, to: Float) {
+                sendPointerEvent(PointerEventType.Press, Offset(from, 170f), type = PointerType.Touch)
+                repeat(8) { step ->
+                    val x = from + (to - from) * (step + 1) / 8
+                    sendPointerEvent(PointerEventType.Move, Offset(x, 170f), type = PointerType.Touch)
+                    preview(frames = 1)
+                }
+                sendPointerEvent(PointerEventType.Release, Offset(to, 170f), type = PointerType.Touch)
+                preview(frames = 20)
+            }
+            swipe(1230f, 920f)
+            assertVisible("2 / 2")
+            assertVisible("加载失败，重试")
+            assertEquals(listOf("second"), loads)
+            click("加载失败，重试")
+            preview()
+            assertFalse(hasText("加载失败，重试"))
+            swipe(920f, 1230f)
+            assertVisible("1 / 2")
+            assertEquals(listOf("second", "second"), loads)
         }
     }
 

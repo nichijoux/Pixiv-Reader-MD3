@@ -131,7 +131,7 @@ class WorkCards<T, P>(
     val characters: (Int) -> String,
     private val browse: ((List<T>, Long) -> Unit)? = null,
     private val imageTag: ((String) -> Unit)? = null,
-    private val coverUrl: (Work) -> String? = Work::cover,
+    val coverUrl: (Work) -> String? = Work::cover,
     private val blocked: (Work, Boolean) -> Boolean? = { _, _ -> null },
     private val animation: ((T) -> (@Composable BoxScope.(Int) -> Unit)?)? = null,
     private val context: @Composable Modifier.(open: () -> Unit) -> Modifier = { this },

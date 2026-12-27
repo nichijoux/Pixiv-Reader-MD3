@@ -4,18 +4,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import com.pixiv.reader.core.common.config.coverAspectRatio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -80,28 +79,24 @@ fun ArtworkPager(
     val placeholderRatio = seed?.aspectRatio ?: fallbackRatio ?: 1.5f
     val currentPage = pagerState.currentPage
 
-    val page0PreviewUrl = placeholderUrl?.takeIf { it.isNotBlank() }
-        ?: seed?.coverUrl?.takeIf { it.isNotBlank() }
-    var page0PreviewLoaded by remember(page0PreviewUrl) { mutableStateOf(false) }
-    val hasSeedPreview = !seed?.coverUrl.isNullOrBlank()
-    val hasVisiblePreview = currentPage == 0 && (page0PreviewLoaded || hasSeedPreview)
-
+    val previewUrl = seed?.coverUrl?.takeIf(String::isNotBlank) ?: placeholderUrl?.takeIf(String::isNotBlank)
+    val preview = previewUrl?.let { ImagePageId(illustId, 0, it) }
     val current = pages.getOrNull(currentPage)
     val measurements = remember(illustId) { PageMeasurements() }
+    val states = remember(illustId) { mutableStateMapOf<ImagePageId, PageImageState>() }
     val identity = ImagePageId(illustId, currentPage, pageImageUrl(current))
-    // 内存命中可同步回调，切页时也要同步换掉旧状态。
-    var imageState by remember(identity) { mutableStateOf<PageImageState>(PageImageState.Loading) }
-    var retryKey by remember(identity) { mutableIntStateOf(0) }
-    fun retry() {
-        imageState = PageImageState.Loading
-        retryKey++
+    val imageState = states[identity] ?: PageImageState.Loading
+    val hasVisiblePreview = currentPage == 0 && preview != null && when (states[preview]) {
+        PageImageState.Loaded -> true
+        PageImageState.Failed -> false
+        else -> seed != null
     }
 
     val webRatio = current?.let { coverAspectRatio(it.width, it.height) }
     val effectiveRatio = if (placeholderOnly) {
         placeholderRatio
     } else {
-        measurements.ratio(identity, webRatio, fallbackRatio ?: 1.5f)
+        measurements.ratio(identity, webRatio, fallbackRatio ?: placeholderRatio)
     }
     // 整页大图未就绪前维持 surface 底色避免 Hero 接棒与加载期闪黑边，就绪后切黑底压 letterbox
     val containerColor = if (placeholderOnly || imageState is PageImageState.Loading) {
@@ -111,16 +106,20 @@ fun ArtworkPager(
     }
 
     @Composable
-    fun PageImage(url: String?, loaded: (Int, Int) -> Unit, failed: () -> Unit) {
-        PixivImage(
-            url, imageDescription, Modifier.fillMaxSize(), ContentScale.Fit,
-            transparent = true, onLoaded = loaded, onFailed = failed,
-        )
-    }
-
-    @Composable
-    fun PreviewUnderlay() {
-        if (page0PreviewUrl != null) PageImage(page0PreviewUrl, { _, _ -> page0PreviewLoaded = true }, {})
+    fun PageImage(id: ImagePageId, attempt: Int) {
+        // 邻页预加载和当前页共用结果，离开翻页缓存后才清理该图的状态。
+        DisposableEffect(id) { onDispose { states.remove(id) } }
+        key(id, attempt) {
+            PixivImage(
+                id.source, if (id.index == currentPage) imageDescription else null, Modifier.fillMaxSize(), ContentScale.Fit,
+                transparent = true,
+                onLoaded = { width, height ->
+                    measurements.record(id, width, height)
+                    states[id] = PageImageState.Loaded
+                },
+                onFailed = { states[id] = PageImageState.Failed },
+            )
+        }
     }
 
     IllustPagerFrame(
@@ -137,32 +136,24 @@ fun ArtworkPager(
         onDoubleTapFavorite = onDoubleTapFavorite,
         pagerModifier = gestures,
         heroModifier = Modifier.heroBoundsModifier(illustCoverKey(illustId)),
-        placeholder = { PreviewUnderlay() },
     ) { index, pagerMaxWidth ->
-        val p = pages.getOrNull(index) ?: return@IllustPagerFrame
-        val targetUrl = pageImageUrl(p)
-        if (index == currentPage) {
-            Box {
-                // 仅在首图升级清晰度时垫底，同一地址只挂载一层图片。
-                if (index == 0 && page0PreviewUrl != targetUrl) PreviewUnderlay()
-                key(identity, retryKey) {
-                    PageImage(targetUrl, { width, height ->
-                        measurements.record(identity, width, height)
-                        imageState = PageImageState.Loaded
-                    }, { imageState = PageImageState.Failed })
-                }
-                if (imageState is PageImageState.Failed && animation == null) {
-                    ViewerRetry(onRetry = ::retry, overlayLabel = strings.loadRetry)
-                }
-                if (index == 0 && animation != null) animation(pagerMaxWidth)
+        val target = pages.getOrNull(index)?.let { ImagePageId(illustId, index, pageImageUrl(it)) }
+        var attempt by remember(target) { mutableIntStateOf(0) }
+        Box {
+            // 相同地址沿用首帧图片。升级清晰度时，真图就绪后再移除底图，避免透明区域透出缩略图。
+            if (index == 0 && preview != null &&
+                (target == null || target == preview || states[target] != PageImageState.Loaded)
+            ) {
+                PageImage(preview, if (target == preview) attempt else 0)
             }
-        } else {
-            PixivImage(
-                url = targetUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-            )
+            if (target != null && target != preview) PageImage(target, attempt)
+            if (index == currentPage && target != null && imageState == PageImageState.Failed && animation == null) {
+                ViewerRetry(onRetry = {
+                    states.remove(target)
+                    attempt++
+                }, overlayLabel = strings.loadRetry)
+            }
+            if (index == 0 && currentPage == 0 && animation != null) animation(pagerMaxWidth)
         }
     }
 }

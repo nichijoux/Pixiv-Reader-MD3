@@ -80,7 +80,6 @@ fun IllustPagerFrame(
     onDoubleTapFavorite: (() -> Unit)?,
     heroModifier: Modifier = Modifier,
     pagerModifier: Modifier = Modifier,
-    placeholder: @Composable () -> Unit,
     page: @Composable (index: Int, maxWidth: Dp) -> Unit,
 ) {
     val pageCount = pager.pageCount
@@ -150,15 +149,16 @@ fun IllustPagerFrame(
                     },
                 ),
         ) {
-            // 种子与已加载内容只挂一次 Hero，避免切换时重复播放封面过渡。
-            if (placeholderOnly) {
-                placeholder()
-            } else if (pageCount > 0) {
+            // 预览也放在第一页，详情回填时保留已解码的图片和正在进行的请求。
+            if (pageCount > 0) {
                 HorizontalPager(
                     state = pager,
                     beyondViewportPageCount = 1,
+                    userScrollEnabled = !placeholderOnly,
                     modifier = pagerModifier.fillMaxSize(),
                 ) { index -> page(index, pagerMaxWidth) }
+            }
+            if (!placeholderOnly && pageCount > 0) {
                 if (showLoading) {
                     Box(
                         modifier = Modifier.fillMaxSize(),

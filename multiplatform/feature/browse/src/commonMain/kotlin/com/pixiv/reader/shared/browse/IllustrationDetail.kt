@@ -32,7 +32,7 @@ internal fun IllustrationDetail(
     val page by related.state.collectAsState()
     val menu = requireNotNull(LocalCards.current).menu
     val seed = remember(work.key) {
-        previewSeed(work.cover ?: work.pages.firstOrNull(), work.width, work.height, work.title, work.creator.name)
+        previewSeed(cards.coverUrl(work), work.width, work.height, work.title, work.creator.name)
     }
     fun download(format: UgoiraExportFormat) = app.downloadImage(work, format = format)
     IllustDetailPage(
