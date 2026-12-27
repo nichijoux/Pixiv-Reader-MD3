@@ -36,7 +36,6 @@ import com.pixiv.reader.core.ui.component.layout.detailPaneBackAction
 import com.pixiv.reader.core.ui.theme.SettingAccentOrange
 import com.pixiv.reader.feature.user.state.HistoryFilter
 import com.pixiv.reader.feature.user.state.StoredItems
-import com.pixiv.reader.feature.user.state.awaitRemovalOf
 import kotlinx.coroutines.flow.StateFlow
 import com.pixiv.reader.core.ui.component.layout.TopBarClearButton
 import com.pixiv.reader.shared.resources.*
@@ -71,7 +70,7 @@ fun <T : WorkEntry, D : Any> StoredWorkLayout(
     LaunchedEffect(page, selected) {
         if (selected == null) return@LaunchedEffect
         val id = selectedId(selected) ?: return@LaunchedEffect
-        page.awaitRemovalOf(id) { it.work.id }
+        items.awaitRemoval(active, id)
         if (pane.selected === selected) pane.close()
     }
     val back = detailPaneBackAction(selected, cards.pages.back)

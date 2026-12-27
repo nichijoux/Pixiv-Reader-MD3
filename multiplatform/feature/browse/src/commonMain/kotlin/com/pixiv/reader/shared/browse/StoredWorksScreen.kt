@@ -2,11 +2,13 @@ package com.pixiv.reader.shared.browse
 
 import com.pixiv.reader.core.ui.component.actions.LocalFeedFilter
 import com.pixiv.reader.feature.user.state.StoredItems
+import com.pixiv.reader.core.common.model.optional
 import com.pixiv.reader.core.common.model.selectState
 import androidx.compose.runtime.*
 import com.pixiv.reader.feature.user.ui.StoredWorkLayout
 import com.pixiv.reader.shared.*
 import com.pixiv.reader.shared.design.*
+import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun StoredWorksScreen(state: BrowseState) {
@@ -25,6 +27,11 @@ internal fun StoredWorksScreen(state: BrowseState) {
                 state.results(q).controllerFor(app, q, rules).pages.state.selectState { it.items }
             },
             take = { type -> app.library.clearStored(query(type)) },
+            // 分页窗口可能只剩首屏，只有确认本地记录已删除才关闭右栏。
+            awaitStoredRemoval = { type, id ->
+                val q = query(type)
+                app.library.storedChanges(q).first { optional { app.library.containsStored(q, id) } == false }
+            },
         )
     }
     var opened by remember(state) { mutableStateOf<Work?>(null, referentialEqualityPolicy()) }

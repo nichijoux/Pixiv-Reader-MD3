@@ -30,10 +30,16 @@ class StoredItems<T : WorkEntry>(
     private val edits: LibraryEdits,
     observe: (String) -> Flow<List<T>>,
     private val take: suspend (String) -> LocalResult?,
+    private val awaitStoredRemoval: (suspend (String, Long) -> Unit)? = null,
 ) {
     val tabs = HistoryFilter.entries.filterNot { later && it == HistoryFilter.USER }
     private val items = TypedItems(scope, observe)
     fun page(tab: HistoryFilter) = items.forType(tab.targetType)
+
+    suspend fun awaitRemoval(tab: HistoryFilter, id: Long) {
+        if (awaitStoredRemoval != null) awaitStoredRemoval(tab.targetType, id)
+        else page(tab).awaitRemovalOf(id) { it.work.id }
+    }
 
     fun clear(tab: HistoryFilter) {
         val label = if (later) Res.string.read_later_cleared_count else Res.string.history_cleared_count

@@ -404,6 +404,7 @@ class WindowFlowTest {
     }
 
     @Test fun historyVisitKeepsLoadedPagesAndStillMovesRecordToTop() = checkStoredPane(Feed.HISTORY)
+    @Test fun readLaterVisitKeepsPaneUntilActualRemoval() = checkStoredPane(Feed.LATER)
 
     private suspend fun ImageComposeScene.scrollTo(index: Int) {
         fun scroll(node: SemanticsNode): Boolean {
@@ -431,7 +432,19 @@ class WindowFlowTest {
         assertVisible("本地 49")
         assertEquals(neighbors, formatted.count { it == 2049 })
         assertEquals(listOf(null, "40"), storedReads)
-        if (feed == Feed.HISTORY) {
+        if (feed == Feed.LATER) {
+            val target = works.first().copy(id = 50)
+            db.changeLater(works.first(), false)
+            preview(frames = 16)
+            assertTrue(db.isLater(target))
+            assertVisible("1 / 2")
+            db.changeLater(target, false)
+            withTimeout(5_000) {
+                while (hasText("1 / 2")) preview(frames = 1)
+            }
+            assertFalse(db.isLater(target))
+            assertFalse(hasText("1 / 2"))
+        } else {
             scrollTo(76)
             assertEquals(listOf(null, "40", "80"), storedReads)
             scrollTo(89)
