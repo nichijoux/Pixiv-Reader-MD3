@@ -386,17 +386,22 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentItemRow(
     extraContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    val userClickModifier = if (onOpenUser != null) {
-        Modifier.clickable { comment.authorId?.let(onOpenUser) }
-    } else {
-        Modifier
-    }
+    val authorId = comment.authorId
+    val openAuthor: (() -> Unit)? = if (onOpenUser != null && authorId != null && authorId > 0L) {
+        { onOpenUser(authorId) }
+    } else null
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .let { base ->
                 if (isMine && onDelete != null) {
-                    base.combinedClickable(onClick = {}, onLongClick = { showDeleteConfirm = true })
+                    // 整行只响应长按，避免悬停头像、昵称和删除按钮时整条评论也亮起。
+                    base.combinedClickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClick = {},
+                        onLongClick = { showDeleteConfirm = true },
+                    )
                 } else {
                     base
                 }
@@ -407,19 +412,28 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentItemRow(
         UserAvatar(
             name = comment.authorName,
             avatarUrl = comment.authorIcon,
-            modifier = Modifier.size(avatarSize).then(userClickModifier),
+            modifier = Modifier.size(avatarSize),
+            onClick = openAuthor,
         )
         Column(modifier = Modifier.weight(1f).padding(start = contentStartPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     text = comment.authorName ?: stringResource(Res.string.comment_anonymous_user),
                     style = nameStyle,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = userClickModifier,
+                    modifier = Modifier.weight(1f, fill = false).let { name ->
+                        if (openAuthor == null) name else name
+                            .clip(AppShapes.small)
+                            .clickable(onClick = openAuthor)
+                            .padding(horizontal = Spacing.xs, vertical = Spacing.xxs)
+                    },
                 )
-                Spacer(Modifier.weight(1f))
                 Text(
                     text = formatCommentDate(comment.postedAt),
                     style = MaterialTheme.typography.labelSmall,

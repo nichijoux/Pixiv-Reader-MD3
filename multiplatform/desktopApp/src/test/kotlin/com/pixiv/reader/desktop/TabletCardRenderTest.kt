@@ -19,6 +19,7 @@ import com.pixiv.reader.core.ui.component.actions.CardBlockGesture
 import com.pixiv.reader.core.ui.component.actions.CardMaskState
 import com.pixiv.reader.core.ui.component.card.*
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
+import com.pixiv.reader.app.AuthorComment
 import com.pixiv.reader.app.AuthorHeaders
 import java.io.File
 import java.util.Locale
@@ -67,6 +68,53 @@ class TabletCardRenderTest {
             }
         }
         assertEquals("$label 移出后仍有悬停反馈", idle[x, y], moveMouse(exit)[x, y])
+    }
+
+    @Test fun commentLinksAndSortHaveIndependentFeedback() = runBlocking(Dispatchers.Swing) {
+        val events = mutableListOf<String>()
+        val scene = ImageComposeScene(380, 210, Density(1f)) {
+            PixivReaderTheme { Surface { AuthorComment { events += it } } }
+        }
+        try {
+            repeat(3) { scene.render().close() }
+            val buttons = scene.nodes().filter { SemanticsActions.OnClick in it.config }.map { it.boundsInRoot }
+            assertEquals(4, buttons.size)
+            val (back, sort, avatar, name) = buttons
+            assertTrue(back.right < sort.left)
+            for ((label, bounds) in listOf("返回" to back, "排序" to sort, "头像" to avatar, "昵称" to name)) {
+                scene.assertRoundedHover(label, bounds)
+                scene.sendPointerEvent(PointerEventType.Press, bounds.center, type = PointerType.Mouse)
+                scene.sendPointerEvent(PointerEventType.Release, bounds.center, type = PointerType.Mouse)
+            }
+            assertEquals(listOf("back", "sort", "user:123", "user:123"), events)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun ownCommentKeepsLongPressWithoutHighlightingTheWholeRow() = runBlocking(Dispatchers.Swing) {
+        val events = mutableListOf<String>()
+        val scene = ImageComposeScene(380, 340, Density(1f)) {
+            PixivReaderTheme(darkTheme = true) { Surface { AuthorComment(isMine = true) { events += it } } }
+        }
+        try {
+            repeat(3) { scene.render().close() }
+            val nodes = scene.nodes()
+            val comment = nodes.single { SemanticsActions.OnLongClick in it.config }
+            val avatar = nodes.single { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "S" }
+            }.boundsInRoot
+            val sample = comment.boundsInRoot.center
+            val idle = scene.moveMouse(Offset.Zero)
+            val hovered = scene.moveMouse(avatar.center)
+            assertEquals(idle[sample.x.toInt(), sample.y.toInt()], hovered[sample.x.toInt(), sample.y.toInt()])
+            assertTrue(comment.config[SemanticsActions.OnLongClick].action!!())
+            repeat(3) { scene.render().close() }
+            assertTrue(scene.nodes().any { SemanticsProperties.IsDialog in it.config })
+            assertTrue(events.isEmpty())
+        } finally {
+            scene.close()
+        }
     }
 
     @Test fun creatorHoverReturnsAfterLeavingFollow() = runBlocking(Dispatchers.Swing) {

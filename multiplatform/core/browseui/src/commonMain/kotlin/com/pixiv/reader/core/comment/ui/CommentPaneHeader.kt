@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.comment.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,10 +23,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.comment.state.CommentSortOrder
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.design.TabletText as Text
@@ -66,28 +68,34 @@ private fun CommentPaneHeader(
     onToggle: () -> Unit,
     onBackToDetail: () -> Unit,
 ) {
-    // 顶部返回条：切回详情
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onBackToDetail)
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            .padding(start = Spacing.xs, end = Spacing.md, top = Spacing.sm, bottom = Spacing.sm),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(Sizes.s20),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = stringResource(Res.string.core_comment_back_to_detail),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.weight(1f))
-        // IconButton 自行消费点击，不会穿透到整行的返回点击
+        Row(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .clip(AppShapes.pill)
+                .clickable(onClick = onBackToDetail)
+                .padding(horizontal = Spacing.sm, vertical = Spacing.smPlus),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(Sizes.s20),
+            )
+            Spacer(Modifier.width(Spacing.xsPlus))
+            Text(
+                text = stringResource(Res.string.core_comment_back_to_detail),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         CommentSortButton(
             sortOrder = sortOrder,
             onToggle = onToggle,

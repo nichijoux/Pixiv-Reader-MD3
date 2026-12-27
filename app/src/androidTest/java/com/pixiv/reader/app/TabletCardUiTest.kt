@@ -80,13 +80,14 @@ class TabletCardUiTest {
                         Surface(Modifier.width(width.dp)) {
                             Column {
                                 AuthorHeaders("Alice") { events += it }
+                                AuthorComment(isMine = dark) { events += it }
                             }
                         }
                     }
                 }
             }
         }
-        for (name in listOf("Alice", "Bob", "Cora")) {
+        for (name in listOf("Alice", "Bob", "Cora", "S", "Sora")) {
             val link = compose.onNodeWithText(name).assertIsDisplayed()
             fun snapshot() = link.captureToImage().asAndroidBitmap()
             val idle = snapshot()
@@ -122,7 +123,7 @@ class TabletCardUiTest {
             link.performKeyInput { pressKey(Key.Enter) }
         }
         compose.runOnIdle {
-            assertEquals(listOf("user:7", "series", "user:8").flatMap { listOf(it, it) }, events)
+            assertEquals(listOf("user:7", "series", "user:8", "user:123", "user:123").flatMap { listOf(it, it) }, events)
         }
     }
 

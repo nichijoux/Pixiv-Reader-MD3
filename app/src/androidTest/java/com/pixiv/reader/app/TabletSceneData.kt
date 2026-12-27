@@ -2,6 +2,10 @@ package com.pixiv.reader.app
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import com.pixiv.reader.core.comment.state.CommentSortOrder
+import com.pixiv.reader.core.comment.ui.CommentFields
+import com.pixiv.reader.core.comment.ui.CommentListContent
+import com.pixiv.reader.core.comment.ui.CommentPage
 import com.pixiv.reader.core.ui.component.card.CardAuthor
 import com.pixiv.reader.core.ui.component.detail.IllustInfoLayout
 import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
@@ -52,6 +56,36 @@ internal fun AuthorHeaders(author: String, event: (String) -> Unit) {
             strings = defaultIllustDetailStrings(), onOpenUser = { event("user:$it") }, onSearchTag = {},
             isAuthorFollowed = false, isAuthorFollowing = false, onToggleFollowAuthor = { event("follow") },
             paneActions = emptyList(), caption = {},
+        )
+    }
+}
+
+private object SampleComments : CommentFields<String, Long> {
+    override val String.commentId get() = 1L
+    override val String.authorId get() = TabletSceneData.AUTHOR_ID
+    override val String.authorName get() = TabletSceneData.AUTHOR
+    override val String.authorIcon get() = null
+    override val String.hasReplies get() = false
+    override val String.bodyText get() = this
+    override val String.postedAt get() = "2026-11-30"
+    override val String.parentName get() = null
+    override val String.stampUrl get() = null
+    override val Long.pickerId get() = this
+    override val Long.pickerUrl get() = null
+}
+
+@Composable
+internal fun AuthorComment(isMine: Boolean = false, event: (String) -> Unit) {
+    CommentPage(CommentSortOrder.NEWEST_FIRST, { event("sort") }, { event("back") }) { modifier ->
+        SampleComments.CommentListContent(
+            comments = listOf(TabletSceneData.CAPTION), rawCommentCount = 1, isLoading = false, isLoadingMore = false,
+            hasMore = false, error = null, replies = emptyMap(), repliesLoading = emptySet(), repliesFailed = emptySet(),
+            expandedReplies = emptySet(), draft = "", replyTarget = null, stamps = emptyList(), emptyText = "",
+            onLoadComments = {}, onLoadMoreComments = {}, onOpenUser = { event("user:$it") }, onReply = { _, _ -> },
+            onLoadReplies = {}, onRetryReplies = {}, onToggleRepliesExpanded = {}, onDraftChange = {}, onPost = {},
+            ownUid = if (isMine) TabletSceneData.AUTHOR_ID else 0L,
+            onDeleteComment = { event("delete:$it") },
+            onStampPick = {}, modifier = modifier, readOnly = true,
         )
     }
 }
