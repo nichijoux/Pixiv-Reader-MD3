@@ -22,15 +22,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -54,6 +64,67 @@ class TabletCardUiTest {
 
     @Test fun lightCards() = cards(false)
     @Test fun darkCards() = cards(true)
+
+    @Test fun phoneAuthorFeedback() = authorFeedback(360, false)
+    @Test fun tabletAuthorFeedback() = authorFeedback(760, true)
+
+    private fun authorFeedback(width: Int, dark: Boolean) {
+        val events = mutableListOf<String>()
+        lateinit var inputMode: InputModeManager
+        compose.setContent {
+            inputMode = LocalInputModeManager.current
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val scale = minOf(1f, constraints.maxWidth / width.toFloat(), constraints.maxHeight / 800f)
+                CompositionLocalProvider(LocalDensity provides Density(scale)) {
+                    PixivReaderTheme(darkTheme = dark, dynamicColor = false) {
+                        Surface(Modifier.width(width.dp)) {
+                            Column {
+                                AuthorHeaders("Alice") { events += it }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (name in listOf("Alice", "Bob", "Cora")) {
+            val link = compose.onNodeWithText(name).assertIsDisplayed()
+            fun snapshot() = link.captureToImage().asAndroidBitmap()
+            val idle = snapshot()
+            val x = idle.width / 2
+            val y = idle.height / 5
+            fun checkRounded(input: String) {
+                // Android 的按压波纹由渲染线程绘制，等波纹到达采样点后再检查圆角。
+                var active = idle
+                compose.waitUntil(3_000) {
+                    active = snapshot()
+                    active.getPixel(x, y) != idle.getPixel(x, y)
+                }
+                for (cx in listOf(1, idle.width - 2)) {
+                    for (cy in listOf(1, idle.height - 2)) {
+                        assertEquals("$name $input ($cx, $cy)", idle.getPixel(cx, cy), active.getPixel(cx, cy))
+                    }
+                }
+            }
+            link.performMouseInput { enter(center) }
+            checkRounded("悬停")
+            link.performMouseInput { exit() }
+            compose.waitUntil(3_000) { snapshot().getPixel(x, y) == idle.getPixel(x, y) }
+            link.performTouchInput { down(center) }
+            try {
+                checkRounded("按压")
+            } finally {
+                link.performTouchInput { up() }
+            }
+            compose.waitUntil(3_000) { snapshot().getPixel(x, y) == idle.getPixel(x, y) }
+            compose.runOnIdle { assertTrue(inputMode.requestInputMode(InputMode.Keyboard)) }
+            link.requestFocus().assertIsFocused()
+            checkRounded("焦点")
+            link.performKeyInput { pressKey(Key.Enter) }
+        }
+        compose.runOnIdle {
+            assertEquals(listOf("user:7", "series", "user:8").flatMap { listOf(it, it) }, events)
+        }
+    }
 
     @Test fun seriesUsesLocalizedLabelsAndSeparateAuthorAction() {
         val events = mutableListOf<String>()

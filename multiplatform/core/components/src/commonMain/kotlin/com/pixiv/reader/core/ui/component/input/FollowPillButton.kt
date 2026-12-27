@@ -45,6 +45,7 @@ fun FollowPillButton(
     onLongClick: (() -> Unit)? = null,
     followText: String = stringResource(Res.string.follow),
     followedText: String = stringResource(Res.string.following),
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val scheme = MaterialTheme.colorScheme
     val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
@@ -68,7 +69,6 @@ fun FollowPillButton(
     val contentColor by animateColorAsState(targetContent, animationSpec = colorSpec, label = "followFg")
     val borderColor by animateColorAsState(targetBorder, animationSpec = colorSpec, label = "followBorder")
 
-    val interactionSource = remember { MutableInteractionSource() }
     val horizontalPadding = if (compact) Spacing.md else Spacing.lg
     val verticalPadding = if (compact) 6.dp else 10.dp
     val textStyle = (if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)

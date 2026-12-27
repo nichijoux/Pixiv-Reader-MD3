@@ -312,28 +312,18 @@ fun NovelCardLayout(
                         }
                         Spacer(Modifier.weight(1f))
                         Row(
-                            modifier = Modifier
-                                .clip(AppShapes.small)
-                                .then(
-                                    if (!selectionMode) Modifier.clickable(onClick = onOpenAuthor) else Modifier,
-                                ),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            AvatarContent(
+                            AuthorLink(
                                 image = resources.image,
                                 name = novel.authorName,
                                 avatarUrl = novel.authorAvatarUrl,
-                                modifier = Modifier.size(Sizes.s28),
-                            )
-                            Text(
-                                text = novel.authorName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .padding(start = Spacing.sm)
-                                    .weight(1f),
+                                avatarSize = Sizes.s28,
+                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                onClick = if (selectionMode) null else onOpenAuthor,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                             if (!novel.publishDate.isNullOrBlank()) {
                                 Text(

@@ -71,9 +71,11 @@ internal fun checkTabletGeometry(file: File, root: SemanticsNode) {
             expect("Long illustration title on two lines", 22, 280, 176, "26,36")
             expect("Alice", 48, 323, 25)
             expect("A voyage to the sea", 352, 56, 334)
-            expect("Bob", 388, 156, 282)
+            expect("Bob", 388, 156, 25)
+            expect("2026-03-15", 670, 155, 64)
             expect("Selected", 352, 260, 342)
-            expect("Bob", 388, 364, 282)
+            expect("Bob", 388, 364, 25)
+            expect("2026-03-15", 670, 363, 64)
         }
         else -> error("没有对应的平板样例 ${file.name}")
     }

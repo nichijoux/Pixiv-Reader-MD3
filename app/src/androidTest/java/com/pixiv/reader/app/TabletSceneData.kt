@@ -1,5 +1,13 @@
 package com.pixiv.reader.app
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import com.pixiv.reader.core.ui.component.card.CardAuthor
+import com.pixiv.reader.core.ui.component.detail.IllustInfoLayout
+import com.pixiv.reader.core.ui.component.detail.defaultIllustDetailStrings
+import com.pixiv.reader.feature.novel.ui.NovelHeaderLayout
+import com.pixiv.reader.feature.novel.ui.NovelSeriesHeaderLayout
+
 /** 三个平台共用的离线输入，所有图像均取自项目内置的外观预览。 */
 internal object TabletSceneData {
     const val WIDTH = 1280
@@ -21,4 +29,29 @@ internal object TabletSceneData {
     }
 
     data class Entry(val id: Long, val title: String, val height: Int, val night: Boolean, val pages: Int)
+}
+
+@Composable
+internal fun AuthorHeaders(author: String, event: (String) -> Unit) {
+    Column {
+        NovelHeaderLayout(
+            id = 1L, title = "Book", publishDate = "2026-01-01",
+            authorId = 7L, authorName = author, avatar = null, onOpenUser = { event("user:$it") },
+            words = "42", favorites = "3", views = "8", allTags = emptyList(),
+            isAuthorFollowed = false, isAuthorFollowing = false,
+            onToggleFollowAuthor = { event("follow") }, onSearchTag = {}, caption = {},
+        )
+        NovelSeriesHeaderLayout(
+            title = "Series", parts = 2, concluded = false, totalWords = null,
+            author = CardAuthor("Bob", null), onOpenAuthor = { event("series") },
+            onToggleFollowAuthor = { event("follow") }, caption = {}, coverUrl = null, onOpenCover = {},
+        )
+        IllustInfoLayout(
+            illustId = 3L, title = "Art", authorId = 8L, authorName = "Cora", avatarUrl = null,
+            views = "12", bookmarks = "6", pageCount = 1, allTags = emptyList(),
+            strings = defaultIllustDetailStrings(), onOpenUser = { event("user:$it") }, onSearchTag = {},
+            isAuthorFollowed = false, isAuthorFollowing = false, onToggleFollowAuthor = { event("follow") },
+            paneActions = emptyList(), caption = {},
+        )
+    }
 }

@@ -25,9 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.card.CardAuthor
 import com.pixiv.reader.core.ui.component.card.SeriesBookCover
 import com.pixiv.reader.core.ui.component.card.StatusPill
-import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
-import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -120,35 +118,16 @@ fun NovelSeriesHeaderLayout(
         }
         caption()
         if (author != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.mdPlus),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UserAvatar(
-                    name = author.name,
-                    avatarUrl = author.avatarUrl,
-                    modifier = Modifier.size(Sizes.s44),
-                )
-                Text(
-                    text = author.name.orEmpty(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onOpenAuthor() }
-                        .padding(start = Spacing.md),
-                )
-                FollowPillButton(
-                    isFollowed = isAuthorFollowed,
-                    enabled = !isAuthorFollowing,
-                    onClick = onToggleFollowAuthor,
-                    compact = true,
-                )
-            }
+            NovelAuthorRow(
+                name = author.name,
+                avatar = author.avatarUrl,
+                onOpenAuthor = onOpenAuthor,
+                isFollowed = isAuthorFollowed,
+                isFollowing = isAuthorFollowing,
+                onToggleFollow = onToggleFollowAuthor,
+                compact = false,
+                modifier = Modifier.padding(top = Spacing.mdPlus),
+            )
         }
     }
 }

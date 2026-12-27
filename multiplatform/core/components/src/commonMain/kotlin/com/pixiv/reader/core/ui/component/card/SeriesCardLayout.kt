@@ -189,40 +189,34 @@ fun SeriesCardLayout(
             Spacer(Modifier.weight(1f))
             if (!data.authorName.isNullOrBlank()) {
                 Row(
-                    modifier = Modifier
-                        .clip(AppShapes.small)
-                        .clickable(onClick = onOpenAuthor),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    AvatarContent(
+                    AuthorLink(
                         image = resources.image,
                         name = data.authorName,
                         avatarUrl = data.authorAvatarUrl,
-                        modifier = Modifier.size(Sizes.s24),
-                    )
-                    Text(
-                        text = data.authorName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(start = Spacing.sm)
-                            .weight(1f),
+                        avatarSize = Sizes.s24,
+                        style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                        onClick = onOpenAuthor,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (!data.updatedAt.isNullOrBlank()) {
-                        Icon(
-                            imageVector = Icons.Filled.Update,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = data.updatedAt,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(start = Spacing.xxs),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Update,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = data.updatedAt,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.padding(start = Spacing.xxs),
+                            )
+                        }
                     }
                 }
             }

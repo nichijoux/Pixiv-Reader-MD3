@@ -6,6 +6,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -18,6 +19,7 @@ import com.pixiv.reader.core.ui.component.actions.CardBlockGesture
 import com.pixiv.reader.core.ui.component.actions.CardMaskState
 import com.pixiv.reader.core.ui.component.card.*
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
+import com.pixiv.reader.app.AuthorHeaders
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -28,12 +30,115 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 和 Android TabletCardUiTest 使用同一组无网络样例及 760 × 480 的有效内容区。 */
 @OptIn(ExperimentalComposeUiApi::class)
 class TabletCardRenderTest {
     @Test fun lightCards() = cards(false)
     @Test fun darkCards() = cards(true)
 
+    private var frameTime = System.nanoTime()
+
+    private fun ImageComposeScene.nodes(): List<SemanticsNode> = buildList {
+        fun visit(node: SemanticsNode) {
+            add(node)
+            node.children.forEach(::visit)
+        }
+        semanticsOwners.forEach { visit(it.unmergedRootSemanticsNode) }
+    }
+
+    private fun ImageComposeScene.moveMouse(point: Offset) = run {
+        sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
+        repeat(4) {
+            frameTime += 100_000_000L
+            render(frameTime).close()
+        }
+        render(frameTime).use { it.toComposeImageBitmap().toPixelMap() }
+    }
+
+    private fun ImageComposeScene.assertRoundedHover(label: String, bounds: Rect, exit: Offset = Offset.Zero) {
+        val idle = moveMouse(Offset.Zero)
+        val hovered = moveMouse(bounds.center)
+        // 在上沿留白处确认悬停生效，同时检查圆角外的四个像素不被染色。
+        val x = bounds.center.x.toInt()
+        val y = bounds.top.toInt() + 3
+        assertNotEquals("$label 悬停反馈未显示", idle[x, y], hovered[x, y])
+        for (cx in listOf(bounds.left.toInt() + 1, bounds.right.toInt() - 2)) {
+            for (cy in listOf(bounds.top.toInt() + 1, bounds.bottom.toInt() - 2)) {
+                assertEquals("$label ($cx, $cy)", idle[cx, cy], hovered[cx, cy])
+            }
+        }
+        assertEquals("$label 移出后仍有悬停反馈", idle[x, y], moveMouse(exit)[x, y])
+    }
+
+    @Test fun creatorHoverReturnsAfterLeavingFollow() = runBlocking(Dispatchers.Swing) {
+        val events = mutableListOf<String>()
+        val scene = ImageComposeScene(380, 128, Density(1f)) {
+            PixivReaderTheme {
+                Column(Modifier.padding(12.dp)) {
+                    CreatorProfileLayout(CreatorProfile(1L, "Sora", null), false, { events += "follow" }, { events += "profile" })
+                }
+            }
+        }
+        try {
+            repeat(3) { scene.render().close() }
+            val (card, follow) = scene.nodes().filter { SemanticsActions.OnClick in it.config }.map { it.boundsInRoot }
+            val x = card.center.x.toInt()
+            val y = card.top.toInt() + 5
+            val idle = scene.moveMouse(Offset.Zero)
+            val active = scene.moveMouse(card.center)
+            assertNotEquals(idle[x, y], active[x, y])
+            val button = scene.moveMouse(follow.center)
+            assertEquals(idle[x, y], button[x, y])
+            val bx = follow.center.x.toInt()
+            val by = follow.top.toInt() + 5
+            assertNotEquals(idle[bx, by], button[bx, by])
+            assertEquals(active[x, y], scene.moveMouse(card.center)[x, y])
+            for (target in listOf(follow, card)) {
+                scene.sendPointerEvent(PointerEventType.Press, target.center, type = PointerType.Mouse)
+                scene.sendPointerEvent(PointerEventType.Release, target.center, type = PointerType.Mouse)
+            }
+            assertEquals(listOf("follow", "profile"), events)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun novelAuthorHoverFitsTheLinkAndLeavesFollowSeparate() = runBlocking(Dispatchers.Swing) {
+        for (dark in listOf(false, true)) {
+            val events = mutableListOf<String>()
+            val author = if (dark) "Alice".repeat(12) else "Alice"
+            val scene = ImageComposeScene(if (dark) 280 else 400, 800, Density(1f)) {
+                PixivReaderTheme(darkTheme = dark) {
+                    Surface { AuthorHeaders(author) { events.add(it) } }
+                }
+            }
+            try {
+                repeat(3) { scene.render().close() }
+                val nodes = scene.nodes()
+                val buttons = nodes.filter { SemanticsActions.OnClick in it.config }.map { it.boundsInRoot }
+                for (name in listOf(author, "Bob", "Cora")) {
+                    val text = nodes.first { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == name }
+                    }.boundsInRoot
+                    val link = buttons.single { it.contains(text.center) }
+                    val follow = buttons.single { it.left >= link.right && text.center.y in it.top..it.bottom }
+                    val gap = Offset((link.right + follow.left) / 2, link.center.y)
+                    assertTrue("$name 挤占关注按钮", follow.left > link.right && follow.width > 0)
+                    assertTrue("$name 高亮延伸到关注按钮", link.right - text.right <= link.height)
+                    scene.assertRoundedHover(name, link, gap)
+                    scene.assertRoundedHover("关注 $name", follow, gap)
+                    for (point in listOf(Offset(link.left + 12, link.center.y), follow.center)) {
+                        scene.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Mouse)
+                        scene.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Mouse)
+                    }
+                }
+                assertEquals(listOf("user:7", "follow", "series", "follow", "user:8", "follow"), events)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    /** 和 Android TabletCardUiTest 使用同一组无网络样例及 760 × 480 的有效内容区。 */
     private fun cards(dark: Boolean) = runBlocking(Dispatchers.Swing) {
         val tags = listOf("sky", "sea", "tree", "wind", "cloud", "sun")
         val novel = NovelCardData(
@@ -67,7 +172,7 @@ class TabletCardRenderTest {
                                         novel = if (select) novel.copy(id = 44L, title = "Selected", tags = emptyList()) else novel,
                                         block = CardBlockGesture(CardMaskState.NONE, { event = "novel" }, null),
                                         bookmark = CardBookmark(false, {}), favoriteCount = "235", wordCount = "1.2K",
-                                        onOpenAuthor = {}, onTagClick = { event = "novel:$it" },
+                                        onOpenAuthor = { event = "writer" }, onTagClick = { event = "novel:$it" },
                                         onSeriesClick = { event = "series:$it" }, selectionMode = select, selected = select,
                                         onToggleSelect = { event = "select" },
                                     ) {}
@@ -88,12 +193,7 @@ class TabletCardRenderTest {
                     checkTabletGeometry(File(folder, "$name.tsv"), scene.semanticsOwners.first().unmergedRootSemanticsNode)
                 }
             }
-            val nodes = mutableListOf<SemanticsNode>()
-            fun visit(node: SemanticsNode) {
-                nodes.add(node)
-                node.children.forEach(::visit)
-            }
-            scene.semanticsOwners.forEach { visit(it.unmergedRootSemanticsNode) }
+            val nodes = scene.nodes()
             fun node(label: String) = nodes.first {
                 it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label } ||
                     label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
@@ -113,34 +213,20 @@ class TabletCardRenderTest {
             assertTrue(node("+3").boundsInRoot.top > node("Alice").boundsInRoot.bottom)
             assertTrue(node("+1").boundsInRoot.left > 220f)
 
-            var time = System.nanoTime()
-            fun moveMouse(point: Offset) = with(scene) {
-                sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
-                repeat(3) {
-                    render(time).close()
-                    time += 100_000_000L
-                }
-                render(time).use { it.toComposeImageBitmap().toPixelMap() }
-            }
-            val idle = moveMouse(Offset.Zero)
             for (label in listOf(novel.title, "Selected")) {
                 val card = generateSequence(node(label)) { it.parent }
                     .first { SemanticsActions.OnClick in it.config }.boundsInRoot
-                val hovered = moveMouse(card.center)
-                // 在上沿留白处确认悬停生效，同时检查圆角外的四个像素不被染色。
-                val x = card.center.x.toInt()
-                val y = card.top.toInt() + 3
-                assertNotEquals("$label 悬停反馈未显示", idle[x, y], hovered[x, y])
-                for (cx in listOf(card.left.toInt() + 1, card.right.toInt() - 2)) {
-                    for (cy in listOf(card.top.toInt() + 1, card.bottom.toInt() - 2)) {
-                        assertEquals("$label ($cx, $cy)", idle[cx, cy], hovered[cx, cy])
-                    }
-                }
-                val exited = moveMouse(Offset.Zero)
-                assertEquals("$label 移出后仍有悬停反馈", idle[x, y], exited[x, y])
+                scene.assertRoundedHover(label, card)
             }
             assertEquals("", event)
             tap(novel.title, "novel")
+            tap("Bob", "writer")
+            tap("2026-03-15", "novel")
+            val selectedAuthor = nodes.last { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text == "Bob" } }
+            val select = generateSequence(selectedAuthor) { it.parent }
+                .first { SemanticsActions.OnClick in it.config }
+            assertTrue(select.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals("select", event)
             tap("Alice", "author")
             tap("#cloud", "novel:cloud")
             tap("Selected", "select")

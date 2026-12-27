@@ -21,6 +21,7 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.card.StatMetricItem
@@ -29,6 +30,7 @@ import com.pixiv.reader.core.ui.component.detail.DetailTags
 import com.pixiv.reader.core.ui.component.feedback.AppTourTarget
 import com.pixiv.reader.core.ui.component.feedback.appTourTarget
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
 import com.pixiv.reader.core.ui.theme.SettingAccentTeal
@@ -62,51 +64,22 @@ fun NovelHeaderLayout(
             text = title,
             style = novelTitleStyle(),
         )
-        Row(
+        NovelAuthorRow(
+            name = authorName,
+            avatar = avatar,
+            onOpenAuthor = authorId?.let { id -> { onOpenUser(id) } },
+            isFollowed = isAuthorFollowed,
+            isFollowing = isAuthorFollowing,
+            onToggleFollow = onToggleFollowAuthor,
+            compact = true,
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(top = Spacing.md)
                 .appTourTarget(
                     target = AppTourTarget.NOVEL_DETAIL_AUTHOR,
                     shape = RevealShape.RoundRect(16.dp),
                     padding = PaddingValues(6.dp),
                 ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { authorId?.let(onOpenUser) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-            ) {
-                UserAvatar(
-                    name = authorName,
-                    avatarUrl = avatar,
-                    modifier = Modifier.size(Sizes.s36),
-                )
-                Text(
-                    text = authorName.orEmpty(),
-                    style = novelAuthorStyle(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    // fill=false 短名不拉伸，超长省略，保证关注胶囊不被挤出
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(Sizes.s16),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            FollowPillButton(
-                isFollowed = isAuthorFollowed,
-                enabled = !isAuthorFollowing,
-                onClick = onToggleFollowAuthor,
-                compact = true,
-            )
-        }
+        )
         if (!publishDate.isNullOrBlank()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -159,4 +132,61 @@ fun NovelHeaderLayout(
         caption()
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+internal fun NovelAuthorRow(
+    name: String?,
+    avatar: String?,
+    onOpenAuthor: (() -> Unit)?,
+    isFollowed: Boolean,
+    isFollowing: Boolean,
+    onToggleFollow: () -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(end = Spacing.sm)
+                .clip(AppShapes.pill)
+                .clickable(enabled = onOpenAuthor != null) { onOpenAuthor?.invoke() }
+                .padding(end = if (compact) Spacing.sm else Spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) Spacing.smPlus else Spacing.md),
+        ) {
+            UserAvatar(
+                name = name,
+                avatarUrl = avatar,
+                modifier = Modifier.size(if (compact) Sizes.s36 else Sizes.s44),
+            )
+            Text(
+                text = name.orEmpty(),
+                style = if (compact) novelAuthorStyle() else MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (compact && onOpenAuthor != null) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(Sizes.s16),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        FollowPillButton(
+            isFollowed = isFollowed,
+            enabled = !isFollowing,
+            onClick = onToggleFollow,
+            compact = true,
+        )
+    }
 }
