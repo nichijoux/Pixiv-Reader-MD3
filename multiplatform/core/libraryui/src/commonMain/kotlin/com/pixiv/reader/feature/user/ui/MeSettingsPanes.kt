@@ -74,6 +74,7 @@ import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
 import com.pixiv.reader.core.ui.component.layout.currentWindowSizeClass
+import com.pixiv.reader.core.ui.component.input.SelectionFeedback
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -284,16 +285,18 @@ private fun SettingsTab(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "settingsCategoryBg",
     )
-    MeRow(
-        icon = icon,
-        title = title,
-        accent = accent,
-        modifier = Modifier.clip(AppShapes.large).background(rowBg).semantics {
-            selected = active
-            role = Role.Tab
-        },
-        onClick = onClick,
-    )
+    SelectionFeedback(AppShapes.large) { feedback ->
+        MeRow(
+            icon = icon,
+            title = title,
+            accent = accent,
+            modifier = feedback.clip(AppShapes.large).background(rowBg).semantics {
+                selected = active
+                role = Role.Tab
+            },
+            onClick = onClick,
+        )
+    }
 }
 
 @Composable

@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
+import com.pixiv.reader.core.ui.component.input.SelectionFeedback
+import com.pixiv.reader.core.ui.component.input.pressScale
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -166,25 +169,29 @@ fun TabletNavigationRail(
                     padding = PaddingValues(4.dp),
                 )
             } ?: Modifier
-            WideNavigationRailItem(
-                modifier = tourModifier,
-                selected = selected,
-                onClick = {
-                    if (!selected) {
-                        haptic(PixivHaptics.HapticCue.SELECT)
-                    }
-                    onSelect(item.route)
-                },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) item.selectedIcon else item.icon,
-                        contentDescription = item.label,
-                    )
-                },
-                label = { Text(item.label) },
-                railExpanded = railExpanded,
-                colors = navColors,
-            )
+            SelectionFeedback { feedback ->
+                val interaction = remember { MutableInteractionSource() }
+                WideNavigationRailItem(
+                    modifier = tourModifier.then(feedback).pressScale(interaction),
+                    interactionSource = interaction,
+                    selected = selected,
+                    onClick = {
+                        if (!selected) {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                        }
+                        onSelect(item.route)
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = if (selected) item.selectedIcon else item.icon,
+                            contentDescription = item.label,
+                        )
+                    },
+                    label = { Text(item.label) },
+                    railExpanded = railExpanded,
+                    colors = navColors,
+                )
+            }
         }
     }
 

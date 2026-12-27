@@ -55,53 +55,56 @@ fun CompactFilterChip(
     val dark = colorScheme.surface.luminance() < 0.5f
     val pillAlpha = if (dark) 0.18f else 0.12f
 
-    Surface(
-        onClick = {
-            if (!selected || reselectAllowed) {
-                haptic(PixivHaptics.HapticCue.SELECT)
-                onClick()
-            }
-        },
-        interactionSource = interaction,
-        shape = AppShapes.pill,
-        color = if (selected) resolvedAccent.copy(alpha = pillAlpha) else colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = if (selected) {
-                resolvedAccent.copy(alpha = if (dark) 0.48f else 0.36f)
-            } else {
-                colorScheme.outlineVariant.copy(alpha = 0.45f)
+    SelectionFeedback { feedback ->
+        Surface(
+            onClick = {
+                if (!selected || reselectAllowed) {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    onClick()
+                }
             },
-        ),
-        modifier = modifier
-            .height(Sizes.s32)
-            .semantics {
-                this.role = role
-                this.selected = selected
-            }
-            .pressScale(interaction),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            interactionSource = interaction,
+            shape = AppShapes.pill,
+            color = if (selected) resolvedAccent.copy(alpha = pillAlpha) else colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = 0.5.dp,
+                color = if (selected) {
+                    resolvedAccent.copy(alpha = if (dark) 0.48f else 0.36f)
+                } else {
+                    colorScheme.outlineVariant.copy(alpha = 0.45f)
+                },
+            ),
+            modifier = modifier
+                .height(Sizes.s32)
+                .then(feedback)
+                .semantics {
+                    this.role = role
+                    this.selected = selected
+                }
+                .pressScale(interaction),
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) resolvedAccent else colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(Sizes.s16),
+            Row(
+                modifier = Modifier.padding(horizontal = Spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (selected) resolvedAccent else colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(Sizes.s16),
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) resolvedAccent else colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) resolvedAccent else colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-            )
         }
     }
 }
