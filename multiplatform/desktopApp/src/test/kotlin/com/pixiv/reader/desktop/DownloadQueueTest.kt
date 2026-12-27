@@ -784,6 +784,8 @@ class DownloadQueueTest {
                     assertEquals("cancelled", jobs.entries.value.single().state)
                     jobs.forget(cancelled.key, cancelled)
                     val visible = jobs.entries.value.single()
+                    jobs.forget(cancelled.key, cancelled, deleteFiles = true)
+                    assertSame(visible, jobs.entries.value.single())
                     jobs.forget(visible.key, visible)
                     assertTrue(store.queue().isEmpty())
                 } finally {
@@ -1080,6 +1082,121 @@ class DownloadQueueTest {
             jobs.stop()
         }
         client.close()
+    }
+
+    private fun withSavedFiles(test: suspend (DesktopLibrary, DesktopQueue) -> Unit) = runBlocking {
+        val root = folder.root.toPath()
+        val client = DesktopNetwork(root) {}.connection.value
+        val books = object : BookSource {
+            override suspend fun read(id: Long, source: String, conversion: Int) =
+                Book("Title", "Author", MarkdownNovelParser.parse("Body"))
+        }
+        try {
+            DesktopLibrary(root, 555L).use { store ->
+                val media = InterruptedImage().apply { resume = true }
+                val jobs = DesktopQueue(store.owner, store, store, client.catalog, books, media, root) { true }
+                try {
+                    jobs.start()
+                    test(store, jobs)
+                } finally {
+                    jobs.stop()
+                }
+            }
+        } finally {
+            client.close()
+        }
+    }
+
+    private suspend fun DesktopQueue.saved(item: Work = work, format: String = "original"): Download {
+        enqueue(item, format)
+        return withTimeout(5000) {
+            entries.first { rows -> rows.any { it.key.id == item.id && it.state == "done" } }
+                .single { it.key.id == item.id }
+        }
+    }
+
+    @Test fun checkedDeletionSurvivesRestartAndProtectsBothAccounts() {
+        withSavedFiles { store, jobs ->
+            val row = jobs.saved(work.copy(pageCount = 3, originals = listOf("a.jpg", "b.jpg", "c.jpg")))
+            val other = work.copy(id = 88)
+            store.put(row.copy(key = row.key.copy(id = other.id), work = other, files = row.files.take(1)))
+            DesktopLibrary(folder.root.toPath(), 666L).use { second ->
+                second.put(row.copy(owner = second.owner, files = listOf(row.files[1])))
+            }
+        }
+        withSavedFiles { store, jobs ->
+            val row = jobs.entries.value.single { it.key.id == work.id }
+            jobs.forget(row.key, row, deleteFiles = true)
+            assertEquals(88L, store.queue().single().key.id)
+            assertEquals(listOf(true, true, false), row.files.map { Files.exists(Path.of(it)) })
+        }
+    }
+
+    @Test fun checkedDeletionKeepsChangedFileAndRetriesAfterPartialFailure() = withSavedFiles { store, jobs ->
+        val row = jobs.saved(work.copy(pageCount = 2, originals = listOf("a.jpg", "b.jpg")))
+        val changed = Files.writeString(Path.of(row.files.last()), "87654321")
+        assertTrue(runCatching { jobs.forget(row.key, row, true) }.isFailure)
+        assertFalse(Files.exists(Path.of(row.files.first())))
+        assertEquals("87654321", Files.readString(changed))
+        assertSame(row, jobs.entries.value.single())
+        assertEquals(row.key, store.queue().single().key)
+        Files.delete(changed)
+        jobs.forget(row.key, row, true)
+        assertTrue(store.queue().isEmpty())
+    }
+
+    @Test fun bookDeletionRequiresOptInAndPublicationProof() = withSavedFiles { store, jobs ->
+        val book = work.copy(kind = Kind.NOVEL)
+        val first = jobs.saved(book, "pixiv")
+        jobs.forget(first.key, first)
+        val original = Path.of(first.files.single())
+        assertTrue(Files.exists(original))
+        val second = jobs.saved(book, "pixiv")
+        jobs.forget(second.key, second, true)
+        assertFalse(Files.exists(Path.of(second.files.single())))
+        store.put(first)
+        assertTrue(runCatching { store.removeSaved(first, {}) { true } }.isFailure)
+        assertTrue(Files.exists(original))
+        assertEquals(first.key, store.queue().single().key)
+    }
+
+    @Test fun otherAccountHardLinkAndStaleDatabaseRowsBlockDeletion() = withSavedFiles { store, jobs ->
+        val row = jobs.saved()
+        val file = Path.of(row.files.single())
+        val alias = Files.createLink(file.resolveSibling("alias"), file)
+        DesktopLibrary(folder.root.toPath(), 666L).use { other ->
+            other.put(row.copy(owner = other.owner, files = listOf(alias.toString())))
+        }
+        store.put(row.copy(files = listOf(alias.toString())))
+        assertTrue(runCatching { jobs.forget(row.key, row, true) }.isFailure)
+        assertTrue(Files.exists(file))
+        assertEquals(alias.toString(), store.queue().single().files.single())
+        store.put(row)
+        jobs.forget(row.key, row, true)
+        assertTrue(store.queue().isEmpty())
+        assertTrue(Files.isSameFile(file, alias))
+    }
+
+    @Test fun deniedDeletionKeepsFilesAndRecord() = withSavedFiles { store, jobs ->
+        val row = jobs.saved()
+        val file = Path.of(row.files.single())
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            Files.setAttribute(file, "dos:readonly", true)
+            try {
+                assertTrue(runCatching { jobs.forget(row.key, row, true) }.isFailure)
+            } finally {
+                Files.setAttribute(file, "dos:readonly", false)
+            }
+        } else {
+            val backup = Files.move(file, file.resolveSibling("backup"))
+            Files.createSymbolicLink(file, backup)
+            assertTrue(runCatching { jobs.forget(row.key, row, true) }.isFailure)
+            Files.delete(file)
+            Files.move(backup, file)
+        }
+        assertEquals(row.key, store.queue().single().key)
+        jobs.forget(row.key, row, true)
+        assertFalse(Files.exists(file))
     }
 
     @Test fun forgetRemovesOnlyOwnedPartFiles() = runBlocking {
