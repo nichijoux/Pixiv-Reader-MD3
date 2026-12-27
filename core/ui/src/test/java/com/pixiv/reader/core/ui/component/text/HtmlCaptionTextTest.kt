@@ -101,6 +101,16 @@ class HtmlCaptionTextTest {
     }
 
     @Test
+    fun `纯文字和内联文本的空白与网址范围一致`() {
+        val text = "清晨\r\n  海岸\u00a0\t灯塔\u200b https://example.com/sea。"
+        val plain = parseCaptionHtml(text, linkColor)
+        val inline = parseCaptionHtml("<span>$text</span>", linkColor)
+        assertEquals("清晨 海岸 灯塔 https://example.com/sea。", plain.text)
+        assertEquals(inline, plain)
+        assertEquals("风 & 海", parseCaptionHtml("风 &amp; 海", linkColor).text)
+    }
+
+    @Test
     fun `危险协议链接保留文字无注解`() {
         val parsed = parseCaptionHtml("<a href=\"javascript:alert(1)\">危险</a>", linkColor)
         assertEquals("危险", parsed.text)

@@ -202,6 +202,11 @@ actual fun parseCaptionHtml(
         }
     }
 
-    visit(Jsoup.parseBodyFragment(html).body())
+    // 纯文字无需在详情首帧初始化 HTML 解析器，仍走同一套空白归一化和网址识别。
+    if ('<' !in html && '&' !in html && '\u0000' !in html) {
+        visit(TextNode(html))
+    } else {
+        visit(Jsoup.parseBodyFragment(html).body())
+    }
     return builder.toAnnotatedString()
 }
