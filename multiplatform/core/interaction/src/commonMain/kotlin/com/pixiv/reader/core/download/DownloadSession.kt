@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private class OwnerChanged : CancellationException()
-private class ConnectionChanged : CancellationException()
+private class OwnerChanged : CancellationException("Download owner changed")
+private class ConnectionChanged : CancellationException("Download connection changed")
 
 // 只有读取过程允许在切换代理后从已确认的前缀继续。外部取消、切号和原连接失败均交回调用方。
 suspend fun <V, T> readOnConnection(
