@@ -249,17 +249,22 @@ class DesktopQueue(
     }
 
     override suspend fun forget(key: DownloadKey, expected: Download?, deleteFiles: Boolean) {
-        // 未完成归属校验前保留记录，避免降级成仅删记录。
-        check(!deleteFiles)
-        if (expected == null) stopTask(key)
+        if (expected == null && !deleteFiles) stopTask(key)
         mutex.withLock {
             check(current() && root.isActive)
             val row = rows.value.find { it.key == key } ?: return@withLock
             if (expected != null && expected !== row) return@withLock
             if (key in running || !row.validOwner() || !row.downloadRow(batches.value).canRemove) return@withLock
-            store.remove(key)
+            if (deleteFiles) {
+                check(row.validTarget())
+                checkNotNull(store as? DesktopFileStore).removeSaved(row, cleanup = {
+                    DownloadStaging.reopen(row.staging, uid, strict = true)?.discardStrict()
+                }) { row.validOwner() }
+            } else {
+                store.remove(key)
+            }
             rows.update { all -> all.filterNot { it.key == key } }
-            DownloadStaging.reopen(row.staging, uid)?.discard()
+            if (!deleteFiles) DownloadStaging.reopen(row.staging, uid)?.discard()
         }
     }
 
@@ -291,7 +296,7 @@ class DesktopQueue(
                     publish = {
                         staging.publish(part, name) { file ->
                             val next = row.withFile(index, file, progress)
-                            store.put(next)
+                            if (store is DesktopFileStore) store.reserve(next, index, part) else store.put(next)
                             checkConnection()
                             next
                         }

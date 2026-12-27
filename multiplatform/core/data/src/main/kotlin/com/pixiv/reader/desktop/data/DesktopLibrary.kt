@@ -184,7 +184,7 @@ class DesktopLibrary internal constructor(
     root: Path,
     val owner: Long,
     private val fileModified: (String) -> Long?,
-) : Library, QueueStore, AutoCloseable {
+) : Library, DesktopFileStore, AutoCloseable {
     constructor(root: Path, owner: Long) : this(root, owner, ::documentModified)
 
     private val gson = Gson()
@@ -212,6 +212,10 @@ class DesktopLibrary internal constructor(
         db = DriverManager.getConnection("jdbc:sqlite:${directory.resolve("library.db").toAbsolutePath()}")
         try {
             db.initialize()
+            db.update("""CREATE TABLE IF NOT EXISTS saved_files (
+                type TEXT, id INTEGER, format TEXT, scope TEXT, owner INTEGER, slot INTEGER,
+                path TEXT NOT NULL, part TEXT NOT NULL, fingerprint TEXT NOT NULL,
+                PRIMARY KEY(type,id,format,scope,owner,slot))""")
             val raw = db.value("preferences")
             val account = raw?.let {
                 runCatching { gson.fromJson(it, Preferences::class.java).normalized() }.getOrNull()
@@ -782,7 +786,9 @@ class DesktopLibrary internal constructor(
         Unit
     }
 
-    override suspend fun queue(): List<Download> = access {
+    override suspend fun queue(): List<Download> = access { downloads() }
+
+    private fun Connection.downloads() =
         query("SELECT type,id,format,scope,payload FROM downloads WHERE owner=? ORDER BY rowid DESC", owner) { result ->
             val row = runCatching { gson.fromJson(result.getString(5), Download::class.java) }.getOrNull()
                 ?: return@query null
@@ -801,22 +807,58 @@ class DesktopLibrary internal constructor(
                 chapters = chapters?.map { it?.copy(title = it.title.orEmpty()) ?: return@query null },
             )
         }.filterNotNull()
+
+    override suspend fun put(download: Download) = access { transaction { saveDownload(download) } }
+
+    override suspend fun reserve(download: Download, index: Int, part: Path) = access {
+        val key = download.key
+        val path = Path.of(download.files[index])
+        require(part.parent == Path.of(download.staging!!) && part.parent.parent == path.parent)
+        val fingerprint = part.fingerprint()
+        transaction {
+            saveDownload(download)
+            update("INSERT OR REPLACE INTO saved_files VALUES(?,?,?,?,?,?,?,?,?)",
+                key.type, key.id, key.format, key.scope, owner, index, path.toString(), part.toString(), fingerprint)
+            Unit
+        }
     }
 
-    override suspend fun put(download: Download) = access {
+    private fun Connection.saveDownload(download: Download) {
         require(download.owner == owner)
         val key = download.key
+        // 所有账号共用 device 库的写锁，避免扫描其他账号后插入新引用。
+        update("UPDATE device.network SET id=id WHERE 0")
+        val payload = gson.toJson(download)
         update("""INSERT INTO downloads VALUES(?,?,?,?,?,?) ON CONFLICT(type,id,format,scope)
             DO UPDATE SET payload=excluded.payload""",
-            key.type, key.id, key.format, key.scope, owner, gson.toJson(download))
+            key.type, key.id, key.format, key.scope, owner, payload)
+        update("""DELETE FROM saved_files WHERE type=? AND id=? AND format=? AND scope=? AND owner=?
+            AND path IS NOT json_extract(?, '$.files[' || slot || ']')""",
+            key.type, key.id, key.format, key.scope, owner, payload)
         if (key.type == "novel" || key.type == "series") {
             downloadedBooks = null
             if (download.state == "done") readingVersion.value++
         }
-        Unit
     }
 
-    override suspend fun remove(key: DownloadKey) = access {
+    override suspend fun remove(key: DownloadKey) = access { transaction { removeDownload(key) } }
+
+    override suspend fun removeSaved(download: Download, cleanup: () -> Unit, active: () -> Boolean) = access {
+        transaction {
+            update("UPDATE device.network SET id=id WHERE 0")
+            check(active() && download.owner == owner && download.validTarget())
+            check(downloads().single { it.key == download.key } == download)
+            deleteSavedFiles(directory, download, active)
+            check(active())
+            cleanup()
+            check(active())
+            removeDownload(download.key)
+        }
+    }
+
+    private fun Connection.removeDownload(key: DownloadKey) {
+        update("DELETE FROM saved_files WHERE type=? AND id=? AND format=? AND scope=? AND owner=?",
+            key.type, key.id, key.format, key.scope, owner)
         update("DELETE FROM downloads WHERE type=? AND id=? AND format=? AND scope=? AND owner=?",
             key.type, key.id, key.format, key.scope, owner)
         if (key.type == "novel" || key.type == "series") {
