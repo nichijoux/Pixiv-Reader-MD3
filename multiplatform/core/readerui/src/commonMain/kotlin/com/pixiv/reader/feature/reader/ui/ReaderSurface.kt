@@ -47,6 +47,18 @@ fun ReaderSession<*>.readingState(toEnd: Boolean, closeOnExit: Boolean): ReaderL
     return state.collectAsState().value
 }
 
+internal fun ReaderSession<*>.handleBoundaryKey(key: Key, length: Int?, jump: (Int?) -> Unit): Boolean {
+    val target = when (key) {
+        Key.MoveHome -> 0
+        Key.MoveEnd -> length
+        else -> return false
+    }
+    // Home 和首帧布局都可能上报零位置，必须在按键时区分主动跳转。
+    userNavigated()
+    jump(target)
+    return true
+}
+
 @Composable
 fun ReaderSurface(
     session: ReaderSession<*>,
@@ -184,11 +196,7 @@ fun ReaderSurface(
                         setBarsVisible(!barsVisible)
                         true
                     }
-                    keyboardWindow && (event.key == Key.MoveHome || event.key == Key.MoveEnd) -> {
-                        jumpToChar = if (event.key == Key.MoveHome) 0 else document?.textLength
-                        true
-                    }
-                    else -> false
+                    else -> keyboardWindow && session.handleBoundaryKey(event.key, document?.textLength) { jumpToChar = it }
                 }
             }
             .focusRequester(readerFocus)

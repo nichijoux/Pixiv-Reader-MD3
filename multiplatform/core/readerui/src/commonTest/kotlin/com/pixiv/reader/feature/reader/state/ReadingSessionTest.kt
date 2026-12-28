@@ -1,11 +1,13 @@
 package com.pixiv.reader.feature.reader.state
 
+import androidx.compose.ui.input.key.Key
 import com.pixiv.reader.core.common.ToggleUiState
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.network.translate.TranslationClient
 import com.pixiv.reader.core.network.translate.TranslationSettings
+import com.pixiv.reader.feature.reader.ui.handleBoundaryKey
 import com.pixiv.reader.shared.Book
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.shared.Kind
@@ -21,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -28,6 +31,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -100,23 +104,51 @@ class ReadingSessionTest {
         }
     }
 
-    @Test fun lateMarkerRespectsSmallScrollNavigationDisconnectAndClose() = runTest {
+    private fun TestScope.sessionWithDelayedMarker(writes: MutableList<Int?>, connected: () -> Boolean): ReaderSession<Unit> {
         val work = Work(71, Kind.NOVEL, "潮", Creator(37, "Sora"), pageCount = 10)
         val text = "海".repeat(1000)
         val document = NovelDocument(listOf(NovelBlock.Paragraph(text, endChar = text.length)), text)
+        return ReaderSession(
+            parent = this, novelId = work.id, offline = false, current = connected,
+            read = { Book(work.title, work.creator.name, document, work = work) },
+            directory = { error("非系列") }, chapter = { error("非系列") },
+            filters = flowOf(FeedFilter()), restore = { null }, stage = { _, _ -> {} }, writeScope = this,
+            marker = ReaderMarkerSync(this) { writes.add(it) },
+            lookupMarker = { delay(100); 4 }, markResult = { error("未编辑") },
+            translator = translator, converter = ReaderDocumentConverter { original, _, _ -> original },
+            preferences = flowOf(ReaderPrefsState()), persist = {},
+        )
+    }
+
+    @Test fun homeAndEndOverridePendingMarker() = runTest {
+        for ((key, expected) in listOf(Key.MoveHome to 0, Key.MoveEnd to 1000)) {
+            val writes = mutableListOf<Int?>()
+            val session = sessionWithDelayedMarker(writes) { true }
+            try {
+                session.load()
+                runCurrent()
+                val length = checkNotNull(session.book).document.textLength
+                assertEquals(ReaderMarkerLookupState.CHECKING, session.lookup.value)
+                var target: Int? = null
+                assertTrue(session.handleBoundaryKey(key, length) { target = it })
+                assertEquals(expected, target)
+                session.reportPosition(checkNotNull(target), atEnd = target == length, scrolling = false)
+                advanceUntilIdle()
+                assertEquals(ReaderMarkerLookupState.READY, session.lookup.value)
+                assertNull(session.markerJump.value)
+                assertEquals(expected, session.progress.visibleOffset.value)
+                assertEquals(listOf<Int?>(if (key == Key.MoveHome) 1 else 10), writes)
+            } finally {
+                session.close()
+            }
+        }
+    }
+
+    @Test fun lateMarkerRespectsSmallScrollNavigationDisconnectAndClose() = runTest {
         for (mode in listOf("scroll", "turn", "navigate", "disconnect", "close", "restore")) {
             var connected = true
             val writes = mutableListOf<Int?>()
-            val session = ReaderSession(
-                parent = this, novelId = work.id, offline = false, current = { connected },
-                read = { Book(work.title, work.creator.name, document, work = work) },
-                directory = { error("非系列") }, chapter = { _: Unit -> error("非系列") },
-                filters = flowOf(FeedFilter()), restore = { null }, stage = { _, _ -> {} }, writeScope = this,
-                marker = ReaderMarkerSync(this) { writes.add(it) },
-                lookupMarker = { delay(100); 4 }, markResult = { error("未编辑") },
-                translator = translator, converter = ReaderDocumentConverter { original, _, _ -> original },
-                preferences = flowOf(ReaderPrefsState()), persist = {},
-            )
+            val session = sessionWithDelayedMarker(writes) { connected }
             session.load()
             runCurrent()
             when (mode) {
@@ -125,6 +157,7 @@ class ReadingSessionTest {
                 "navigate" -> session.userNavigated()
                 "disconnect" -> connected = false
                 "close" -> session.close()
+                "restore" -> assertFalse(session.handleBoundaryKey(Key.Tab, session.book?.document?.textLength) { error("未跳转") })
             }
             advanceUntilIdle()
             if (mode == "restore") {
