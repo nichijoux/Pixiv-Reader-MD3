@@ -76,6 +76,12 @@ class ReadingSessionTest {
                 assertTrue(session.state.first { it != ReaderLoadState.Loading } is ReaderLoadState.Ready)
                 val ready = testScheduler.currentTime - start
                 val initial = session.progress.offset
+                assertEquals(205L, ready)
+                if (mode == "remote") {
+                    assertEquals(0, initial)
+                    session.reportPosition(0, false, false)
+                    session.flush()
+                }
                 advanceUntilIdle()
                 assertEquals(1, requests)
                 val expected = when (mode) {
@@ -85,11 +91,52 @@ class ReadingSessionTest {
                     else -> 0
                 }
                 assertEquals(expected, session.progress.offset)
+                assertEquals(expected.takeIf { mode == "remote" }, session.markerJump.value)
                 if (mode != "remote") assertEquals(expected, initial)
                 println("OPEN round=$round mode=$mode readyMs=$ready markerStartMs=$markerStarted first=$initial final=$expected")
             } finally {
                 session.close()
             }
+        }
+    }
+
+    @Test fun lateMarkerRespectsSmallScrollNavigationDisconnectAndClose() = runTest {
+        val work = Work(71, Kind.NOVEL, "潮", Creator(37, "Sora"), pageCount = 10)
+        val text = "海".repeat(1000)
+        val document = NovelDocument(listOf(NovelBlock.Paragraph(text, endChar = text.length)), text)
+        for (mode in listOf("scroll", "turn", "navigate", "disconnect", "close", "restore")) {
+            var connected = true
+            val writes = mutableListOf<Int?>()
+            val session = ReaderSession(
+                parent = this, novelId = work.id, offline = false, current = { connected },
+                read = { Book(work.title, work.creator.name, document, work = work) },
+                directory = { error("非系列") }, chapter = { _: Unit -> error("非系列") },
+                filters = flowOf(FeedFilter()), restore = { null }, stage = { _, _ -> {} }, writeScope = this,
+                marker = ReaderMarkerSync(this) { writes.add(it) },
+                lookupMarker = { delay(100); 4 }, markResult = { error("未编辑") },
+                translator = translator, converter = ReaderDocumentConverter { original, _, _ -> original },
+                preferences = flowOf(ReaderPrefsState()), persist = {},
+            )
+            session.load()
+            runCurrent()
+            when (mode) {
+                "scroll" -> session.reportPosition(7, false, true)
+                "turn" -> session.reportPosition(600, false, false)
+                "navigate" -> session.userNavigated()
+                "disconnect" -> connected = false
+                "close" -> session.close()
+            }
+            advanceUntilIdle()
+            if (mode == "restore") {
+                assertEquals(300, session.markerJump.value)
+                session.reportPosition(300, false, false)
+                advanceUntilIdle()
+            }
+            assertNull(session.markerJump.value)
+            val expected = when (mode) { "scroll" -> 7; "turn" -> 600; "restore" -> 300; else -> 0 }
+            assertEquals(expected, session.progress.visibleOffset.value)
+            assertEquals(if (mode == "turn") listOf<Int?>(7) else emptyList(), writes)
+            session.close()
         }
     }
 

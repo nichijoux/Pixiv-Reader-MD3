@@ -147,9 +147,9 @@ internal suspend fun playbackLoop(assets: Path): Map<String, Number> = coroutine
                     frames.frame(index).also {
                         check(it.width == 960 && it.height == 540)
                         decoded++
-                        bytes += it.width.toLong() * it.height * 4
+                        bytes += frames.byteSize(it)
                     } to index
-                }) { (_, index) ->
+                }, frames.budget, { frames.byteSize(it.first) }) { (_, index) ->
                     check(index == shown % frames.count && frames.duration(index) == 40)
                     if (++shown == frames.count * 3) cancel()
                 }

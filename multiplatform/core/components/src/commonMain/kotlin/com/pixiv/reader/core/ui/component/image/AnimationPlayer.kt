@@ -38,10 +38,12 @@ fun AnimationPlayer(
                 ensureActive()
                 require(sequence.count > 0)
                 val playback = FramePlayback(sequence.count, sequence::duration)
-                // 暂停仅取消当前帧的预读；释放帧源前等待解码退出。
+                // 暂停时归还像素预算，释放帧源前等待预读退出。
                 whileVisible {
                     snapshotFlow { running }.collectLatest { active ->
-                        playback.play(active, sequence::frame) { state = LoadState.Content(it) }
+                        playback.play(active, sequence::frame, sequence.budget, sequence::byteSize) {
+                            state = LoadState.Content(it)
+                        }
                     }
                 }
             } finally {

@@ -2,6 +2,8 @@ package com.pixiv.reader.desktop
 
 import com.pixiv.reader.core.common.media.ImageMemory
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
+import com.pixiv.reader.core.common.media.FrameBudget
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.pixiv.reader.core.common.media.ANIMATION_ARCHIVE_BYTES
 import com.pixiv.reader.core.common.media.ANIMATION_FRAME_PIXELS
@@ -28,6 +30,8 @@ import org.jetbrains.skia.Data
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface
 import org.jetbrains.skia.svg.SVGDOM
+
+private val animationBudget = FrameBudget(minOf(Runtime.getRuntime().maxMemory() / 8, 48L shl 20))
 
 /** 解码缓存和下载并发按会话隔离，滚出视野后取消底层请求。 */
 internal class DesktopArtwork(
@@ -65,6 +69,8 @@ internal class DesktopArtwork(
     private class DecodedFrames(archive: AnimationArchive) : Frames {
         private val source = AtomicReference<AnimationArchive?>(archive)
         override val count = archive.count
+        override val budget = animationBudget
+        override fun byteSize(image: ImageBitmap) = image.asSkiaBitmap().computeByteSize().toLong()
         override fun duration(index: Int) = checkNotNull(source.get()).duration(index)
 
         override suspend fun frame(index: Int): ImageBitmap = withContext(Dispatchers.Default) {

@@ -8,7 +8,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.produceState
 import androidx.compose.material3.CircularProgressIndicator
 import com.pixiv.reader.app.TabletSceneData
@@ -66,7 +65,7 @@ object DesktopPerformance {
                     return@withTimeout
                 }
                 val fonts = if (case == "startup") async(Dispatchers.Default) {
-                    measureNanoTime { TabletTypefaces.cjk(Locale.getDefault().toLanguageTag(), FontWeight.Normal) }
+                    measureNanoTime { TabletTypefaces.prepare(root, Locale.getDefault()) }
                 } else null
                 DesktopLibrary(root, OWNER).use { library ->
                     when {
@@ -169,6 +168,8 @@ object DesktopPerformance {
             }
             val artwork = DesktopArtwork(media, queue, previews = db.previews)
             var decoded = 0
+            var shown = 0
+            var pixels = 0L
             val loaded = mutableListOf<Long>()
             var originalReady = false
             val tracked = object : ArtworkLoader by artwork {
@@ -187,8 +188,15 @@ object DesktopPerformance {
                     val frames = artwork.animation(info)
                     check(frames.count == info.frames.size)
                     return object : Frames by frames {
+                        // 播放器在每次显示后读取这一帧的时长，命中缓存时不再调用帧源。
+                        override fun duration(index: Int): Int {
+                            check(index == shown++ % frames.count)
+                            return frames.duration(index)
+                        }
                         override suspend fun frame(index: Int) = frames.frame(index).also {
-                            check(index == decoded++ % frames.count && frames.duration(index) == 40)
+                            decoded++
+                            pixels += frames.byteSize(it)
+                            check(index == shown % frames.count && frames.duration(index) == 40)
                             check(it.width == 960 && it.height == 540)
                         }
                     }
@@ -198,6 +206,8 @@ object DesktopPerformance {
             val phases = if (fonts == null) listOf("cold", "warm") else listOf("startup")
             for (phase in phases) coroutineScope {
                 decoded = 0
+                shown = 0
+                pixels = 0L
                 originalReady = false
                 loaded.clear()
                 val stats = mutableMapOf<String, Number>()
@@ -264,7 +274,9 @@ object DesktopPerformance {
                         case == "animation" -> {
                             events.send("pixiv://animation")
                             scene.until { decoded > 0 && visible("动图样例") }
-                            while (decoded < animation.frames.size * 3) scene.frame(frames)
+                            while (shown < animation.frames.size * 3) scene.frame(frames)
+                            stats["shown"] = shown
+                            stats["pixelBytes"] = pixels
                             stats["decoded"] = decoded
                         }
                         else -> {

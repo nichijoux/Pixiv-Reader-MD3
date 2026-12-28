@@ -20,6 +20,14 @@ import com.pixiv.reader.shared.design.TabletFonts
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.FontMgr
 import org.tukaani.xz.SingleXZInputStream
+import java.io.DataInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -31,16 +39,47 @@ internal object TabletTypefaces {
         },
     )
 
-    private val collection by lazy {
-        val resource = checkNotNull(javaClass.getResourceAsStream("/fonts/NotoSansCJK-wght-400-900.otf.ttc.xz"))
-        resource.use {
-            SingleXZInputStream(it.buffered()).use { input ->
-                // 一次分配，避免解码时反复扩容和复制整个字体集。
-                val bytes = ByteArray(32_355_424)
-                check(input.readNBytes(bytes, 0, bytes.size) == bytes.size && input.read() == -1)
-                Data.makeFromBytes(bytes)
+    private const val RESOURCE = "/fonts/NotoSansCJK-wght-400-900.otf.ttc"
+    private var collection: Data? = null
+
+    fun prepare(root: Path, locale: Locale) {
+        collection(root.resolve("cjk-cache.ttc"))
+        cjk(locale.toLanguageTag(), FontWeight.Normal)
+    }
+
+    @Synchronized
+    private fun collection(cache: Path? = null): Data =
+        collection ?: Data.makeFromBytes(fontBytes(cache)).also { collection = it }
+
+    internal fun fontBytes(cache: Path?): ByteArray {
+        val (size, digest) = DataInputStream(checkNotNull(javaClass.getResourceAsStream("$RESOURCE.digest"))).use {
+            it.readInt() to it.readBytes()
+        }
+        val bytes = ByteArray(size)
+        fun valid(input: InputStream) = input.readNBytes(bytes, 0, size) == size && input.read() == -1 &&
+            MessageDigest.getInstance("SHA-256").digest(bytes).contentEquals(digest)
+        // 只信任随包发布的摘要，升级和同长度损坏都重新从包内解压。
+        if (cache != null && Files.isRegularFile(cache, LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                if (Files.newInputStream(cache, LinkOption.NOFOLLOW_LINKS).use(::valid)) return bytes
+            } catch (_: IOException) {
+                // 缓存不可读时仍可使用包内字体。
             }
         }
+        val resource = checkNotNull(javaClass.getResourceAsStream("$RESOURCE.xz"))
+        check(SingleXZInputStream(resource.buffered()).use(::valid))
+        if (cache != null) try {
+            val temp = Files.createTempFile(cache.parent, "cjk-", ".tmp")
+            try {
+                Files.write(temp, bytes)
+                Files.move(temp, cache, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                Files.deleteIfExists(temp)
+            }
+        } catch (_: IOException) {
+            // 只读目录或不支持原子替换的文件系统只使用内存副本。
+        }
+        return bytes
     }
     private val faces = ConcurrentHashMap<Int, org.jetbrains.skia.Typeface>()
     private val families = ConcurrentHashMap<Pair<Int, Int>, FontFamily>()
@@ -56,7 +95,7 @@ internal object TabletTypefaces {
         // 仅缓存界面实际使用的字重，共用字体数据，不为每个标签重复解码字体集。
         val value = weight.weight.coerceIn(400, 900) / 100 * 100
         return families.computeIfAbsent(index to value) {
-            val base = faces.computeIfAbsent(index) { checkNotNull(FontMgr.default.makeFromData(collection, it)) }
+            val base = faces.computeIfAbsent(index) { checkNotNull(FontMgr.default.makeFromData(collection(), it)) }
             val face = if (value == 400) base else base.makeClone(
                 arrayOf(org.jetbrains.skia.FontVariation("wght", value.toFloat())), index,
             )

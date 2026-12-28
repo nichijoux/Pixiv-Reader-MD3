@@ -64,15 +64,14 @@ class IllustWorkExecutor @Inject constructor(
                     batch != null && downloadEntryDao.get("illust", illustId)?.status == DownloadEntryEntity.STATUS_DONE
                 },
                 transfer = { keepPublished ->
-                    var last: DownloadEntryEntity? = null
+                    var entry: DownloadEntryEntity? = null
                     originals.download(active = ::ensureDownloadActive) { part, page ->
-                        val entry = downloadPage(
+                        entry = downloadPage(
                             originals.work, page, part, scopeKey, keepPublished, batch?.id, forceOverwrite,
-                            refreshedPages, config,
+                            refreshedPages, config, entry,
                         )
-                        if (part.last) last = entry else if (!keepPublished) downloadEntryDao.upsert(entry)
                     }
-                    requireNotNull(last)
+                    requireNotNull(entry).also { check(it.status == DownloadEntryEntity.STATUS_DONE) }
                 },
                 confirm = { _, entry ->
                     if (batch != null) batch.commit(entry) else downloadEntryDao.upsert(entry)
@@ -91,14 +90,16 @@ class IllustWorkExecutor @Inject constructor(
         forceOverwrite: Boolean,
         refreshedPages: MutableSet<Int>?,
         exportConfig: IllustDownloadConfig,
+        previous: DownloadEntryEntity?,
     ): DownloadEntryEntity {
         val index = part.index
         val total = part.total
         val url = page.originalUrl?.takeIf(String::isNotBlank)
             ?: error(context.getString(CoreR.string.core_illust_page_no_image))
-        val dir = File(context.filesDir, "Downloads/pixiv_${illust.id}").apply { mkdirs() }
+        val dir = File(context.filesDir, "Downloads/pixiv_${illust.id}")
 
-        val baseEntry = DownloadEntryEntity(
+        // 整作只建立一次快照。替换父行会级联删除独立进度，页间只更新进度表。
+        val baseEntry = previous ?: DownloadEntryEntity(
             targetId = illust.id,
             targetType = IllustDownloadWorker.TARGET_TYPE,
             scopeKey = scopeKey,
@@ -115,7 +116,10 @@ class IllustWorkExecutor @Inject constructor(
             authorId = illust.user?.id?.takeIf { it > 0L },
             authorName = illust.user?.name,
         )
-        if (!keepPublished) downloadEntryDao.upsert(baseEntry)
+        if (previous == null) {
+            dir.mkdirs()
+            if (!keepPublished) downloadEntryDao.upsert(baseEntry)
+        }
 
         var lastWritten = part.start
         var lastWriteAt = 0L
@@ -155,13 +159,23 @@ class IllustWorkExecutor @Inject constructor(
             sourceUrl = url,
             config = exportConfig,
         )
+        ensureDownloadActive()
+        if (!part.last) {
+            // 已落盘页和未知长度响应可能没有末次字节回调。
+            if (!keepPublished && lastWritten < part.end) {
+                downloadEntryDao.updateProgress(
+                    baseEntry.targetType, illust.id, baseEntry.format, part.end, scopeKey, activeBatchId,
+                )
+            }
+            return baseEntry
+        }
         val (fileWidth, fileHeight) = runCatching {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, opts)
             opts.outWidth to opts.outHeight
         }.getOrElse { 0 to 0 }
 
-        if (!part.single && part.last) {
+        if (!part.single) {
             val integrity = DownloadIntegrityChecker.checkIllustDir(dir, total)
             if (integrity != IntegrityResult.COMPLETE) {
                 error("illust integrity check failed ($integrity) for illust=${illust.id} pages=$total")
@@ -169,11 +183,11 @@ class IllustWorkExecutor @Inject constructor(
         }
         ensureDownloadActive()
         return baseEntry.copy(
-            status = if (part.last) DownloadEntryEntity.STATUS_DONE else DownloadEntryEntity.STATUS_DOWNLOADING,
+            status = DownloadEntryEntity.STATUS_DONE,
             progress = part.end,
             width = if (page.width > 0) page.width else fileWidth.takeIf { it > 0 } ?: illust.width,
             height = if (page.height > 0) page.height else fileHeight.takeIf { it > 0 } ?: illust.height,
-            activeBatchId = if (part.last) null else activeBatchId,
+            activeBatchId = null,
             updatedAt = System.currentTimeMillis(),
         )
     }

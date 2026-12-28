@@ -2,6 +2,7 @@ package com.pixiv.reader.desktop.data
 
 import com.pixiv.reader.core.common.config.FeedSnapshot
 import com.pixiv.reader.core.common.model.BackupRecord
+import com.pixiv.reader.core.common.model.BatchProgress
 import com.pixiv.reader.core.common.model.mergeOnline
 import com.pixiv.reader.core.network.model.entry
 import com.pixiv.reader.core.common.model.restoredSlots
@@ -770,19 +771,51 @@ class DesktopLibrary internal constructor(
     }
 
     override suspend fun batches(): List<AuthorBatch> = access {
-        query("SELECT payload FROM config WHERE name LIKE 'author-batch:%'") { result ->
-            runCatching { gson.fromJson(result.getString(1), AuthorBatch::class.java) }.getOrNull()
-        }.filterNotNull().filter { it.owner == owner }.sortedByDescending { it.progress.id }
+        val rows = query("SELECT name,payload FROM config WHERE name LIKE 'author-batch:%'") {
+            it.getString(1) to it.getString(2)
+        }.toMap()
+        rows.mapNotNull { (name, raw) ->
+            val id = name.removePrefix("author-batch:").toLongOrNull() ?: return@mapNotNull null
+            runCatching {
+                val batch = gson.fromJson(raw, AuthorBatch::class.java)
+                require(batch.owner == owner && batch.progress.id == id && id > 0)
+                // 旧任务直接以剩余清单为基准，已完成的条数不一定从零开始。
+                val saved = rows["$name:progress"] ?: return@runCatching batch
+                val progress = gson.fromJson(saved, BatchProgress::class.java)
+                require(batch.scanned && progress.id == id && progress.targetUserId == batch.progress.targetUserId)
+                val start = batch.progress.processedCount
+                val count = progress.processedCount - start
+                require(count in 0..batch.remaining.size)
+                val failed = batch.failed + batch.remaining.take(count).filterIndexed { index, _ ->
+                    "$name:failed:${start + index + 1}" in rows
+                }
+                require(failed.size == progress.failedCount)
+                batch.copy(progress = progress, remaining = batch.remaining.drop(count), failed = failed)
+            }.getOrNull()
+        }.sortedByDescending { it.progress.id }
     }
 
     override suspend fun putBatch(batch: AuthorBatch) = access {
         require(batch.owner == owner && batch.progress.id > 0)
-        set("author-batch:${batch.progress.id}", gson.toJson(batch))
-        Unit
+        val name = "author-batch:${batch.progress.id}"
+        transaction {
+            update("DELETE FROM config WHERE name GLOB ?", "$name:*")
+            set(name, gson.toJson(batch))
+        }
+    }
+
+    override suspend fun checkpointBatch(batch: AuthorBatch, failedItem: Boolean) = access {
+        require(batch.owner == owner && batch.progress.id > 0 && batch.scanned)
+        val name = "author-batch:${batch.progress.id}"
+        val progress = batch.progress.copy(currentItemTitle = null)
+        transaction {
+            if (failedItem) set("$name:failed:${progress.processedCount}", "1")
+            set("$name:progress", gson.toJson(progress))
+        }
     }
 
     override suspend fun removeBatch(id: Long) = access {
-        update("DELETE FROM config WHERE name=?", "author-batch:$id")
+        update("DELETE FROM config WHERE name=? OR name GLOB ?", "author-batch:$id", "author-batch:$id:*")
         Unit
     }
 

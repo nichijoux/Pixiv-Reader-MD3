@@ -3,12 +3,14 @@ package com.pixiv.reader.desktop.data
 import com.pixiv.reader.core.common.media.ImageCache
 import com.pixiv.reader.core.common.media.ImageRequests
 import com.pixiv.reader.core.common.media.imageCache
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -38,6 +40,15 @@ class DesktopPreviews internal constructor(
     private var payloadBytes: Long? = null
     private var dataVersion = -1L
     private var replacements = 0L
+    private class Hit(val row: Long, val previous: Long, val used: Long)
+    private class Access {
+        var users = 0
+        val hits = mutableMapOf<ByteBuffer, Hit>()
+    }
+
+    private val path = file.toAbsolutePath().normalize()
+    // 同一库的另一个连接也可能触发裁剪，按路径共享尚未提交的访问时间。
+    private lateinit var access: Access
 
     @Volatile
     var generation = 0L
@@ -52,6 +63,7 @@ class DesktopPreviews internal constructor(
             connection.createStatement().use { it.execute("PRAGMA auto_vacuum=FULL") }
             connection.update("CREATE TABLE IF NOT EXISTS preview (id BLOB PRIMARY KEY, payload BLOB NOT NULL, used INTEGER NOT NULL)")
             connection.update("CREATE INDEX IF NOT EXISTS by_time ON preview(used)")
+            access = checkNotNull(open.compute(path) { _, old -> (old ?: Access()).apply { users++ } })
             db = connection
             return connection
         } catch (e: Throwable) {
@@ -76,15 +88,42 @@ class DesktopPreviews internal constructor(
         }
     }
 
+    private fun <T> Connection.withHits(flush: Boolean = true, block: Connection.() -> T): T = synchronized(access) {
+        val result = transaction {
+            if (flush && access.hits.isNotEmpty()) {
+                // 外部连接替换或更新过的行不能再套用旧命中。
+                prepareStatement("UPDATE preview SET used=? WHERE id=? AND rowid=? AND used=?").use { statement ->
+                    for ((key, hit) in access.hits) {
+                        statement.setLong(1, hit.used)
+                        statement.setBytes(2, key.array())
+                        statement.setLong(3, hit.row)
+                        statement.setLong(4, hit.previous)
+                        statement.addBatch()
+                    }
+                    statement.executeBatch()
+                }
+            }
+            block()
+        }
+        access.hits.clear()
+        result
+    }
+
     suspend fun read(url: String): ByteArray? {
         val id = key(url) ?: return null
         return withContext(Dispatchers.IO) {
             optional {
-                val payload = query("SELECT payload FROM preview WHERE id=? AND length(payload)<=?", id, ENTRY_LIMIT) {
-                    it.getBytes(1)
-                }.firstOrNull()
-                if (payload != null) update("UPDATE preview SET used=? WHERE id=?", now(), id)
-                payload
+                synchronized(access) {
+                    val payload = query("SELECT payload,rowid,used FROM preview WHERE id=? AND length(payload)<=?", id, ENTRY_LIMIT) {
+                        val key = ByteBuffer.wrap(id)
+                        if (access.hits.size < HIT_LIMIT || key in access.hits) {
+                            access.hits[key] = Hit(it.getLong(2), it.getLong(3), now())
+                        }
+                        it.getBytes(1)
+                    }.firstOrNull()
+                    if (access.hits.size >= HIT_LIMIT) optional { withHits {} }
+                    payload
+                }
             }
         }
     }
@@ -97,7 +136,7 @@ class DesktopPreviews internal constructor(
                 if (expectedGeneration == generation && bytes.size <= quota) {
                     // 先在同一快照中扣掉旧值，事务提交成功后再公布新总量。
                     var replaced = 0L
-                    payloadBytes = transaction {
+                    payloadBytes = withHits {
                         replaced = query("SELECT length(payload) FROM preview WHERE id=?", id) {
                             it.getLong(1)
                         }.firstOrNull() ?: 0L
@@ -117,7 +156,7 @@ class DesktopPreviews internal constructor(
         require(limit > 0)
         quota = limit
         if (db != null || Files.exists(file)) optional {
-            payloadBytes = transaction { trim(totalBytes()) }
+            payloadBytes = withHits { trim(totalBytes()) }
         }
     }
 
@@ -162,7 +201,7 @@ class DesktopPreviews internal constructor(
     internal fun inspect(): PreviewScan {
         val cutoff = now() - MAX_AGE
         if (db == null && !Files.exists(file)) return PreviewScan(0, 0, cutoff, -1, generation, replacements)
-        return database().transaction { measure(cutoff) }
+        return database().withHits { measure(cutoff) }
     }
 
     internal fun usage() = inspect().let { it.bytes to it.expired }
@@ -174,12 +213,12 @@ class DesktopPreviews internal constructor(
             if (db == null && !Files.exists(file)) return@synchronized 0L
             payloadBytes = null
             var remaining: Long? = null
-            val removed = database().transaction {
+            val removed = database().withHits(flush = onlyExpired || confirmed != null) {
                 // 确认后只能缩小过期范围。另一个连接提交或缓存已重建时，等待重新扫描。
                 val cutoff = minOf(now() - MAX_AGE, confirmed?.cutoff ?: Long.MAX_VALUE)
                 val before = measure(cutoff)
                 caller.ensureActive()
-                if (confirmed != null && !confirmed.permits(before)) return@transaction 0L
+                if (confirmed != null && !confirmed.permits(before)) return@withHits 0L
                 if (onlyExpired) update("DELETE FROM preview WHERE used < ?", cutoff)
                 else update("DELETE FROM preview")
                 val after = measure(cutoff)
@@ -195,13 +234,20 @@ class DesktopPreviews internal constructor(
 
     @Synchronized
     override fun close() {
+        if (closed) return
         generation++
+        if (db != null) optional {
+            synchronized(access) { if (access.hits.isNotEmpty()) withHits {} }
+        }
         closed = true
+        if (db != null) open.computeIfPresent(path) { _, shared -> shared.takeIf { --it.users > 0 } }
         db?.close()
         db = null
     }
 
     private companion object {
+        val open = ConcurrentHashMap<Path, Access>()
+        const val HIT_LIMIT = 32
         const val ENTRY_LIMIT = 4 * 1024 * 1024
         const val MAX_AGE = 30L * 24 * 60 * 60 * 1000
     }

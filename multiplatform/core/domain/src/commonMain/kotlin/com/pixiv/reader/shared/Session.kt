@@ -380,6 +380,7 @@ data class AuthorBatch(
 interface QueueStore {
     suspend fun batches(): List<AuthorBatch>
     suspend fun putBatch(batch: AuthorBatch)
+    suspend fun checkpointBatch(batch: AuthorBatch, failedItem: Boolean)
     suspend fun removeBatch(id: Long)
     suspend fun queue(): List<Download>
     suspend fun put(download: Download)

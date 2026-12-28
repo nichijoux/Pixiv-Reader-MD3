@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -98,7 +97,7 @@ private fun launchReader(argument: String, root: Path, smoke: Boolean) {
         val messages = events.receiveAsFlow()
         val jobs = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val fonts = jobs.async(Dispatchers.Default) {
-            TabletTypefaces.cjk(systemLocale.toLanguageTag(), FontWeight.Normal)
+            TabletTypefaces.prepare(root, systemLocale)
         }
         var startupVerified = !smoke
         try {

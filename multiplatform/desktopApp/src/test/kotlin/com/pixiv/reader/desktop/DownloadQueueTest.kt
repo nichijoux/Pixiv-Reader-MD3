@@ -572,6 +572,34 @@ class DownloadQueueTest {
     private val author = AuthorInfo(37, "artist", null, null, null)
     private val options = UserBatchOptions(true, true, false, "EPUB", 2, true, true, true)
 
+    @Test fun legacyBatchResumesWithFailedPositionsAndRetryReplacesCheckpoint() = runBlocking {
+        val root = folder.root.toPath()
+        val progress = com.pixiv.reader.core.common.model.BatchProgress(
+            57, author.id, "artist", null, false, BatchStage.RUNNING, discoveredCount = 5,
+            completedCount = 1, failedCount = 1,
+        )
+        val old = AuthorBatch(555, options, progress, scanned = true,
+            remaining = listOf(work, work.copy(id = 42), work.copy(id = 43)), failed = listOf(work.copy(id = 40)))
+        val next = old.copy(progress = progress.copy(failedCount = 2, skippedCount = 1),
+            remaining = old.remaining.drop(2), failed = old.failed + work)
+        DesktopLibrary(root, 555).use { db ->
+            db.putBatch(old)
+            db.checkpointBatch(old.copy(progress = progress.copy(failedCount = 2)), failedItem = true)
+            db.checkpointBatch(next, failedItem = false)
+        }
+        DesktopLibrary(root, 555).use { db ->
+            assertEquals(next, db.batches().single())
+            val retry = next.copy(progress = next.progress.copy(status = BatchStage.QUEUED, failedCount = 0),
+                remaining = next.remaining + next.failed, failed = emptyList())
+            db.putBatch(retry)
+            assertEquals(retry, db.batches().single())
+            db.checkpointBatch(retry.copy(progress = retry.progress.copy(completedCount = 2)), failedItem = false)
+            assertEquals(listOf(40L, work.id), db.batches().single().remaining.map { it.id })
+            db.removeBatch(progress.id)
+            assertTrue(db.batches().isEmpty())
+        }
+    }
+
     @Test fun batchRestartCountsItsOwnPublishedFileEvenWhenSkipExistingIsOff() = runBlocking {
         val root = folder.root.toPath()
         val client = DesktopNetwork(root) {}.connection.value

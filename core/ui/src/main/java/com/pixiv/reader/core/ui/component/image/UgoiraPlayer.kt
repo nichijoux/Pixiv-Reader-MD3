@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.pixiv.reader.core.common.media.FrameBudget
 import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -22,6 +24,10 @@ import com.pixiv.reader.core.common.media.ANIMATION_FRAME_PIXELS
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+// 同屏卡片共用预算，给当前帧、预读和详情页留出空间。
+private val cardBudget = FrameBudget(minOf(Runtime.getRuntime().maxMemory() / 32, 8L shl 20))
+private val detailBudget = FrameBudget(minOf(Runtime.getRuntime().maxMemory() / 8, 32L shl 20))
 
 @Composable
 fun UgoiraPlayback(
@@ -56,6 +62,8 @@ fun UgoiraPlayback(
             val frames = requireNotNull(loader.prepare(illustId) { progress.value = it })
             object : Frames {
                 override val count = frames.size
+                override val budget = if (card) cardBudget else detailBudget
+                override fun byteSize(image: ImageBitmap) = image.asAndroidBitmap().allocationByteCount.toLong()
                 override fun duration(index: Int) = frames[index].delayMs
                 override suspend fun frame(index: Int): ImageBitmap = withContext(Dispatchers.IO) {
                     requireNotNull(decodeSampled(frames[index].file, maxDecodeSize)).asImageBitmap()

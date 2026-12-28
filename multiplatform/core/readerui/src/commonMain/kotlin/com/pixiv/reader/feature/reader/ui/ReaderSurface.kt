@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
@@ -86,6 +88,7 @@ fun ReaderSurface(
     val percentage by session.progress.percentage.collectAsState()
     val markState by session.markState.collectAsState()
     val markerLookup by session.lookup.collectAsState()
+    val markerJump by session.markerJump.collectAsState()
     val toc by session.toc.collectAsState()
     val tocLoading by session.tocLoading.collectAsState()
     val tocIndex by session.tocIndex.collectAsState()
@@ -101,11 +104,13 @@ fun ReaderSurface(
     fun openChapter(direction: Int, edge: Boolean = false) {
         if (edge && keyboardWindow && prefs.pageMode != ReaderPageMode.SIMULATION) return
         val entry = toc.adjacentChapter(tocIndex, direction, edge) ?: return
+        session.userNavigated()
         if (entry.novelId == -1L) jumpToChar = entry.charOffset
         else onOpenChapter(entry, direction < 0)
     }
 
     fun turn(direction: Int): Boolean {
+        session.userNavigated()
         if (prefs.pageMode == ReaderPageMode.SCROLL) {
             if (!keyboardWindow || document == null) return false
             jumpToChar = (session.progress.restoreOffset + direction * paper.scrollStep).coerceIn(0, document.textLength)
@@ -155,6 +160,7 @@ fun ReaderSurface(
                 if (event.type != KeyEventType.KeyDown || confirmingTranslation) return@onPreviewKeyEvent false
                 when {
                     !confirmClearFont && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
+                        session.userNavigated()
                         if (translation.enabled && !keyboardWindow) translationSession.stop()
                         barsVisible = true
                         activePanel = ReaderPanel.SEARCH
@@ -193,7 +199,10 @@ fun ReaderSurface(
         VolumeKeyPaging(
             prefs.volumeKeyPaging && prefs.pageMode != ReaderPageMode.SCROLL &&
                 activePanel == null && !confirmClearFont && !confirmingTranslation,
-        ) { forward -> if (forward) paper.nextPage() else paper.previousPage() }
+        ) { forward ->
+            session.userNavigated()
+            if (forward) paper.nextPage() else paper.previousPage()
+        }
 
         ReaderDocument(
             state = when (val current = loadState) {
@@ -204,7 +213,18 @@ fun ReaderSurface(
             },
             themeColors = themeColors,
             onRetry = { session.load() },
-            modifier = gestures.modifier.tapZones(prefs.pageMode, paper, barsVisible, toggleBars) {
+            modifier = gestures.modifier.pointerInput(session, markerLookup, markerJump) {
+                // 翻页动画结束前也可能收到远端位置。只观察手势，不消费事件。
+                if (markerLookup == ReaderMarkerLookupState.CHECKING || markerJump != null) awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press || event.type == PointerEventType.Scroll) {
+                            session.userNavigated()
+                            break
+                        }
+                    }
+                }
+            }.tapZones(prefs.pageMode, paper, barsVisible, toggleBars) {
                 setBarsVisible(false)
             },
         ) { original ->
@@ -216,7 +236,7 @@ fun ReaderSurface(
                 themeColors = themeColors,
                 fontFamily = family,
                 restoreOffset = session.progress.restoreOffset,
-                jumpToChar = jumpToChar ?: searchJump,
+                jumpToChar = jumpToChar ?: searchJump ?: markerJump,
                 onJumpHandled = onJumpHandled,
                 onPosition = session::reportPosition,
                 onOpenImage = onOpenImage,
@@ -282,7 +302,7 @@ fun ReaderSurface(
                 documentLength = document?.textLength,
                 activePanel = activePanel,
                 onTogglePanel = togglePanel,
-                onJump = { jumpToChar = it },
+                onJump = { session.userNavigated(); jumpToChar = it },
                 canPrevChapter = toc.adjacentChapter(tocIndex, -1) != null,
                 canNextChapter = toc.adjacentChapter(tocIndex, 1) != null,
                 onPrevChapter = { openChapter(-1) },
@@ -294,7 +314,7 @@ fun ReaderSurface(
                         currentIndex = tocIndex,
                         themeColors = themeColors,
                         enabled = enabled,
-                        onJumpToChar = { jumpToChar = it },
+                        onJumpToChar = { session.userNavigated(); jumpToChar = it },
                         onOpenNovel = { id -> toc.firstOrNull { it.novelId == id }?.let { onOpenChapter(it, false) } },
                         onClose = closePanel,
                     )
@@ -302,7 +322,7 @@ fun ReaderSurface(
                 searchContent = { enabled ->
                     ReaderSearchPanel(
                         query = search.query,
-                        onQueryChange = session.search::search,
+                        onQueryChange = { session.userNavigated(); session.search.search(it) },
                         pending = search.pending,
                         matchCount = search.matches.size,
                         searchIndex = search.index,

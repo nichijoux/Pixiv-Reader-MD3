@@ -1253,6 +1253,67 @@ class LibraryTest {
         }
     }
 
+    @Test fun bufferedHitsGuideOtherConnectionAndNeverCrossClearOrReplacement() = runBlocking {
+        val path = folder.root.toPath().resolve("preview.db")
+        val base = "https://i.pximg.net/img-master"
+        var time = 1L
+        DesktopPreviews(path) { time }.use { first ->
+            first.resize(8)
+            first.write("$base/a.jpg", ByteArray(4), first.generation)
+            first.write("$base/b.jpg", ByteArray(4), first.generation)
+            DesktopPreviews(path) { time }.use { second ->
+                time++
+                assertNotNull(first.read("$base/a.jpg"))
+                second.resize(4)
+                assertNull(first.read("$base/b.jpg"))
+                time += 31L * 86_400_000
+                val scan = second.inspect()
+                assertEquals(4L, scan.expired)
+                assertNotNull(first.read("$base/a.jpg"))
+                assertEquals(0L, second.clear(true, scan))
+                assertNotNull(first.read("$base/a.jpg"))
+                assertEquals(4L, second.clear(false))
+                time = 1L
+                second.write("$base/a.jpg", ByteArray(4) { 1 }, second.generation)
+            }
+        }
+        DesktopPreviews(path) { time + 31L * 86_400_000 }.use { reopened ->
+            assertEquals(4L, reopened.usage().second)
+            assertArrayEquals(ByteArray(4) { 1 }, reopened.read("$base/a.jpg"))
+        }
+        DesktopPreviews(path) { time + 31L * 86_400_000 }.use { reopened ->
+            assertEquals(0L, reopened.usage().second)
+        }
+    }
+
+    @Test fun bufferedHitSurvivesRollbackAndCannotOverrideANewerExternalUse() = runBlocking {
+        val path = folder.root.toPath().resolve("preview.db")
+        val url = "https://i.pximg.net/img-master/a.jpg"
+        var time = 1L
+        DesktopPreviews(path) { time }.use { cache ->
+            cache.resize(8)
+            cache.write(url, ByteArray(4), cache.generation)
+            DriverManager.getConnection("jdbc:sqlite:$path").use { sql ->
+                sql.update("""CREATE TRIGGER fail_insert BEFORE INSERT ON preview
+                    BEGIN SELECT RAISE(ABORT,'failed insert'); END""")
+                time = 2L
+                assertNotNull(cache.read(url))
+                time = 3L
+                assertNotNull(cache.read(url))
+                cache.write(url, ByteArray(2), cache.generation)
+                fun used() = sql.query("SELECT used FROM preview") { it.getLong(1) }.single()
+                assertEquals(1L, used())
+                assertEquals(4L, cache.usage().first)
+                assertEquals(3L, used())
+                time = 4L
+                assertNotNull(cache.read(url))
+                sql.update("UPDATE preview SET used=5")
+                cache.resize(4)
+                assertEquals(5L, used())
+            }
+        }
+    }
+
     @Test fun previewCleanupAndConcurrentWritesRespectCapacity() = runBlocking {
         var time = 0L
         val base = "https://i.pximg.net/img-master"

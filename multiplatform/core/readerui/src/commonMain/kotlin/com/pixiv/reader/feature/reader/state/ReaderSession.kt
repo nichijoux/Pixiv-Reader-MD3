@@ -92,6 +92,9 @@ class ReaderSession<T : Any>(
     private val _lookup = MutableStateFlow(ReaderMarkerLookupState.CHECKING)
     val lookup = _lookup.asStateFlow()
     val markState = marker.state.asStateFlow()
+    private var awaitingMarker = false
+    private val _markerJump = MutableStateFlow<Int?>(null)
+    val markerJump = _markerJump.asStateFlow()
     val progress = ReaderProgress()
     val tocIndex = combine(toc, progress.visibleOffset) { entries, offset ->
         if (entries.firstOrNull()?.novelId == -1L) entries.headingIndexAt(offset)
@@ -169,18 +172,24 @@ class ReaderSession<T : Any>(
                 check(if (offline) account() else current())
                 val length = content.document.textLength
                 val remote = !offline && novelId > 0L && visible(content)
-                val useMarker = remote && saved == null && !toEnd && restoreMarkerPosition
-                if (remote && !useMarker) scope.launch { findMarker() }
+                awaitingMarker = remote && saved == null && !toEnd && restoreMarkerPosition
                 val offset = when {
                     toEnd -> length
                     saved != null -> saved.offset
-                    useMarker -> estimateCharFromOfficialPage(findMarker() ?: 1, length, content.work?.pageCount ?: 1)
                     else -> 0
                 }
-                ensureActive()
-                check(if (offline) account() else current())
                 progress.update(content.document, offset, toEnd || saved?.percentage == 100 || offset >= length && length > 0)
                 _state.value = ReaderLoadState.Ready(content)
+                if (remote) scope.launch lookup@{
+                    val page = findMarker()
+                    if (!awaitingMarker || !online() || book !== content || !visible(content)) return@lookup
+                    awaitingMarker = false
+                    if (page != null && page > 1 && length > 0) {
+                        val anchor = estimateCharFromOfficialPage(page, length, content.work?.pageCount ?: 1)
+                        progress.update(content.document, anchor, anchor >= length)
+                        _markerJump.value = anchor
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -233,9 +242,9 @@ class ReaderSession<T : Any>(
     }
 
     private suspend fun findMarker(): Int? {
-        if (!marker.active) return null
+        if (!marker.active || !online()) return null
         val result = withTimeoutOrNull(10_000L) { readerResult { lookupMarker() } }
-        if (!marker.active) return null
+        if (!marker.active || !online()) return null
         if (result?.isSuccess != true) {
             _lookup.value = ReaderMarkerLookupState.FAILED
             return null
@@ -266,13 +275,21 @@ class ReaderSession<T : Any>(
         }
     }
 
+    fun userNavigated() {
+        awaitingMarker = false
+        _markerJump.value = null
+    }
+
     // 翻译跟随真实可见段落。滚动不足 50 字时目录仍会更新，但不重新排队写库。
     fun reportPosition(offset: Int, atEnd: Boolean, scrolling: Boolean) {
         val content = book ?: return
         if (!scope.isActive || !account()) return
+        if (awaitingMarker && offset == 0 && !atEnd) return
+        val restoring = _markerJump.value == offset && !scrolling
+        userNavigated()
         translation.follow(offset)
         if (!progress.update(content.document, offset, atEnd, scrolling)) return
-        if (!offline) marker.schedule(officialPage(content))
+        if (!offline && !restoring) marker.schedule(officialPage(content))
         pending?.cancel()
         val write = snapshot(content)
         staged = write
@@ -300,7 +317,8 @@ class ReaderSession<T : Any>(
         marker.flush()
         pending?.cancel()
         val content = book ?: return
-        if (!account()) return
+        // 初始页尚未确认时离开，不能让零位置成为下次打开的本地进度。
+        if (!account() || awaitingMarker) return
         val write = if (recordOnExit) snapshot(content) else staged ?: return
         staged = null
         // 在离场线程立即排进同一把锁；下一次打开不能越过这次提交。

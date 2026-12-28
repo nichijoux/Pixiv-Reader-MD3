@@ -52,7 +52,7 @@ val compressFonts = tasks.register<JavaExec>("compressFonts") {
     val source = file("src/main/resources/$cjkFile")
     val target = compressedFonts.get().file("$cjkFile.xz").asFile
     inputs.file(source)
-    outputs.file(target)
+    outputs.files(target, compressedFonts.get().file("$cjkFile.digest"))
     classpath = fontTools.runtimeClasspath
     mainClass.set("com.pixiv.reader.desktop.CompressFonts")
     args(source, target)

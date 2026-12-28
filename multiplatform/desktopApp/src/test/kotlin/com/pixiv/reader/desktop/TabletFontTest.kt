@@ -27,6 +27,21 @@ class TabletFontTest {
         assertEquals(18, families.distinct().size)
     }
 
+    @Test fun cachedCollectionRecoversFromTruncationStaleBytesAndUnwritableTarget() {
+        val cache = folder.root.toPath().resolve("cjk.ttc")
+        val original = Files.readAllBytes(Path.of("src/main/resources/fonts/NotoSansCJK-wght-400-900.otf.ttc"))
+        Files.write(cache, byteArrayOf(1))
+        assertArrayEquals(original, TabletTypefaces.fontBytes(cache))
+        val stale = Files.readAllBytes(cache)
+        assertArrayEquals(original, stale)
+        stale[1024] = stale[1024].inc()
+        Files.write(cache, stale)
+        assertArrayEquals(original, TabletTypefaces.fontBytes(cache))
+        assertArrayEquals(original, Files.readAllBytes(cache))
+        assertArrayEquals(original, TabletTypefaces.fontBytes(cache))
+        assertArrayEquals(original, TabletTypefaces.fontBytes(cache.resolve("blocked")))
+    }
+
     @Test fun invalidFontDoesNotReplaceImportAndFontRemainsLocal() = runBlocking {
         val root = folder.root.toPath()
         DesktopLibrary(root, 7).use { library ->

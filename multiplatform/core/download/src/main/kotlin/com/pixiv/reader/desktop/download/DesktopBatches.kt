@@ -116,9 +116,15 @@ internal class DesktopBatches(
         cards.value = records.values.map { it.progress }.sortedByDescending { it.id }
     }
 
-    private suspend fun save(batch: AuthorBatch) {
+    private suspend fun save(batch: AuthorBatch, previous: AuthorBatch? = null) {
         if (!current() || !scope.isActive) throw CancellationException("Session changed")
-        store.putBatch(batch)
+        // 扫描完毕后目录固定，标题只在窗口内更新。重试、取消和全部完成时再整体替换。
+        if (previous?.scanned != true || batch.progress.status == BatchStage.DONE) {
+            store.putBatch(batch)
+        } else if (batch.progress.status != BatchStage.RUNNING ||
+            batch.progress.processedCount != previous.progress.processedCount) {
+            store.checkpointBatch(batch, batch.progress.failedCount > previous.progress.failedCount)
+        }
         records[batch.progress.id] = batch
         publish()
     }
@@ -130,7 +136,7 @@ internal class DesktopBatches(
             var batch = initial
             suspend fun commit(next: AuthorBatch) = mutex.withLock {
                 ensureActive()
-                save(next)
+                save(next, batch)
                 // 终态与释放重试资格必须在同一把锁下，避免点击刚出现的重试按钮时丢失请求。
                 if (!next.progress.isActive) running.release(id, worker)
                 batch = next
@@ -186,7 +192,7 @@ internal class DesktopBatches(
                         val counts = BatchCounts(progress.completedCount, progress.skippedCount, progress.failedCount)
                             .record(result.status)
                         commit(batch.copy(
-                            remaining = batch.remaining.drop(1),
+                            remaining = if (batch.remaining.size == 1) emptyList() else batch.remaining.subList(1, batch.remaining.size),
                             failed = if (result == BatchItemResult.FAILED) batch.failed + work else batch.failed,
                             progress = progress.copy(
                                 completedCount = counts.completed, skippedCount = counts.skipped, failedCount = counts.failed,

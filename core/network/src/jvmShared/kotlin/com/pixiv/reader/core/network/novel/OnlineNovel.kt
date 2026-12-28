@@ -9,6 +9,7 @@ import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.shared.Book
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.ResponseBody
@@ -48,9 +49,14 @@ internal suspend fun PixivWebSession.readOnlineNovel(
         check(connected())
     }
     checkConnection()
+    val body = async {
+        ensureActive()
+        check(connected())
+        app.getNovelHtml(id).use(readHtml)
+    }
     val detail = app.getNovel(id).novel
     checkConnection()
-    val html = app.getNovelHtml(id).use(readHtml)
+    val html = body.await()
     checkConnection()
     val uploaded = html.contains("[uploadedimage:")
     val parsed = if (uploaded) null else parseOnlineNovel(html, null)
