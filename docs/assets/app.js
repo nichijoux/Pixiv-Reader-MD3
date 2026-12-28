@@ -87,11 +87,11 @@
     'build.d': 'Requires JDK 21 and the Android SDK (compileSdk 37)',
     'log.all': 'Full release notes',
     'notes.downloads': 'Downloads',
-    'notes.downloads.text': 'When removing a download, you can also delete its saved files. Shared files stay on your device.',
-    'notes.artwork': 'Artwork previews',
-    'notes.artwork.text': 'The preview stays visible until the full-size image loads.',
+    'notes.downloads.text': 'Desktop batch downloads save progress per work. Android writes less data when downloading multi-page works.',
+    'notes.artwork': 'Browsing and viewing',
+    'notes.artwork.text': 'Looping animations reuse decoded frames. Loading animations pause in hidden tabs.',
     'notes.reader': 'Novel reader',
-    'notes.reader.text': 'The chapter list floats above the toolbar without moving the text or changing the page layout.',
+    'notes.reader.text': 'Novel details and text load together. Preview reading settings as you adjust them.',
     'faq.kicker': 'FAQ',
     'faq.offline.q': 'Offline reading',
     'faq.1.q': 'Sign-in',
@@ -129,16 +129,16 @@
   let lang = 'zh';
   // 与页面内置的版本摘要配套，限流或离线时仍能使用已核对的安装包。
   const bundled = {
-    tag_name: 'v1.1.0',
+    tag_name: 'v1.1.1',
     assets: [
-      'PixivReader-1.1.0-arm64-v8a.apk',
-      'PixivReader-1.1.0-armeabi-v7a.apk',
-      'PixivReader-1.1.0-x86_64.apk',
-      'PixivReader-1.1.0.exe',
-      'PixivReader-1.1.0.msi',
-      'PixivReader-1.1.0-windows-x64.zip',
-      'pixiv-reader_1.1.0_amd64.deb',
-      'PixivReader-1.1.0-linux-x64.tar.gz'
+      'PixivReader-1.1.1-arm64-v8a.apk',
+      'PixivReader-1.1.1-armeabi-v7a.apk',
+      'PixivReader-1.1.1-x86_64.apk',
+      'PixivReader-1.1.1.exe',
+      'PixivReader-1.1.1.msi',
+      'PixivReader-1.1.1-windows-x64.zip',
+      'pixiv-reader_1.1.1_amd64.deb',
+      'PixivReader-1.1.1-linux-x64.tar.gz'
     ].map(name => ({ name }))
   };
   let releaseData = bundled;
