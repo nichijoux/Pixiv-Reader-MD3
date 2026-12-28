@@ -77,7 +77,8 @@ internal object PerformanceSamples {
         val thumb = Files.readAllBytes(root.resolve("1.jpg"))
         val digest = MessageDigest.getInstance("SHA-256")
         for (label in listOf("100", "1000", "10000", "full")) {
-            if ("cache-$label" !in cases && !(label == "10000" && "waterfall" in cases)) continue
+            if ("cache-$label" !in cases && !(label == "10000" && "waterfall" in cases) &&
+                !(label == "1000" && "hits" in cases)) continue
             val size = label.toIntOrNull() ?: 10_000
             val payload = if (label == "full") thumb.copyOf(256 * 1024 * 1024 / size) else thumb
             val file = Files.copy(template, root.resolve("preview-$label.db"))

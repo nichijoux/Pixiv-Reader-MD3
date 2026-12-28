@@ -19,6 +19,7 @@ import zipfile
 BASE = Path(__file__).resolve().parents[1] / "desktopApp" / "build"
 CASES = ("cache-100", "cache-1000", "cache-10000", "cache-full",
          "downloads-10", "downloads-100", "downloads-1000", "waterfall", "zoom", "animation", "series")
+PROBES = ("hits", "startup", "batch-10", "batch-100", "loop")
 
 
 def memory(process):
@@ -61,15 +62,19 @@ def check_series(assets, root):
     return hashes.pop()
 
 
-def run(java, case, assets, root):
+def run(java, case, assets, root, launch=None):
     history = case.split("-")[1] if case.startswith("downloads-") else "0"
-    shutil.copytree(assets / f"history-{history}", root, dirs_exist_ok=True)
-    if case.startswith("cache-") or case == "waterfall":
-        size = case.split("-")[1] if case.startswith("cache-") else "10000"
+    if launch != "repeat":
+        shutil.copytree(assets / f"history-{history}", root, dirs_exist_ok=True)
+    if case.startswith("cache-") or case in ("waterfall", "hits"):
+        size = "1000" if case == "hits" else "10000" if case == "waterfall" else case.split("-")[1]
         shutil.copyfile(assets / f"preview-{size}.db", root / "accounts/37/previews.db")
-    command = java + [case, str(assets), str(root)]
+    # 两个独立 JVM 共用本轮的临时数据目录，不能读到用户字体或上一轮的缓存。
+    command = [java[0], f"-Duser.home={root}", *java[1:], case, str(assets), str(root)]
+    env = dict(os.environ, LOCALAPPDATA=str(root), XDG_DATA_HOME=str(root), XDG_CACHE_HOME=str(root))
+    sample_memory = not case.startswith("cache-") and case not in PROBES
     records = []
-    with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, text=True, encoding="utf8") as process:
+    with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, text=True, encoding="utf8", env=env) as process:
         peak = 0
         stop = threading.Event()
 
@@ -85,7 +90,7 @@ def run(java, case, assets, root):
                     raise
 
         pool = ThreadPoolExecutor(max_workers=1)
-        sampler = None if case.startswith("cache-") else pool.submit(observe)
+        sampler = pool.submit(observe) if sample_memory else None
         try:
             for line in process.stdout:
                 if line.startswith("ENTER"):
@@ -97,11 +102,11 @@ def run(java, case, assets, root):
                     _, phase, *fields = line.split()
                     row = dict(field.split("=") for field in fields)
                     metrics = {key: round(float(value), 4) for key, value in row.items()}
-                    if not case.startswith("cache-"):
+                    if sample_memory:
                         metrics.update(startMiB=round(start, 1), peakMiB=round(measured, 1), highMiB=round(high, 1),
                                        leftMiB=round(left, 1), gcMiB=round(memory(process)[0], 1))
                         peak = 0
-                    records.append(dict(case=case, phase=phase, **metrics))
+                    records.append(dict(case=case, phase=launch or phase, **metrics))
                     if phase == "warm":
                         stop.set()
                 else:
@@ -111,7 +116,8 @@ def run(java, case, assets, root):
             pool.shutdown()
             if sampler is not None:
                 sampler.result()
-        if process.wait() or [r["phase"] for r in records] != ["cold", "warm"]:
+        expected = [launch] if launch else ["cold", "warm"]
+        if process.wait() or [r["phase"] for r in records] != expected:
             raise RuntimeError(f"测量失败 {case}")
     if case.startswith("cache-") and any(row["writeN"] != row["lockedN"] for row in records):
         raise ValueError(f"{case} 写入次数和持锁事务样本数不一致")
@@ -124,7 +130,7 @@ def run(java, case, assets, root):
 
 def summary(rows):
     for case in dict.fromkeys(r["case"] for r in rows):
-        for phase in ("cold", "warm"):
+        for phase in (("first", "repeat") if case == "startup" else ("cold", "warm")):
             group = [r for r in rows if r["case"] == case and r["phase"] == phase]
             parts = []
             for key in group[0]:
@@ -143,7 +149,7 @@ def summary(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=int, default=5)
-    parser.add_argument("--cases", nargs="+", choices=CASES, default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=CASES + PROBES, default=CASES)
     parser.add_argument("--name", default=time.strftime("%Y%m%d-%H%M%S"))
     parser.add_argument("--extra", help="当前平台对应的原生库 JAR 类路径")
     parser.add_argument("--fixed-scroll", action="store_true", help="瀑布流可点击满一秒再开始滚动")
@@ -165,22 +171,23 @@ def main():
     with report.open("x", encoding="utf8") as out, tempfile.TemporaryDirectory(prefix="pixiv-perf-") as tmp:
         assets = Path(tmp)
         java = ["java", "-Xms128m", "-Xmx768m", "-XX:+UseG1GC", "-XX:ActiveProcessorCount=4",
-                "-Djava.awt.headless=true", f"-Duser.home={tmp}", f"-Djava.io.tmpdir={tmp}",
+                "-Djava.awt.headless=true", f"-Djava.io.tmpdir={tmp}",
                 f"-Dcompose.application.resources.dir={app / 'resources'}"]
         if not args.extra:
             java.append(f"-Dskiko.library.path={app}")
         if args.fixed_scroll:
             java.append("-Dpixiv.perf.fixedScroll=true")
         java += ["-cp", cp, "com.pixiv.reader.desktop.DesktopPerformance"]
-        subprocess.run(java + ["prepare", tmp, *args.cases], cwd=tmp, check=True)
+        subprocess.run([java[0], f"-Duser.home={tmp}", *java[1:], "prepare", tmp, *args.cases], cwd=tmp, check=True)
         for i in range(1, args.rounds + 1):
             for case in args.cases:
                 print(f"{i}/{args.rounds} {case}", flush=True)
                 with tempfile.TemporaryDirectory(dir=tmp, prefix="run-") as folder:
-                    for row in run(java, case, assets, Path(folder)):
-                        row["round"] = i
-                        print(json.dumps(row), file=out, flush=True)
-                        rows.append(row)
+                    for launch in (("first", "repeat") if case == "startup" else (None,)):
+                        for row in run(java, case, assets, Path(folder), launch):
+                            row["round"] = i
+                            print(json.dumps(row), file=out, flush=True)
+                            rows.append(row)
     summary(rows)
 
 

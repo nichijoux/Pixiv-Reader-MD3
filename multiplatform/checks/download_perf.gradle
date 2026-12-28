@@ -1,0 +1,10 @@
+// 仅离线计数需要替换 Android 环境与相册。常规构建和测试不引入额外依赖。
+gradle.beforeProject { project ->
+    if (project.path == ':core:download') {
+        project.pluginManager.withPlugin('pixiv.android.library') {
+            project.android.sourceSets.test.kotlin.directories.add(
+                project.rootProject.file('multiplatform/checks/android').path)
+            project.dependencies.add('testImplementation', 'org.mockito:mockito-core:5.14.2')
+        }
+    }
+}

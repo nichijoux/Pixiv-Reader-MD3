@@ -8,6 +8,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.CircularProgressIndicator
 import com.pixiv.reader.app.TabletSceneData
 import com.pixiv.reader.desktop.PerformanceSamples.CHUNKS
 import com.pixiv.reader.desktop.PerformanceSamples.COVER
@@ -54,9 +57,25 @@ object DesktopPerformance {
         check(root.parent == assets && root.fileName.toString().startsWith("run-"))
         runBlocking {
             withTimeout(120_000) {
+                if (case == "hits") {
+                    for ((pass, phase) in listOf("cold", "warm").withIndex()) previewHits(root, assets, pass).report(phase)
+                    return@withTimeout
+                }
+                if (case == "loop") {
+                    for (phase in listOf("cold", "warm")) playbackLoop(assets).report(phase)
+                    return@withTimeout
+                }
+                val fonts = if (case == "startup") async(Dispatchers.Default) {
+                    measureNanoTime { TabletTypefaces.cjk(Locale.getDefault().toLanguageTag(), FontWeight.Normal) }
+                } else null
                 DesktopLibrary(root, OWNER).use { library ->
-                    if (case.startsWith("cache-")) cache(case, assets, library)
-                    else withContext(Dispatchers.Swing) { window(case, root, assets, library) }
+                    when {
+                        case.startsWith("cache-") -> cache(case, assets, library)
+                        case.startsWith("batch-") -> for ((pass, phase) in listOf("cold", "warm").withIndex()) {
+                            authorBatch(root, assets, library, case.substringAfter('-').toInt(), pass).report(phase)
+                        }
+                        else -> withContext(Dispatchers.Swing) { window(case, root, assets, library, fonts) }
+                    }
                 }
             }
         }
@@ -123,7 +142,7 @@ object DesktopPerformance {
         }
     }
 
-    private suspend fun window(case: String, root: Path, assets: Path, db: DesktopLibrary) {
+    private suspend fun window(case: String, root: Path, assets: Path, db: DesktopLibrary, fonts: Deferred<Long>?) {
         val network = DesktopNetwork(root) { error("Offline") }
         val accounts = object : Accounts by network {
             override val state = MutableStateFlow(SessionState(Identity(OWNER, "fixture"), generation = 1))
@@ -176,7 +195,8 @@ object DesktopPerformance {
                 }
             }
             val services = AppServices(accounts, db, catalog, queue, actions, media, tracked, DesktopConsent(root))
-            for (phase in listOf("cold", "warm")) coroutineScope {
+            val phases = if (fonts == null) listOf("cold", "warm") else listOf("startup")
+            for (phase in phases) coroutineScope {
                 decoded = 0
                 originalReady = false
                 loaded.clear()
@@ -197,10 +217,19 @@ object DesktopPerformance {
                 }
                 val scene = ImageComposeScene(TabletSceneData.WIDTH, TabletSceneData.HEIGHT, Density(1f),
                     coroutineContext = Dispatchers.Swing) {
-                    ProvideTabletFonts { ReaderApp(services, back, flow, false) { error("Unexpected consent") } }
+                    if (fonts != null && !produceState(false) { fonts.await(); value = true }.value) {
+                        CircularProgressIndicator()
+                    } else ProvideTabletFonts { ReaderApp(services, back, flow, false) { error("Unexpected consent") } }
                 }
                 try {
                     scene.until { visible(gallery.first().title, clickable = true) }
+                    if (fonts != null) {
+                        stats["readyMs"] = ManagementFactory.getRuntimeMXBean().uptime
+                        stats["fontMs"] = fonts.await() / 1e6
+                        sampler.cancelAndJoin()
+                        stats.report(phase)
+                        return@coroutineScope
+                    }
                     stats["readyMs"] = if (phase == "cold") ManagementFactory.getRuntimeMXBean().uptime
                         else (System.nanoTime() - start) / 1e6
                     val ready = System.nanoTime()

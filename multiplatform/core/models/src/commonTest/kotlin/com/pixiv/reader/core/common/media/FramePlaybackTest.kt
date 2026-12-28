@@ -13,6 +13,25 @@ import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FramePlaybackTest {
+    @Test fun threeLoopsWithFixedPixelSizes() = runTest {
+        for (round in 1..5) for ((width, height) in listOf(320 to 180, 960 to 540)) {
+            val start = testScheduler.currentTime
+            var decoded = 0
+            val shown = mutableListOf<Int>()
+            val player = FramePlayback(24, { 40 }, testScheduler.timeSource)
+            val job = launch {
+                player.play(true, { index -> decoded++; index }) { shown.add(it) }
+            }
+            // 第 72 帧显示后已预读第 73 帧，离开页面时取消。
+            advanceTimeBy(72 * 40L)
+            job.cancelAndJoin()
+            assertEquals(List(72) { it % 24 }, shown)
+            val bytes = width.toLong() * height * 4 * decoded
+            println("FRAMES round=$round width=$width shown=${shown.size} decoded=$decoded pixelBytes=$bytes " +
+                "virtualMs=${testScheduler.currentTime - start}")
+        }
+    }
+
     @Test fun variableDelaysLoopAndResumeAtTheRemainingTime() = runTest {
         val times = listOf(70, 120, 30)
         val player = FramePlayback(times.size, times::get, testScheduler.timeSource)

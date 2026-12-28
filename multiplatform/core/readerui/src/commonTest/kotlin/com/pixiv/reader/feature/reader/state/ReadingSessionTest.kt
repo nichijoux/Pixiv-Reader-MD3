@@ -7,7 +7,12 @@ import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.network.translate.TranslationClient
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.shared.Book
+import com.pixiv.reader.shared.Creator
+import com.pixiv.reader.shared.Kind
 import com.pixiv.reader.shared.ReadingPlace
+import com.pixiv.reader.shared.Work
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import com.pixiv.reader.core.novel.model.NovelBlock
@@ -28,6 +33,66 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReadingSessionTest {
+    private val translator = object : TranslationClient {
+        override val settings = MutableStateFlow(TranslationSettings())
+        override fun language(settings: TranslationSettings) = "zh"
+        override fun host(settings: TranslationSettings): String? = null
+        override fun browserUrl(text: String, language: String) = error("offline")
+        override suspend fun translate(text: String, language: String, approved: TranslationSettings?) = error("offline")
+    }
+
+    @Test fun onlineOpeningWithDelayedMarker() = runTest {
+        val text = "清晨的海岸和灯塔。".repeat(1000)
+        val document = NovelDocument(listOf(NovelBlock.Paragraph(text, endChar = text.length)), text)
+        val work = Work(71, Kind.NOVEL, "潮", Creator(37, "Sora"), pageCount = 10)
+        val book = Book(work.title, work.creator.name, document, work = work)
+        for (round in 1..5) for (mode in listOf("remote", "missing", "local", "end", "desktop")) {
+            val start = testScheduler.currentTime
+            var requests = 0
+            var markerStarted = -1L
+            val session = ReaderSession(
+                parent = this, novelId = work.id, offline = false, current = { true },
+                read = { delay(200); book },
+                directory = { error("非系列") }, chapter = { _: Unit -> error("非系列") },
+                filters = flowOf(FeedFilter()),
+                restore = {
+                    delay(5)
+                    if (mode == "local" || mode == "end") ReadingPlace(work.id, "", 700, work.title) else null
+                },
+                stage = { _, _ -> error("未翻页") }, writeScope = this,
+                marker = ReaderMarkerSync(this) { error("未翻页") },
+                lookupMarker = {
+                    requests++
+                    markerStarted = testScheduler.currentTime - start
+                    delay(400)
+                    if (mode == "missing") null else 4
+                },
+                restoreMarkerPosition = mode != "desktop", markResult = { error("未编辑") },
+                translator = translator, converter = ReaderDocumentConverter { original, _, _ -> original },
+                preferences = flowOf(ReaderPrefsState()), persist = {},
+            )
+            try {
+                session.load(atEnd = mode == "end")
+                assertTrue(session.state.first { it != ReaderLoadState.Loading } is ReaderLoadState.Ready)
+                val ready = testScheduler.currentTime - start
+                val initial = session.progress.offset
+                advanceUntilIdle()
+                assertEquals(1, requests)
+                val expected = when (mode) {
+                    "local" -> 700
+                    "end" -> text.length
+                    "remote" -> estimateCharFromOfficialPage(4, text.length, 10)
+                    else -> 0
+                }
+                assertEquals(expected, session.progress.offset)
+                if (mode != "remote") assertEquals(expected, initial)
+                println("OPEN round=$round mode=$mode readyMs=$ready markerStartMs=$markerStarted first=$initial final=$expected")
+            } finally {
+                session.close()
+            }
+        }
+    }
+
     @Test fun localRetryDebouncesBackwardReadingAndNeverTouchesTheNetwork() = runTest {
         val text = NovelDocument(listOf(NovelBlock.Heading("第二章", startChar = 700)), "文".repeat(900))
         var opened = 0
@@ -51,13 +116,7 @@ class ReadingSessionTest {
             marker = ReaderMarkerSync(this) { error("offline") },
             lookupMarker = { error("offline") },
             markResult = { error("offline") },
-            translator = object : TranslationClient {
-                override val settings = MutableStateFlow(TranslationSettings())
-                override fun language(settings: TranslationSettings) = "zh"
-                override fun host(settings: TranslationSettings): String? = null
-                override fun browserUrl(text: String, language: String) = error("offline")
-                override suspend fun translate(text: String, language: String, approved: TranslationSettings?) = error("offline")
-            },
+            translator = translator,
             converter = ReaderDocumentConverter { original, _, _ -> original },
             preferences = flowOf(ReaderPrefsState()), persist = {},
         )
