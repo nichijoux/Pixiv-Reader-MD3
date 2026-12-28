@@ -20,6 +20,8 @@ BASE = Path(__file__).resolve().parents[1] / "desktopApp" / "build"
 CASES = ("cache-100", "cache-1000", "cache-10000", "cache-full",
          "downloads-10", "downloads-100", "downloads-1000", "waterfall", "zoom", "animation", "series")
 PROBES = ("hits", "startup", "batch-10", "batch-100", "loop")
+COMPONENTS = ("skeleton", "hidden", "removed", "selection", "cards", "comments", "reply", "draft", "pill")
+COMPOSE = COMPONENTS + ("animation", "downloads-100", "downloads-1000", "zoom")
 
 
 def memory(process):
@@ -62,7 +64,7 @@ def check_series(assets, root):
     return hashes.pop()
 
 
-def run(java, case, assets, root, launch=None):
+def run(java, case, assets, root, launch=None, trace=False):
     history = case.split("-")[1] if case.startswith("downloads-") else "0"
     if launch != "repeat":
         shutil.copytree(assets / f"history-{history}", root, dirs_exist_ok=True)
@@ -72,7 +74,7 @@ def run(java, case, assets, root, launch=None):
     # 两个独立 JVM 共用本轮的临时数据目录，不能读到用户字体或上一轮的缓存。
     command = [java[0], f"-Duser.home={root}", *java[1:], case, str(assets), str(root)]
     env = dict(os.environ, LOCALAPPDATA=str(root), XDG_DATA_HOME=str(root), XDG_CACHE_HOME=str(root))
-    sample_memory = not case.startswith("cache-") and case not in PROBES
+    sample_memory = not trace and not case.startswith("cache-") and case not in PROBES
     records = []
     with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, text=True, encoding="utf8", env=env) as process:
         peak = 0
@@ -94,14 +96,20 @@ def run(java, case, assets, root, launch=None):
         try:
             for line in process.stdout:
                 if line.startswith("ENTER"):
-                    start = memory(process)[0]
+                    if sample_memory:
+                        start = memory(process)[0]
                 elif line.startswith("LEFT"):
-                    left, high = memory(process)
-                    measured = max(peak, left)
+                    if sample_memory:
+                        left, high = memory(process)
+                        measured = max(peak, left)
                 elif line.startswith("SAMPLE "):
                     _, phase, *fields = line.split()
                     row = dict(field.split("=") for field in fields)
                     metrics = {key: round(float(value), 4) for key, value in row.items()}
+                    if trace:
+                        metrics = {k: v for k, v in metrics.items() if k.startswith(("first.", "repeat."))}
+                        if "repeat.changes" not in metrics:
+                            raise ValueError(f"{case} 未记录组合提交")
                     if sample_memory:
                         metrics.update(startMiB=round(start, 1), peakMiB=round(measured, 1), highMiB=round(high, 1),
                                        leftMiB=round(left, 1), gcMiB=round(memory(process)[0], 1))
@@ -149,11 +157,15 @@ def summary(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=int, default=5)
-    parser.add_argument("--cases", nargs="+", choices=CASES + PROBES, default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=CASES + PROBES + COMPONENTS)
+    parser.add_argument("--compose", choices=("trace", "timing"), help="重组场景分别采集函数进入与提交，或耗时与内存")
     parser.add_argument("--name", default=time.strftime("%Y%m%d-%H%M%S"))
     parser.add_argument("--extra", help="当前平台对应的原生库 JAR 类路径")
     parser.add_argument("--fixed-scroll", action="store_true", help="瀑布流可点击满一秒再开始滚动")
     args = parser.parse_args()
+    args.cases = args.cases or (COMPOSE if args.compose else CASES)
+    if args.compose and not set(args.cases) <= set(COMPOSE):
+        parser.error("--compose 仅支持 " + ", ".join(COMPOSE))
     if args.rounds < 1 or not args.name.replace("-", "").replace("_", "").isalnum():
         parser.error("请指定有效的轮次和报告名")
     image = BASE / "compose/binaries/main/app/PixivReader"
@@ -177,6 +189,8 @@ def main():
             java.append(f"-Dskiko.library.path={app}")
         if args.fixed_scroll:
             java.append("-Dpixiv.perf.fixedScroll=true")
+        if args.compose:
+            java.append(f"-Dpixiv.perf.compose={args.compose}")
         java += ["-cp", cp, "com.pixiv.reader.desktop.DesktopPerformance"]
         subprocess.run([java[0], f"-Duser.home={tmp}", *java[1:], "prepare", tmp, *args.cases], cwd=tmp, check=True)
         for i in range(1, args.rounds + 1):
@@ -184,7 +198,7 @@ def main():
                 print(f"{i}/{args.rounds} {case}", flush=True)
                 with tempfile.TemporaryDirectory(dir=tmp, prefix="run-") as folder:
                     for launch in (("first", "repeat") if case == "startup" else (None,)):
-                        for row in run(java, case, assets, Path(folder), launch):
+                        for row in run(java, case, assets, Path(folder), launch, trace=args.compose == "trace"):
                             row["round"] = i
                             print(json.dumps(row), file=out, flush=True)
                             rows.append(row)

@@ -46,6 +46,9 @@ import kotlinx.coroutines.swing.Swing
 /** 只由 checks/desktop_perf.py 在一次性目录中运行，不在单测中断言机器速度。 */
 @OptIn(ExperimentalComposeUiApi::class)
 object DesktopPerformance {
+    private val composeMode = System.getProperty("pixiv.perf.compose")
+    private var trace: ComposeTrace? = null
+
     @JvmStatic fun main(args: Array<String>) {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
         val case = args[0]
@@ -56,6 +59,13 @@ object DesktopPerformance {
         check(root.parent == assets && root.fileName.toString().startsWith("run-"))
         runBlocking {
             withTimeout(120_000) {
+                if (composeMode == "trace") trace = ComposeTrace(case)
+                if (case in componentCases) {
+                    withContext(Dispatchers.Swing) {
+                        for (phase in listOf("cold", "warm")) componentSample(case, trace).report(phase)
+                    }
+                    return@withTimeout
+                }
                 if (case == "hits") {
                     for ((pass, phase) in listOf("cold", "warm").withIndex()) previewHits(root, assets, pass).report(phase)
                     return@withTimeout
@@ -84,7 +94,7 @@ object DesktopPerformance {
         println("SAMPLE $phase " + entries.joinToString(" ") { "${it.key}=${it.value}" })
     }
 
-    private fun MutableMap<String, Number>.times(key: String, nanos: List<Long>) {
+    internal fun MutableMap<String, Number>.times(key: String, nanos: List<Long>) {
         val sorted = nanos.sorted()
         this["${key}N"] = sorted.size
         this["${key}Ms"] = (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2e6
@@ -257,6 +267,7 @@ object DesktopPerformance {
                     println("ENTER")
                     val frames = mutableListOf<Long>()
                     val entered = System.nanoTime()
+                    trace?.start()
                     when {
                         case == "waterfall" -> {
                             scene.scroll(5, frames) {
@@ -270,11 +281,19 @@ object DesktopPerformance {
                             events.send("pixiv://zoom")
                             scene.until { originalReady && visible("原图样例") }
                             scene.zoom(frames)
+                            trace?.finish(stats)
                         }
                         case == "animation" -> {
                             events.send("pixiv://animation")
                             scene.until { decoded > 0 && visible("动图样例") }
+                            if (composeMode != null) {
+                                while (shown < animation.frames.size) scene.frame()
+                                check(shown == animation.frames.size)
+                                trace?.beginUpdates()
+                            }
                             while (shown < animation.frames.size * 3) scene.frame(frames)
+                            trace?.finish(stats)
+                            if (composeMode != null) check(shown == animation.frames.size * 3)
                             stats["shown"] = shown
                             stats["pixelBytes"] = pixels
                             stats["decoded"] = decoded
@@ -320,7 +339,7 @@ object DesktopPerformance {
         }
     }
 
-    private fun ImageComposeScene.visible(label: String, clickable: Boolean = false): Boolean {
+    internal fun ImageComposeScene.visible(label: String, clickable: Boolean = false): Boolean {
         fun matches(node: SemanticsNode, parent: Boolean): Boolean {
             val action = parent || node.config.getOrNull(SemanticsActions.OnClick)?.action != null
             if ((!clickable || action) && !node.boundsInRoot.isEmpty &&
@@ -331,8 +350,9 @@ object DesktopPerformance {
         return semanticsOwners.any { matches(it.unmergedRootSemanticsNode, false) }
     }
 
-    private suspend fun ImageComposeScene.frame(samples: MutableList<Long>? = null) {
+    internal suspend fun ImageComposeScene.frame(samples: MutableList<Long>? = null) {
         val elapsed = measureNanoTime { render(System.nanoTime()).close() }
+        trace?.endFrame()
         samples?.add(elapsed)
         delay((16 - elapsed / 1_000_000).coerceAtLeast(1))
     }
@@ -369,6 +389,7 @@ object DesktopPerformance {
         fun pixels() = render(System.nanoTime()).use { it.encodeToData()!!.use { data -> data.bytes } }
         repeat(12) { frame() }
         val initial = pixels()
+        trace?.beginUpdates()
         repeat(4) { cycle ->
             repeat(16) {
                 val direction = if (it < 8) -1f else 1f
@@ -387,7 +408,7 @@ object DesktopPerformance {
         queue.enqueue(work, "original")
         val key = DownloadKey("illust", work.id, "original")
         until { queue.entries.value.first().key == key && visible("0%") }
-        repeat(15) { frame() }
+        repeat(if (composeMode != null) 45 else 15) { frame() }
         check(queue.entries.value.size == size)
         val publish = mutableListOf<Long>()
         suspend fun update() {
@@ -396,12 +417,14 @@ object DesktopPerformance {
             yield()
             check(queue.entries.value.first().progress == publish.size.toFloat() / TRANSFER_CHUNKS)
         }
+        trace?.beginUpdates()
         repeat(CHUNKS) { index ->
             update()
             frame(frames)
             val percent = (100f * (index + 1) / TRANSFER_CHUNKS).roundToInt()
             check(visible("$percent%")) { "进度未显示 $percent%" }
         }
+        trace?.finish(stats)
         val moving = mutableListOf<Long>()
         scroll(3, moving, ::update)
         if (size >= 100) check(!visible("历史作品 $size"))

@@ -110,6 +110,29 @@ python -B multiplatform/checks/desktop_perf.py --rounds 5
 | 窗口 | `readyMs` 冷样本从 JVM 启动算到首张卡片可点击，热样本从重建场景算起。`sixMs` 为之后等到六次缩略图加载完成的时间。`frameP95` 只计算 Compose 离屏渲染，不含人为帧间隔、GPU 合成或屏幕刷新。 |
 | 内存 | 每 10 毫秒采样进程工作集或 RSS 和已用堆。`peakMiB` 取阶段采样最大值，`highMiB` 在退页后读取系统报告的进程累计峰值。WSL 实测 `VmHWM` 偶尔低于先前采到的 `VmRSS`，两列独立保留，跨版本比较用同一列。`leftMiB` 为离开页面 1 秒后，`gcMiB` 在随后请求 GC 约 350 毫秒后读取。账号与窗口仍存活。 |
 
+#### Compose 重组对照
+
+沿用上面的应用镜像，串行运行两次。每次对照指定新报告名，或省略 `--name` 使用时间戳。
+
+```powershell
+$env:SKIKO_RENDER_API = "SOFTWARE_FAST"
+python -B multiplatform/checks/desktop_perf.py --compose trace --rounds 5 --name before-trace
+python -B multiplatform/checks/desktop_perf.py --compose timing --rounds 5 --name before-timing
+```
+
+| 可选的 `--cases` | 固定操作 |
+| --- | --- |
+| `skeleton hidden removed` | 瀑布流骨架预热 15 帧。可见、切到空白标签但保活、切走并移除三组各采样 30 帧。切走后先等待 60 帧。 |
+| `animation` | 按元数据顺序播放 24 张图，跳过首轮，采集再发布 48 张图期间的渲染。 |
+| `downloads-100 downloads-1000` | 首个任务显示 0% 后等待 45 帧，跟踪静止列表连续 48 次更新。计时另保留滚动、写入发布和完成校验。 |
+| `selection cards` | 40 项中切换首个 ID 10 次，分别使用文本行和含作者、系列、标签的小说卡片布局，封面留空。 |
+| `comments reply draft` | 24 条评论，分别更新第一条译文、其回复的译文或向草稿追加字符，每组 10 次，每次渲染 2 帧并检查内容。 |
+| `zoom pill` | 4 组放大和复原共 64 次滚轮。双选项分页保持在第 0 页，偏移从 0.02 递增至 0.40。 |
+
+`trace` 只输出计数。每个函数的 `first.` 是它首次出现的渲染批次内的进入次数，`repeat.` 是操作窗口内所有实例的总次数。`repeat.changes` 是整个场景的 Recomposer 变更批次数。仅多选额外用 SideEffect 记录行内容提交 `rowCommits`。重命名函数后需同步更新 `ComposeTrace` 的目标，缺少首帧会报错。
+
+`timing` 不安装跟踪器。按 `case`、`phase` 分组对比 `frameMs`、`frameP95` 和 `peakMiB`。组件场景的退出读数在关闭场景后采集。动图每图 40 毫秒，渲染轮询约 16 毫秒一次，`frameN` 可能大于换图次数。离屏耗时和函数计数都不能换算成设备帧率。
+
 ### 平板布局对照
 
 `TabletScreenUiTest` 在 Android 上调用实际页面，`WindowFlowTest` 在桌面上通过客户端路由进入相同场景。两端读取同一份离线样例和预览矢量图。使用 1280 × 800 的内容区检查首页、作品分栏、登录和首次使用流程，卡片用 760 × 480。先在同一平台比较改动前后的 PNG 和 TSV，再跨平台核对文字、换行和分栏。固定主题、语言、字号和逻辑宽度，排除系统栏与窗口装饰。按压动画和系统字体栅格化可能产生局部色差。
