@@ -85,11 +85,11 @@ class WallpaperRotation internal constructor(
 val LocalWallpaperRotation = staticCompositionLocalOf<WallpaperRotation> { error("Missing wallpaper host") }
 
 @Composable
-fun rememberWallpaperRotation(app: AppUi, artwork: ArtworkLoader, prefs: Preferences): WallpaperRotation {
+fun rememberWallpaperRotation(app: AppUi, artwork: ArtworkLoader, settings: SettingsSnapshot): WallpaperRotation {
     val session by app.accounts.state.collectAsState()
     val rotation = remember(app, artwork) { WallpaperRotation(app, artwork) }
-    if (rotation.supported && prefs.autoWallpaper && session.active != null) {
-        LaunchedEffect(rotation, session.generation, session.connectionVersion, prefs.wallpaperInterval, prefs.wallpaperSource, prefs.wallpaperUnmetered) {
+    if (rotation.supported && settings.wallpaperEnabled && session.active != null) {
+        LaunchedEffect(rotation, session.generation, session.connectionVersion, settings.wallpaperInterval, settings.wallpaperSource, settings.wallpaperUnmetered) {
             while (true) {
                 delay(app.library.preferences.value.waitForWallpaper())
                 try {

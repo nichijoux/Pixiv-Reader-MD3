@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +27,9 @@ import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-class ViewerPull(val modifier: Modifier, val dragging: Boolean, val scrimAlpha: Float)
+class ViewerPull(val modifier: Modifier, dragging: State<Boolean>, val scrimAlpha: () -> Float) {
+    val dragging by dragging
+}
 
 @Composable
 fun rememberViewerPull(pullDismissEnabled: Boolean, onBack: () -> Unit): ViewerPull {
@@ -36,7 +39,8 @@ fun rememberViewerPull(pullDismissEnabled: Boolean, onBack: () -> Unit): ViewerP
     val dismissThresholdPx = with(density) { 120.dp.toPx() }
     val dismissVelocityPx = with(density) { 900.dp.toPx() }
     val dismissOffsetY = remember { Animatable(0f) }
-    var isDraggingToDismiss by remember { mutableStateOf(false) }
+    val dragging = remember { mutableStateOf(false) }
+    var isDraggingToDismiss by dragging
     val onBackState by rememberUpdatedState(onBack)
 
     LaunchedEffect(pullDismissEnabled) {
@@ -45,15 +49,13 @@ fun rememberViewerPull(pullDismissEnabled: Boolean, onBack: () -> Unit): ViewerP
             dismissOffsetY.snapTo(0f)
         }
     }
-    val dismissProgress = computeDismissProgress(dismissOffsetY.value, dismissThresholdPx)
-    val dismissScale = computeDismissScale(dismissProgress)
-    val dismissScrimAlpha = computeDismissScrimAlpha(dismissProgress)
+    fun progress() = computeDismissProgress(dismissOffsetY.value, dismissThresholdPx)
 
     val modifier = Modifier
         .graphicsLayer {
             translationY = dismissOffsetY.value
-            scaleX = dismissScale
-            scaleY = dismissScale
+            scaleX = computeDismissScale(progress())
+            scaleY = scaleX
         }
         .pointerInput(pullDismissEnabled) {
             if (!pullDismissEnabled) return@pointerInput
@@ -120,5 +122,5 @@ fun rememberViewerPull(pullDismissEnabled: Boolean, onBack: () -> Unit): ViewerP
                 }
             }
         }
-    return ViewerPull(modifier, isDraggingToDismiss, dismissScrimAlpha)
+    return ViewerPull(modifier, dragging) { computeDismissScrimAlpha(progress()) }
 }

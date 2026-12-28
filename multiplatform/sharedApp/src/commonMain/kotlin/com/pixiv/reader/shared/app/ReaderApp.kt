@@ -57,11 +57,16 @@ fun ReaderApp(
     onDecline: () -> Unit,
 ) {
     val session by services.accounts.state.collectAsState()
-    val prefs by services.library.preferences.collectAsState()
+    val preferences = key(services.library) { services.library.preferences.collectAsState() }
     val owner = session.navigationOwner
-    val device = remember(prefs) {
-        DeviceSettings(prefs.settings, novelExportDir = prefs.outputFolder, local = prefs.localFilters())
+    val device by remember(preferences) {
+        derivedStateOf {
+            val prefs = preferences.value
+            DeviceSettings(prefs.settings, novelExportDir = prefs.outputFolder, local = prefs.localFilters())
+        }
     }
+    val wifiOnly by remember(preferences) { derivedStateOf { preferences.value.originalWifiOnly } }
+    val tours by remember(preferences) { derivedStateOf { preferences.value.seenTours } }
     val settings = device.values
     val notices = key(owner) { rememberNotificationHostState() }
     ReaderEnvironment(settings, DesktopAppearance, systemDark) {
@@ -105,15 +110,15 @@ fun ReaderApp(
                         }
                         BackHandler(nav.stack.isNotEmpty() || nav.main.tab != MainTab.HOME || nav.offline) { back() }
                         val window = LocalWindowInfo.current
-                        val unmetered by produceState(false, app.actions, prefs.originalWifiOnly, session.connectionVersion) {
+                        val unmetered by produceState(false, app.actions, wifiOnly, session.connectionVersion) {
                             value = false
-                            if (prefs.originalWifiOnly) snapshotFlow { window.isWindowFocused }.collectLatest { focused ->
+                            if (wifiOnly) snapshotFlow { window.isWindowFocused }.collectLatest { focused ->
                                 if (focused) value = app.actions.isUnmetered()
                             }
                         }
                         CompositionLocalProvider(
                             LocalApp provides app,
-                            LocalWallpaperRotation provides rememberWallpaperRotation(app, services.artwork, prefs),
+                            LocalWallpaperRotation provides rememberWallpaperRotation(app, services.artwork, settings),
                         ) {
                             ReaderContent(
                                 owner, app, device, unmetered, notices,
@@ -122,7 +127,7 @@ fun ReaderApp(
                                 saveSettings = { change -> app.changePreferences { it.withSettings(change) } },
                                 saveFailed = { app.failure(it) },
                                 accountFlags = services.library.accountFlags,
-                                seenTours = prefs.seenTours,
+                                seenTours = tours,
                                 editTours = { change ->
                                     app.runTask { app.changePreferences { it.copy(seenTours = change(it.seenTours)) } }
                                 },

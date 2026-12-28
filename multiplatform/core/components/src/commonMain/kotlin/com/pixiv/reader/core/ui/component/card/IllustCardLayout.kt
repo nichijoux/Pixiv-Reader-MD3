@@ -56,7 +56,6 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.extendedColors
 import com.pixiv.reader.shared.design.TabletText as Text
-import kotlin.math.roundToInt
 
 /** 封面、标记、操作热区及信息区由两端直接复用。数据和业务动作在宿主绑定。 */
 class CardBookmark(
@@ -285,20 +284,7 @@ fun IllustCardLayout(
             if (showInfoFooter) {
                 Column(modifier = Modifier.padding(Spacing.smPlus)) {
                     when (val badge = download) {
-                        is DownloadBadge.Running -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                LinearWavyProgressIndicator(
-                                    progress = { badge.progress.coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = resources.downloadProgress((badge.progress * 100).roundToInt()),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
+                        is DownloadBadge.Running -> DownloadProgress(badge, resources)
                         DownloadBadge.Failed -> {
                             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                 LinearWavyProgressIndicator(
@@ -375,10 +361,27 @@ fun IllustCardLayout(
     }
 }
 
+@Composable
+private fun DownloadProgress(badge: DownloadBadge.Running, resources: CardResources) {
+    val percent = badge.percent().coerceIn(0, 100)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        LinearWavyProgressIndicator(
+            progress = { percent / 100f },
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = resources.downloadProgress(percent),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
 sealed interface DownloadBadge {
     data object None : DownloadBadge
 
-    data class Running(val progress: Float) : DownloadBadge
+    class Running(val percent: @Composable () -> Int) : DownloadBadge
 
     data object Failed : DownloadBadge
 }

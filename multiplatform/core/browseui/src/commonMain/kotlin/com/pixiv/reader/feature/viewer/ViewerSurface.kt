@@ -88,10 +88,6 @@ fun ViewerSurface(
             (animated || orientation == ViewerOrientation.HORIZONTAL || pages.size <= 1),
         onBack,
     )
-    val showBars = window.bars && !pull.dragging
-    LaunchedEffect(showBars, selected.multiple, free) {
-        if (!showBars || !selected.multiple || !free) window.scrubber = false
-    }
     VolumeKeyPaging(volumePaging && selected.multiple && free) { forward ->
         position.step(if (forward) 1 else -1)
     }
@@ -131,6 +127,10 @@ fun ViewerSurface(
             }
         }) { i, current -> page(pages[i], window, original, current) }
     }) {
+        val showBars = window.bars && !pull.dragging
+        LaunchedEffect(showBars, selected.multiple, free) {
+            if (!showBars || !selected.multiple || !free) window.scrubber = false
+        }
         ViewerChrome(
             illustId = selected.id,
             title = work.title,

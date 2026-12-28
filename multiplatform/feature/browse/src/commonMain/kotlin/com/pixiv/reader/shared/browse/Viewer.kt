@@ -168,9 +168,9 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
                 onClick = { window.dismissMenu(); window.playing = !window.playing },
             )
             if (!window.position.seamless) {
-                DropdownMenuItem(text = { Text(stringResource(Res.string.desktop_zoom_in)) }, enabled = zoom.value < 8f,
+                DropdownMenuItem(text = { Text(stringResource(Res.string.desktop_zoom_in)) }, enabled = zoom.canZoomIn,
                     leadingIcon = { Icon(Icons.Filled.ZoomIn, null) }, onClick = { window.dismissMenu(); zoom.scale(window, zoom.value * 1.25f) })
-                DropdownMenuItem(text = { Text(stringResource(Res.string.desktop_zoom_out)) }, enabled = zoom.value > 1f,
+                DropdownMenuItem(text = { Text(stringResource(Res.string.desktop_zoom_out)) }, enabled = zoom.zoomed,
                     leadingIcon = { Icon(Icons.Filled.ZoomOut, null) }, onClick = { window.dismissMenu(); zoom.scale(window, zoom.value / 1.25f) })
             }
             if (pages.size > 1) {
@@ -183,7 +183,7 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
             }
         },
     ) { window, _ ->
-        if (zoom.value != 1f && window.bars) {
+        if (zoom.zoomed && window.bars) {
             Surface(modifier = Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = Spacing.lg),
                 color = ImageScrim, contentColor = Color.White, shape = AppShapes.pill) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,6 +199,8 @@ fun Viewer(route: Destination.Viewer, listing: BrowseState?) {
 private class DesktopZoom {
     var value by mutableFloatStateOf(1f)
         private set
+    val zoomed by derivedStateOf { value > 1f }
+    val canZoomIn by derivedStateOf { value < 8f }
     private var pan by mutableStateOf(Offset.Zero)
     private var previous = -1
 
@@ -236,8 +238,8 @@ private class DesktopZoom {
                         window.tap(point.x, size.width, tapPaging && value == 1f && page.size > 1)
                     },
                 )
-            }.pointerInput(page, value > 1f) {
-                if (value > 1f) detectTransformGestures { _, offset, factor, _ ->
+            }.pointerInput(page, zoomed) {
+                if (zoomed) detectTransformGestures { _, offset, factor, _ ->
                     scale(window, value * factor)
                     val x = size.width * (value - 1f) / 2
                     val y = size.height * (value - 1f) / 2

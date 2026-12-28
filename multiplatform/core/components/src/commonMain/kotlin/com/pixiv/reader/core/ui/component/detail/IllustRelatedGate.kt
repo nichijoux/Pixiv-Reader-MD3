@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,7 +45,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
@@ -127,9 +127,8 @@ internal class RelatedPullUpGateState(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun RelatedPullUpCard(
-    pullProgress: Float,
-    ready: Boolean,
-    dampedLiftDp: Dp,
+    pullPx: () -> Float,
+    thresholdPx: Float,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -139,7 +138,10 @@ internal fun RelatedPullUpCard(
     val badgeAlpha = if (dark) 0.18f else 0.12f
     val motion = MaterialTheme.motionScheme
     val interaction = remember { MutableInteractionSource() }
-    val clampedProgress = pullProgress.coerceIn(0f, 1f)
+    val clampedProgress by remember(pullPx, thresholdPx) {
+        derivedStateOf { if (thresholdPx > 0f) (pullPx() / thresholdPx).coerceIn(0f, 1f) else 0f }
+    }
+    val ready = clampedProgress >= 1f
     val progressAlpha = (clampedProgress * 4f).coerceIn(0f, 1f)
 
     val readySurface = accent.copy(alpha = if (dark) 0.16f else 0.10f)
@@ -186,7 +188,7 @@ internal fun RelatedPullUpCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = Spacing.sm, bottom = Spacing.smPlus)
-            .graphicsLayer { translationY = -dampedLiftDp.toPx() }
+            .graphicsLayer { translationY = -(pullPx() * 0.16f).coerceIn(0f, 14.dp.toPx()) }
             .pressScale(interaction),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -358,7 +360,7 @@ internal fun RelatedWaterfallSkeleton(modifier: Modifier = Modifier) {
 @Composable
 private fun SkeletonCardPlaceholder(
     aspectRatio: Float,
-    pulse: androidx.compose.ui.graphics.Color,
+    pulse: () -> androidx.compose.ui.graphics.Color,
 ) {
     Column(
         modifier = Modifier

@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.media.LocalImagePages
 import com.pixiv.reader.core.ui.component.detail.rememberFavoriteBounceScale
@@ -77,8 +79,11 @@ internal fun ViewerPageScrubber(
     val currentIdxState by rememberUpdatedState(currentIndex)
     val pageCountState by rememberUpdatedState(pageCount)
     val onJumpState by rememberUpdatedState(onJumpToPage)
-    val shownFraction = (draggingFraction ?: (currentIndex.toFloat() / maxIndex)).coerceIn(0f, 1f)
-    val shownIndex = scrubberPageIndex(shownFraction, pageCount)
+    val dragging by remember { derivedStateOf { draggingFraction != null } }
+    val shownFraction by remember(currentIndex, maxIndex) {
+        derivedStateOf { (draggingFraction ?: (currentIndex.toFloat() / maxIndex)).coerceIn(0f, 1f) }
+    }
+    val shownIndex by remember(currentIndex, pageCount) { derivedStateOf { scrubberPageIndex(shownFraction, pageCount) } }
     val shownPage = offlinePages?.number(shownIndex) ?: (shownIndex + 1)
     val total = offlinePages?.total ?: pageCount
     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
@@ -91,14 +96,13 @@ internal fun ViewerPageScrubber(
             val previewWidth = 68.dp
             val previewHeight = 92.dp
             val maxOffset = (maxWidth - previewWidth).coerceAtLeast(0.dp)
-            val offsetX = maxOffset * shownFraction
             androidx.compose.animation.AnimatedVisibility(
-                visible = draggingFraction != null,
+                visible = dragging,
                 enter = fadeIn() + scaleIn(initialScale = 0.88f),
                 exit = fadeOut() + scaleOut(targetScale = 0.88f),
                 modifier = Modifier
                     .padding(bottom = Spacing.sm)
-                    .offset(x = offsetX),
+                    .offset { IntOffset((maxOffset * shownFraction).roundToPx(), 0) },
             ) {
                 Box(
                     modifier = Modifier
@@ -141,7 +145,7 @@ internal fun ViewerPageScrubber(
             )
             val haptic = rememberHapticCue()
             val thumbRadiusDp by animateDpAsState(
-                targetValue = if (draggingFraction != null) 7.dp else 5.dp,
+                targetValue = if (dragging) 7.dp else 5.dp,
                 animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                 label = "viewerScrubberThumb",
             )

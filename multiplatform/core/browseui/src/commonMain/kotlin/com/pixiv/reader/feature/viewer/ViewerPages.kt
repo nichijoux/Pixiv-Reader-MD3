@@ -1,6 +1,5 @@
 package com.pixiv.reader.feature.viewer
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.ui.theme.ViewerScrim
 import kotlinx.coroutines.CoroutineScope
@@ -173,7 +173,7 @@ fun ViewerFrame(
     content: @Composable BoxScope.() -> Unit,
     chrome: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier.fillMaxSize().background(ViewerScrim.copy(alpha = pull.scrimAlpha))) {
+    Box(modifier.fillMaxSize().drawBehind { drawRect(ViewerScrim.copy(alpha = pull.scrimAlpha())) }) {
         Box(Modifier.fillMaxSize().then(pull.modifier), content = content)
         chrome()
     }

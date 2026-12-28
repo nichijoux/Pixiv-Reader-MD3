@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -18,6 +19,7 @@ fun SegmentedButtonLabel(
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
     fontWeight: FontWeight? = null,
+    colorProducer: ColorProducer? = null,
 ) {
     BasicText(
         text = text,
@@ -27,6 +29,7 @@ fun SegmentedButtonLabel(
             color = if (color == Color.Unspecified) LocalContentColor.current else color,
             fontWeight = fontWeight ?: MaterialTheme.typography.labelLarge.fontWeight,
         ),
+        color = colorProducer,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         autoSize = TextAutoSize.StepBased(

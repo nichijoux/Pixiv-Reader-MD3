@@ -213,6 +213,7 @@ internal fun MainShell(
         ) {
             KeepAliveTabContainer(
                 visitedTabs = navigation.visitedTabs,
+                covered = discoverVisibility.isIdle && discoverVisibility.currentState,
                 activeTab = activeTab,
                 tabOrder = tabOrder,
                 tabHost = { route, current, content ->

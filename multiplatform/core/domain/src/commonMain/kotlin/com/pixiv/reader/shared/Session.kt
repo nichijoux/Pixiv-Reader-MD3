@@ -136,7 +136,7 @@ data class Preferences(
     val importedReaderSize: Float? = null,
     val importedLineSpacing: Float? = null,
 ) {
-    fun settingsFields() = PreferencesBackupSnapshot(
+    private fun deviceFields() = PreferencesBackupSnapshot(
         themeMode = themeMode.value, appLanguage = language, colorStyleEnabled = colorful,
         appFontScale = scale, appFontFollowsSystem = useSystemFontScale,
         bottomNavBarStyle = bottomNavBarStyle, hideR18 = hideAdult, hideAi = hideAi,
@@ -149,6 +149,9 @@ data class Preferences(
         imageCacheLimit = imageCacheLimit, novelFileNameTemplate = novelFileTemplate,
         novelFileNameTemplateSeries = seriesFileTemplate,
         illustFolderByAuthor = authorFolders, illustFileNameTemplate = fileTemplate,
+    )
+
+    fun settingsFields() = deviceFields().copy(
         readerTheme = readerTheme,
         readerFontSize = readerSize.toFloat(),
         readerFontFamily = fontFamily,
@@ -166,7 +169,7 @@ data class Preferences(
         readerBrightness, readerFollowSystem, readerManualBrightness,
     )
 
-    val settings get() = SettingsSnapshot(settingsFields().copy(
+    val settings get() = SettingsSnapshot(deviceFields().copy(
         dynamicColor = false, filterSpamComments = spamFilter,
         clipboardLinkPrompt = clipboardLinkPrompt,
         autoWallpaperEnabled = autoWallpaper,
@@ -395,7 +398,9 @@ interface Downloads {
     suspend fun cancelBatch(id: Long)
     suspend fun retryBatch(id: Long)
     suspend fun dismissBatch(id: Long)
+    // 列表保留已发布的文件与断点，传输中的细粒度进度只供对应任务观察。
     val entries: StateFlow<List<Download>>
+    fun progress(key: DownloadKey): StateFlow<Float>? = null
     suspend fun enqueue(work: Work, format: String, scope: String = "")
     suspend fun enqueueSeries(work: Work, format: String, chapters: List<Chapter>, complete: Boolean)
     suspend fun retry(key: DownloadKey, expected: Download? = null)

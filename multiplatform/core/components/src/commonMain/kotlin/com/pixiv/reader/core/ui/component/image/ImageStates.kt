@@ -22,14 +22,23 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.pixiv.reader.core.ui.theme.ImageScrim
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -133,15 +142,29 @@ fun UgoiraLoading() {
 
 @Composable
 fun UgoiraFrameContent(
-    bitmap: ImageBitmap?,
+    frame: State<ImageBitmap?>,
     modifier: Modifier,
     contentScale: ContentScale,
     contentDescription: String? = stringResource(Res.string.ugoira_cd),
     loadingContent: (@Composable () -> Unit)? = null,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        if (bitmap != null) {
-            Image(bitmap, contentDescription, Modifier.fillMaxSize(), contentScale = contentScale)
+        val dimensions by remember(frame) {
+            derivedStateOf { frame.value?.let { Size(it.width.toFloat(), it.height.toFloat()) } }
+        }
+        val sourceSize = dimensions
+        if (sourceSize != null) {
+            val painter = remember(frame, sourceSize) {
+                object : Painter() {
+                    override val intrinsicSize: Size = sourceSize
+
+                    override fun DrawScope.onDraw() {
+                        val bitmap = frame.value ?: return
+                        drawImage(bitmap, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+                    }
+                }
+            }
+            Image(painter, contentDescription, Modifier.fillMaxSize(), contentScale = contentScale)
         } else {
             loadingContent?.invoke()
         }

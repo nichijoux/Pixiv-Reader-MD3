@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +102,7 @@ fun ZoomableImage(
     )
 
     if (zoomState == null) return
-    val zoomed = (zoomState.zoomFraction ?: 0f) > 0.01f
+    val zoomed by remember(zoomState) { derivedStateOf { (zoomState.zoomFraction ?: 0f) > 0.01f } }
     val latestZoom = androidx.compose.runtime.rememberUpdatedState(onZoomChanged)
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { latestZoom.value?.invoke(false) }

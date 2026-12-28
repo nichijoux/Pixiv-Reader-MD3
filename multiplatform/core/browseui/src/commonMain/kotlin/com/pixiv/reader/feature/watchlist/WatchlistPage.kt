@@ -1,5 +1,6 @@
 package com.pixiv.reader.feature.watchlist
 
+import com.pixiv.reader.core.ui.component.card.seriesInfo
 import com.pixiv.reader.core.ui.component.card.watchCard
 import com.pixiv.reader.core.interaction.RelationControls
 import androidx.compose.runtime.*
@@ -29,13 +30,13 @@ fun WatchlistPage(
     val overrides by key(session, type) { session.overrides(!manga).collectAsState() }
     val items = remember(frame.items, overrides) { frame.items.visibleWatches(overrides, Work::id) }
     LaunchedEffect(session) { session.select(type) }
-    val details by key(session, type) { session.info(type).collectAsState() }
+    val details = key(session, type) { session.info(type).collectAsState() }
     AdaptiveBackPage(stringResource(Res.string.watchlist_title), onBack, snackbarHost = messages) {
         WatchlistLayout(
             manga, mangaOnly, { session.select(if (it) WatchlistSegment.MANGA else WatchlistSegment.NOVEL) },
             state = frame.asPage(content = items), key = Work::id,
             data = { row ->
-                val info = details[row.id]
+                val info = details.seriesInfo(row.id)
                 val title = stringResource(Res.string.watchlist_masked_series)
                 if (manga && mangaCoverOnly) row.watchCard(null, title, info?.coverUrl)
                 else row.watchCard(info, title)

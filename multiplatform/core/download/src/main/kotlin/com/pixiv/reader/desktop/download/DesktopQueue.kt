@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 
 /** 按账号创建一个队列。重新登录后恢复未完成记录，旧执行器失去写入资格。 */
 class DesktopQueue(
@@ -60,6 +61,8 @@ class DesktopQueue(
     private val running = DownloadClaims<DownloadKey, Job>(mutex)
     private val rows = MutableStateFlow<List<Download>>(emptyList())
     override val entries = rows.asStateFlow()
+    private val transfers = ConcurrentHashMap<DownloadKey, MutableStateFlow<Float>>()
+    override fun progress(key: DownloadKey): StateFlow<Float>? = transfers[key]
 
     private val authorBatches = DesktopBatches(uid, store, scope, current, unmetered, ::downloadTarget) { query, cursor ->
         readOnConnection(connectionVersion, current, retryCancelledCall = true) { catalog.fetch(query, cursor) }
@@ -71,6 +74,7 @@ class DesktopQueue(
             check(current() && root.isActive)
             require(running.isEmpty())
             val saved = store.queue().filter { it.owner == uid }
+            saved.forEach(::syncProgress)
             rows.value = saved
             // 批量任务等调度器检查网络类型后再恢复。
             for (item in saved) {
@@ -197,7 +201,7 @@ class DesktopQueue(
             },
             scheduled = { key in running },
             pending = { old ->
-                // 新键实例标识本次执行，进度副本沿用该实例，旧对话框不能取消同键的下一次执行。
+                // 新键实例标识本次执行，发布文件沿用该实例，旧对话框不能取消同键的下一次执行。
                 retry?.copy(key = key.copy(), state = "queued", batchId = null)
                     ?: Download(key, work, uid, "queued", 0f, old?.takeIf { it.chapters == chapters }?.files.orEmpty(),
                         old?.staging, chapters)
@@ -205,6 +209,7 @@ class DesktopQueue(
             write = { row ->
                 if (row != null) commit(row) else {
                     store.remove(key)
+                    transfers.remove(key)
                     rows.update { all -> all.filterNot { it.key == key } }
                 }
             },
@@ -244,7 +249,7 @@ class DesktopQueue(
                     key !in running && block()
                 }
             },
-            commit = { commit(it.copy(state = "cancelled")) },
+            commit = { commit(it.copy(state = "cancelled", progress = progress(it.key)?.value ?: it.progress)) },
         )
     }
 
@@ -281,6 +286,7 @@ class DesktopQueue(
         } else {
             store.remove(key)
         }
+        transfers.remove(key)
         rows.update { all -> all.filterNot { it.key == key } }
         if (!deleteFiles) DownloadStaging.reopen(row.staging, uid)?.discard()
     }
@@ -318,7 +324,16 @@ class DesktopQueue(
         present(row)
     }
 
+    private fun syncProgress(row: Download) {
+        if (row.state == "running") {
+            transfers.getOrPut(row.key) { MutableStateFlow(row.progress) }.value = row.progress
+        } else {
+            transfers.remove(row.key)
+        }
+    }
+
     private fun present(row: Download) {
+        syncProgress(row)
         rows.update { others ->
             if (others.none { it.key == row.key }) listOf(row) + others
             else others.map { if (it.key == row.key) row else it }
@@ -431,7 +446,7 @@ class DesktopQueue(
                 else {
                     val parts = readSeries(books, work, chapters, staging, checkConnection) { progress ->
                         checkConnection()
-                        rows.update { all -> all.map { if (it.key == key) it.copy(progress = progress) else it } }
+                        transfers[key]?.value = progress
                     }
                     writeChapters(work, parts, work.title, format, target, media)
                 }
@@ -490,7 +505,7 @@ class DesktopQueue(
                 },
                 encodingStart = 0,
                 report = { percent ->
-                    rows.update { all -> all.map { if (it.key == key) it.copy(progress = percent / 100f) else it } }
+                    transfers[key]?.value = percent / 100f
                 },
             )
         }
@@ -509,7 +524,7 @@ class DesktopQueue(
                     val progress = page?.fraction(done, total) ?: (done.toFloat() / total).coerceIn(0f, 1f)
                     if (progress - reported >= 0.01f) {
                         reported = progress
-                        rows.update { all -> all.map { if (it.key == row.key) it.copy(progress = progress) else it } }
+                        transfers[row.key]?.value = progress
                     }
                 }
             }

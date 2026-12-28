@@ -36,10 +36,12 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +112,8 @@ fun <C : Any, S : Any> CommentFields<C, S>.CommentListContent(
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
 ) {
+    val texts = rememberUpdatedState(translations)
+    val pending = rememberUpdatedState(translatingIds)
     val listState = rememberLazyListState()
     // 切换排序后列表整体翻转，滚回顶部避免视口内容跳变（首组合同样触发一次，无害）
     LaunchedEffect(sortOrder) { listState.scrollToItem(0) }
@@ -197,8 +201,8 @@ fun <C : Any, S : Any> CommentFields<C, S>.CommentListContent(
                                 onLoadReplies = { onLoadReplies(comment.commentId) },
                                 onRetryReplies = { onRetryReplies(comment.commentId) },
                                 onToggleExpanded = { onToggleRepliesExpanded(comment.commentId) },
-                                translations = translations,
-                                translatingIds = translatingIds,
+                                translations = texts,
+                                translatingIds = pending,
                                 onTranslateComment = onTranslateComment,
                             )
                             Spacer(Modifier.height(8.dp))
@@ -261,8 +265,8 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentRow(
     onLoadReplies: () -> Unit,
     onRetryReplies: () -> Unit,
     onToggleExpanded: () -> Unit,
-    translations: Map<Long, String>,
-    translatingIds: Set<Long>,
+    translations: State<Map<Long, String>>,
+    translatingIds: State<Set<Long>>,
     onTranslateComment: ((Long, String) -> Unit)?,
 ) {
     val bodyText = comment.bodyText.trim()
@@ -279,8 +283,8 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentRow(
         onOpenUser = onOpenUser,
         onReply = onReply?.let { reply -> { reply(comment) } },
         onDelete = onDeleteComment?.let { cb -> { cb(comment.commentId) } },
-        translatedText = translations[comment.commentId],
-        isTranslating = comment.commentId in translatingIds,
+        translations = translations,
+        translatingIds = translatingIds,
         onTranslate = if (bodyText.isNotEmpty() && onTranslateComment != null) {
             { onTranslateComment(comment.commentId, bodyText) }
         } else {
@@ -336,8 +340,8 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentRow(
                             onOpenUser = null,
                             onReply = onReply?.let { respond -> { respond(reply) } },
                             onDelete = onDeleteComment?.let { cb -> { cb(reply.commentId) } },
-                            translatedText = translations[reply.commentId],
-                            isTranslating = reply.commentId in translatingIds,
+                            translations = translations,
+                            translatingIds = translatingIds,
                             onTranslate = if (replyTrimmed.isNotEmpty() && onTranslateComment != null) {
                                 { onTranslateComment(reply.commentId, replyTrimmed) }
                             } else {
@@ -379,12 +383,15 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentItemRow(
     onOpenUser: ((Long) -> Unit)?,
     onReply: (() -> Unit)?,
     onDelete: (() -> Unit)?,
-    translatedText: String?,
-    isTranslating: Boolean,
+    translations: State<Map<Long, String>>,
+    translatingIds: State<Set<Long>>,
     onTranslate: (() -> Unit)?,
     rowModifier: Modifier = Modifier,
     extraContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
 ) {
+    val id = comment.commentId
+    val translatedText = remember(id, translations) { derivedStateOf { translations.value[id] } }.value
+    val isTranslating by remember(id, translatingIds) { derivedStateOf { id in translatingIds.value } }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val authorId = comment.authorId
     val openAuthor: (() -> Unit)? = if (onOpenUser != null && authorId != null && authorId > 0L) {

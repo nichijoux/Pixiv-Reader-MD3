@@ -16,7 +16,7 @@ internal class ComposeTrace(case: String) : CompositionTracer {
         "pill" -> listOf("PillSegmentedRow", "SegmentedButtonLabel")
         "animation" -> listOf("AnimationPlayer", "UgoiraFrameContent", "ViewerSurface")
         "zoom" -> listOf("DesktopZoom.Page", "ViewerSurface", "ViewerChrome")
-        else -> listOf("DownloadScreen", "ExportLinks", "IllustDownloadGrid", "DownloadCardOverlays", "IllustCardLayout")
+        else -> listOf("DownloadScreen", "ExportLinks", "IllustDownloadGrid", "DownloadCardOverlays", "IllustCardLayout", "DownloadProgress")
     }
     private val first = mutableMapOf<String, Int>()
     private val counts = mutableMapOf<String, Int>()

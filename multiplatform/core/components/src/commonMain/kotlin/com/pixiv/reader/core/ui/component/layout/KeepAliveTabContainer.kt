@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -27,6 +28,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import com.pixiv.reader.core.ui.component.feedback.LocalSkeletonVisible
 
 /** 保活已访问的标签。仅测量当前页和退场页，绘制时读取动画进度，隐藏页不接收点击。 */
 @Composable
@@ -36,6 +38,7 @@ fun KeepAliveTabContainer(
     tabOrder: Map<String, Int>,
     tabHost: @Composable (route: String, current: Boolean, content: @Composable () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    covered: Boolean = false,
     tabContent: @Composable (route: String) -> Unit,
 ) {
     val motionScheme = MaterialTheme.motionScheme
@@ -81,7 +84,6 @@ fun KeepAliveTabContainer(
                                 .layoutId(route)
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    // outgoingTab / progress 仅在绘制期读取，动画起止零触发子树重组
                                     val outgoing = outgoingTab
                                     val p = if (animatingGeneration == transitionGeneration) {
                                         progress.value
@@ -106,7 +108,10 @@ fun KeepAliveTabContainer(
                                     }
                                 },
                         ) {
-                            tabContent(route)
+                            val visible = !covered && (isCurrent || route == outgoingTab)
+                            CompositionLocalProvider(LocalSkeletonVisible provides visible) {
+                                tabContent(route)
+                            }
                         }
                     }
                 }

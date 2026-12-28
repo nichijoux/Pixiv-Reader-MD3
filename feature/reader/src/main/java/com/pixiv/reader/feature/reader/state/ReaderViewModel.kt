@@ -43,6 +43,7 @@ import java.io.File
 import java.security.MessageDigest
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
@@ -165,7 +166,10 @@ class ReaderViewModel @Inject constructor(
         converter = androidReaderDocumentConverter(),
         preferences = userPreferences.readerSettings,
         persist = { change ->
-            viewModelScope.launch { readerResult { userPreferences.editReader(change) }.onFailure { Log.w(TAG, "editReader", it) } }
+            // 离开页面时 ViewModel 的作用域可能已取消，最后一次滑动仍须进入 DataStore 队列。
+            progressWriteScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                if (currentAccount()) readerResult { userPreferences.editReader(change) }.onFailure { Log.w(TAG, "editReader", it) }
+            }
         },
         singleChapter = context.getString(R.string.reader_toc_current_novel),
         onFailure = { Log.w(TAG, "reader", it) },

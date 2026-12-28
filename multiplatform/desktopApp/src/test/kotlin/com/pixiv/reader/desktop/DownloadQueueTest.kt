@@ -159,7 +159,7 @@ class DownloadQueueTest {
                 jobs.enqueue(book, "original")
                 withTimeout(5_000) { started.await() }
                 val first = jobs.entries.value.single()
-                assertEquals(.75f, first.progress)
+                assertEquals(.75f, jobs.progress(first.key)?.value)
                 assertEquals("first", Files.readString(Path.of(first.files.single())))
                 version.addAndGet(2)
                 release.complete(Unit)
@@ -214,7 +214,8 @@ class DownloadQueueTest {
                         jobs.enqueue(animation, format)
                         val key = DownloadKey("illust", animation.id, format)
                         withTimeout(15_000) {
-                            jobs.entries.first { rows -> rows.any { it.key == key && it.progress > 0f } }
+                            jobs.entries.first { rows -> rows.any { it.key == key && it.state == "running" } }
+                            checkNotNull(jobs.progress(key)).first { it > 0f }
                         }
                         jobs.cancel(key)
                         val cancelled = db.queue().single { it.key == key }
@@ -867,9 +868,12 @@ class DownloadQueueTest {
             jobs.start()
             jobs.enqueue(work, "original")
             withTimeout(5_000) { requests.started.await() }
-            val key = jobs.entries.value.single().key
-            jobs.cancel(key)
+            val original = jobs.entries.value.single()
+            val key = original.key
+            assertEquals(3f / 8, jobs.progress(key)?.value)
+            jobs.cancel(key, original)
             assertEquals("cancelled", store.queue().single().state)
+            assertEquals(3f / 8, store.queue().single().progress)
             requests.resume = true
             jobs.retry(key)
             withTimeout(5_000) { jobs.entries.first { it.singleOrNull()?.state == "done" } }
@@ -1099,9 +1103,11 @@ class DownloadQueueTest {
             withTimeout(5_000) { both.await() }
             val pending = jobs.entries.value
             assertEquals(2, pending.mapNotNull { it.staging }.distinct().size)
-            assertTrue(pending.all { it.progress == 0.5f })
+            assertTrue(pending.all { jobs.progress(it.key)?.value == 0.5f })
+            assertNotSame(jobs.progress(pending[0].key), jobs.progress(pending[1].key))
             gate.complete(Unit)
             val done = withTimeout(5_000) { jobs.entries.first { rows -> rows.all { it.state == "done" } } }
+            assertTrue(done.all { jobs.progress(it.key) == null })
             val files = done.map { Path.of(it.files.single()) }
             assertEquals(setOf("1111", "2222"), files.map(Files::readString).toSet())
             assertTrue(files.all { it.fileName.toString().startsWith("_NUL") })

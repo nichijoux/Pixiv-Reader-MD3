@@ -19,6 +19,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,10 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
@@ -72,13 +75,16 @@ fun <T> PillSegmentedRow(
     // 分页本身已在滚动，不能等 currentPage 变更后再启动一次滑块动画。
     val position = when {
         selectedIndex < 0 -> null
-        pagerState != null -> pagerState.currentPage + pagerState.currentPageOffsetFraction
+        pagerState != null -> remember(pagerState) {
+            derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+        }
         else -> animateFloatAsState(
             targetValue = selectedIndex.toFloat(),
             animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
             label = "pillThumbPosition",
-        ).value
-    }?.coerceIn(0f, options.lastIndex.toFloat())
+        )
+    }
+    val last = options.lastIndex.toFloat()
 
     BoxWithConstraints(
         modifier = modifier
@@ -97,10 +103,12 @@ fun <T> PillSegmentedRow(
         if (position != null) {
             Box(
                 modifier = Modifier
-                    .offset(
-                        x = PillEdgeThickness + thumbWidth * position,
-                        y = (PillTouchTargetHeight - PillTrackHeight) / 2 + PillEdgeThickness,
-                    )
+                    .offset {
+                        IntOffset(
+                            (PillEdgeThickness + thumbWidth * position.value.coerceIn(0f, last)).roundToPx(),
+                            ((PillTouchTargetHeight - PillTrackHeight) / 2 + PillEdgeThickness).roundToPx(),
+                        )
+                    }
                     .width(thumbWidth)
                     .height(PillTrackHeight - PillEdgeThickness * 2)
                     .clip(AppShapes.pill)
@@ -118,7 +126,12 @@ fun <T> PillSegmentedRow(
             options.forEachIndexed { index, (value, labelRes) ->
                 val enabled = optionEnabled(value)
                 val isSelected = value == selected
-                val emphasis = if (position == null) 0f else (1f - abs(position - index)).coerceAtLeast(0f)
+                val emphasis by remember(position, index, last) {
+                    derivedStateOf {
+                        if (position == null) 0f else (1f - abs(position.value.coerceIn(0f, last) - index)).coerceAtLeast(0f)
+                    }
+                }
+                val bold by remember(position, index, last) { derivedStateOf { emphasis > 0.5f } }
                 val interactionSource = remember { MutableInteractionSource() }
                 val focused by interactionSource.collectIsFocusedAsState()
                 Box(
@@ -148,10 +161,11 @@ fun <T> PillSegmentedRow(
                     SegmentedButtonLabel(
                         text = stringResource(labelRes),
                         modifier = Modifier.pressScale(interactionSource),
-                        color = if (enabled) {
-                            lerp(colorScheme.onSurfaceVariant, colorScheme.primary, emphasis)
-                        } else colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        fontWeight = if (emphasis > 0.5f) FontWeight.Medium else null,
+                        colorProducer = ColorProducer {
+                            if (enabled) lerp(colorScheme.onSurfaceVariant, colorScheme.primary, emphasis)
+                            else colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        },
+                        fontWeight = if (bold) FontWeight.Medium else null,
                     )
                 }
             }

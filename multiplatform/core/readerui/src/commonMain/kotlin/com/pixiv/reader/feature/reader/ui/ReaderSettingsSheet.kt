@@ -45,6 +45,7 @@ import androidx.compose.material3.SwitchDefaults
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +97,7 @@ fun ReaderSettingsPanel(
     enabled: Boolean,
     onChineseConvertChange: (Int) -> Unit,
     onFontSizeChange: (Float) -> Unit,
+    onSliderFinished: () -> Unit,
     onLineHeightChange: (Float) -> Unit,
     onFontFamilyChange: (String) -> Unit,
     onFontWeightChange: (Int) -> Unit,
@@ -112,6 +114,7 @@ fun ReaderSettingsPanel(
     onImportFont: () -> Unit,
     onClearFont: () -> Unit,
 ) {
+    DisposableEffect(onSliderFinished) { onDispose(onSliderFinished) }
     var selectedTab by remember { mutableStateOf(ReaderSettingsTab.APPEARANCE) }
     val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
@@ -159,6 +162,7 @@ fun ReaderSettingsPanel(
             ) { tab ->
                 when (tab) {
                     ReaderSettingsTab.APPEARANCE -> AppearanceTabContent(
+                        onSliderFinished = onSliderFinished,
                         prefs = prefs,
                         effectiveTheme = effectiveTheme,
                         themeColors = themeColors,
@@ -172,6 +176,7 @@ fun ReaderSettingsPanel(
                     )
 
                     ReaderSettingsTab.TYPOGRAPHY -> TypographyTabContent(
+                        onSliderFinished = onSliderFinished,
                         prefs = prefs,
                         themeColors = themeColors,
                         showChineseConvert = showChineseConvert,
@@ -200,6 +205,7 @@ private fun AppearanceTabContent(
     effectiveTheme: ReaderThemeMode,
     themeColors: ReaderThemeColors,
     enabled: Boolean,
+    onSliderFinished: () -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onThemeChange: (ReaderThemeMode) -> Unit,
@@ -238,6 +244,7 @@ private fun AppearanceTabContent(
                     onValueChange = { value ->
                         onBrightnessChange(value.coerceIn(ReaderManualBrightnessRange))
                     },
+                    onValueChangeFinished = onSliderFinished,
                     valueRange = ReaderManualBrightnessRange,
                     enabled = enabled,
                     colors = readerSliderColors(themeColors),
@@ -255,6 +262,7 @@ private fun AppearanceTabContent(
                     onClick = {
                         haptic(PixivHaptics.HapticCue.TOGGLE)
                         onBrightnessChange(if (isAutoBrightness) manualBrightness else 1f)
+                        onSliderFinished()
                     },
                     enabled = enabled,
                     interactionSource = autoInteraction,
@@ -391,6 +399,7 @@ private fun TypographyTabContent(
     themeColors: ReaderThemeColors,
     showChineseConvert: Boolean,
     enabled: Boolean,
+    onSliderFinished: () -> Unit,
     onFontFamilyChange: (String) -> Unit,
     onFontWeightChange: (Int) -> Unit,
     onParagraphIndentChange: (Int) -> Unit,
@@ -490,10 +499,12 @@ private fun TypographyTabContent(
                         token
                     }
                     onFontWeightChange(targetWeight)
+                    onSliderFinished()
                 },
             )
             AnimatedVisibility(visible = selectedWeightPreset == CUSTOM_WEIGHT_TOKEN) {
                 ReaderSliderCard(
+                    onSliderFinished = onSliderFinished,
                     title = stringResource(Res.string.reader_settings_font_weight_custom_desc),
                     valueText = prefs.fontWeight.toString(),
                     value = prefs.fontWeight.toFloat(),
@@ -514,6 +525,7 @@ private fun TypographyTabContent(
         val wideLetterRange = remember { prefs.letterSpacing !in -0.05f..0.25f }
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ReaderSliderCard(
+                onSliderFinished = onSliderFinished,
                 title = stringResource(Res.string.reader_settings_line_spacing),
                 valueText = fixedDigits(lineMultiplier, 100) + "x",
                 value = lineMultiplier,
@@ -527,6 +539,7 @@ private fun TypographyTabContent(
                 modifier = Modifier.fillMaxWidth(),
             )
             ReaderSliderCard(
+                onSliderFinished = onSliderFinished,
                 title = stringResource(Res.string.reader_settings_paragraph_spacing),
                 valueText = formatEm(prefs.paragraphSpacing),
                 value = prefs.paragraphSpacing.coerceIn(0f, 2f),
@@ -540,6 +553,7 @@ private fun TypographyTabContent(
                 modifier = Modifier.fillMaxWidth(),
             )
             ReaderSliderCard(
+                onSliderFinished = onSliderFinished,
                 title = stringResource(Res.string.reader_settings_indent),
                 valueText = stringResource(Res.string.reader_settings_indent_value, prefs.paragraphIndent),
                 value = prefs.paragraphIndent.toFloat().coerceIn(0f, 4f),
@@ -553,6 +567,7 @@ private fun TypographyTabContent(
                 modifier = Modifier.fillMaxWidth(),
             )
             ReaderSliderCard(
+                onSliderFinished = onSliderFinished,
                 title = stringResource(Res.string.reader_settings_letter_spacing),
                 valueText = formatEm(prefs.letterSpacing),
                 value = prefs.letterSpacing,
@@ -743,6 +758,7 @@ private fun ReaderSliderCard(
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
+    onSliderFinished: () -> Unit,
     minLabel: String,
     maxLabel: String,
     themeColors: ReaderThemeColors,
@@ -771,6 +787,7 @@ private fun ReaderSliderCard(
         Slider(
             value = value,
             onValueChange = onValueChange,
+            onValueChangeFinished = onSliderFinished,
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,

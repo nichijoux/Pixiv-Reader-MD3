@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class SearchSessionTest {
@@ -52,7 +53,16 @@ class SearchSessionTest {
         session.prefetch(SearchType.USER)
         assertEquals(0, calls.size)
         session.restore(SearchFilters())
-        session.edit("new")
+        val results = pages.getValue(SearchType.ILLUST).state.value
+        val submitted = session.submittedSearch.value
+        val requests = calls.toList()
+        for (draft in listOf("n", "ne", "new")) {
+            session.edit(draft)
+            assertEquals(draft, session.input.value.draft)
+            assertSame(submitted, session.submittedSearch.value)
+            assertSame(results, pages.getValue(SearchType.ILLUST).state.value)
+            assertEquals(requests, calls)
+        }
         session.select(SearchType.USER)
         assertEquals("sky", session.submittedSearch.value?.keyword)
         session.applyFilters(SearchFilters(sort = "date_desc"))

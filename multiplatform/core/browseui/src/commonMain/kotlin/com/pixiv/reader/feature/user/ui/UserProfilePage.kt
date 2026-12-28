@@ -16,6 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import com.pixiv.reader.core.ui.component.card.seriesInfo
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.pixiv.reader.core.common.model.AuthorInfo
@@ -223,11 +224,10 @@ fun <T : WorkEntry, P : Any> UserProfilePage(
                                         }
                                     }
                                 } else {
+                                    val summaries = if (list == UserList.NOVEL_SERIES) pages.info.collectAsState() else null
                                     PagedUserColumn(page, empty, retry, more, { _, row -> row.work.id }) { row ->
                                         val modifier = animateFeedItem(Modifier, motion)
-                                        val info = if (tab == UserSection.SERIES && !manga) {
-                                            pages.info.collectAsState().value[row.work.id]
-                                        } else null
+                                        val info = summaries?.seriesInfo(row.work.id)
                                         cards.Card(
                                             row, modifier, info = info, open = open,
                                             series = { pane.openSeries(it, detailPaneEnabled, navigation) },

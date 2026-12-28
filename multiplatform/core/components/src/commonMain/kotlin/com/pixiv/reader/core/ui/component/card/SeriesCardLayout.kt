@@ -29,6 +29,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,10 @@ data class SeriesCardData(
     val authorAvatarUrl: String? = null,
     val updatedAt: String? = null,
 )
+
+@Composable
+fun State<Map<Long, SeriesDetailInfo>>.seriesInfo(id: Long): SeriesDetailInfo? =
+    remember(this, id) { derivedStateOf { value[id] } }.value
 
 fun Work.watchCard(info: SeriesDetailInfo?, maskedTitle: String, mangaCover: String? = null) =
     if (muted) SeriesCardData(title = maskedTitle) else seriesCard(info, mangaCover)

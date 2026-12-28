@@ -49,6 +49,7 @@ import com.pixiv.reader.core.ui.component.card.StatMetricItem
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
+import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
 import com.pixiv.reader.core.ui.component.input.pressScale
@@ -340,36 +341,36 @@ fun UserProfileSkeleton() {
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            SkeletonBlock(
                 modifier = Modifier
                     .size(Sizes.s64)
-                    .clip(AppShapes.circle)
-                    .background(color),
+                    .clip(AppShapes.circle),
+                color = color,
             )
             Column(modifier = Modifier.padding(start = Spacing.md).weight(1f)) {
-                Box(
+                SkeletonBlock(
                     modifier = Modifier
                         .fillMaxWidth(0.5f)
                         .height(18.dp)
-                        .clip(AppShapes.small)
-                        .background(color),
+                        .clip(AppShapes.small),
+                    color = color,
                 )
-                Box(
+                SkeletonBlock(
                     modifier = Modifier
                         .padding(top = Spacing.sm)
                         .fillMaxWidth(0.3f)
                         .height(12.dp)
-                        .clip(AppShapes.tiny)
-                        .background(color),
+                        .clip(AppShapes.tiny),
+                    color = color,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 repeat(2) {
-                    Box(
+                    SkeletonBlock(
                         modifier = Modifier
                             .size(68.dp, 38.dp)
-                            .clip(AppShapes.pill)
-                            .background(color),
+                            .clip(AppShapes.pill),
+                        color = color,
                     )
                 }
             }
@@ -379,12 +380,12 @@ fun UserProfileSkeleton() {
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             repeat(4) {
-                Box(
+                SkeletonBlock(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(AppShapes.card)
-                        .background(color),
+                        .clip(AppShapes.card),
+                    color = color,
                 )
             }
         }
@@ -393,12 +394,12 @@ fun UserProfileSkeleton() {
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             repeat(4) {
-                Box(
+                SkeletonBlock(
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .clip(AppShapes.cardSmall)
-                        .background(color),
+                        .clip(AppShapes.cardSmall),
+                    color = color,
                 )
             }
         }
@@ -407,12 +408,12 @@ fun UserProfileSkeleton() {
             horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
         ) {
             repeat(3) {
-                Box(
+                SkeletonBlock(
                     modifier = Modifier
                         .weight(1f)
                         .aspectRatio(3f / 4f)
-                        .clip(AppShapes.card)
-                        .background(color),
+                        .clip(AppShapes.card),
+                    color = color,
                 )
             }
         }

@@ -2,6 +2,7 @@ package com.pixiv.reader.feature.reader.state
 
 import androidx.compose.ui.input.key.Key
 import com.pixiv.reader.core.common.ToggleUiState
+import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.FeedFilter
@@ -104,7 +105,12 @@ class ReadingSessionTest {
         }
     }
 
-    private fun TestScope.sessionWithDelayedMarker(writes: MutableList<Int?>, connected: () -> Boolean): ReaderSession<Unit> {
+    private fun TestScope.sessionWithDelayedMarker(
+        writes: MutableList<Int?>,
+        settings: MutableStateFlow<ReaderPrefsState> = MutableStateFlow(ReaderPrefsState()),
+        persist: (ReaderEdit) -> Unit = {},
+        connected: () -> Boolean,
+    ): ReaderSession<Unit> {
         val work = Work(71, Kind.NOVEL, "潮", Creator(37, "Sora"), pageCount = 10)
         val text = "海".repeat(1000)
         val document = NovelDocument(listOf(NovelBlock.Paragraph(text, endChar = text.length)), text)
@@ -116,8 +122,37 @@ class ReadingSessionTest {
             marker = ReaderMarkerSync(this) { writes.add(it) },
             lookupMarker = { delay(100); 4 }, markResult = { error("未编辑") },
             translator = translator, converter = ReaderDocumentConverter { original, _, _ -> original },
-            preferences = flowOf(ReaderPrefsState()), persist = {},
+            preferences = settings, persist = persist,
         )
+    }
+
+    @Test fun slidersPreviewEveryValueAndSaveOnceOnFinishOrExit() = runTest {
+        val saved = MutableStateFlow(ReaderPrefsState())
+        var writes = 0
+        val session = sessionWithDelayedMarker(mutableListOf(), saved, {
+            writes++
+            saved.value = it.apply(saved.value)
+        }) { true }
+        runCurrent()
+        repeat(20) { step ->
+            val weight = 400 + step
+            session.previewSlider(ReaderPrefsState::fontWeight) { it.copy(fontWeight = weight) }
+            assertEquals(weight, session.prefs.value.fontWeight)
+        }
+        assertEquals(0, writes)
+        saved.value = saved.value.copy(fontSize = 24f)
+        runCurrent()
+        assertEquals(419, session.prefs.value.fontWeight)
+        session.finishSliders()
+        session.finishSliders()
+        assertEquals(1, writes)
+        assertEquals(419, saved.value.fontWeight)
+        assertEquals(24f, saved.value.fontSize)
+        session.previewSlider(ReaderPrefsState::brightness) { it.withBrightness(0.35f) }
+        session.flush()
+        session.close()
+        assertEquals(2, writes)
+        assertEquals(0.35f, saved.value.manualBrightness)
     }
 
     @Test fun homeAndEndOverridePendingMarker() = runTest {

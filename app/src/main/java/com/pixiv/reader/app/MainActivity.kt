@@ -36,11 +36,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -319,11 +322,14 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            val updateDownloadState by updateDownloader.state.collectAsStateWithLifecycle()
+            val updateDownloadState = updateDownloader.state.collectAsStateWithLifecycle()
+            val readyUpdate by remember(updateDownloadState) {
+                derivedStateOf { updateDownloadState.value as? UpdateDownloadState.ReadyToInstall }
+            }
             var lastNotifiedUpdateApk by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(startupReady, updateDownloadState) {
+            LaunchedEffect(startupReady, readyUpdate) {
                 if (!startupReady) return@LaunchedEffect
-                val ready = updateDownloadState as? UpdateDownloadState.ReadyToInstall ?: return@LaunchedEffect
+                val ready = readyUpdate ?: return@LaunchedEffect
                 val apkPath = ready.apkFile.absolutePath
                 if (lastNotifiedUpdateApk == apkPath) return@LaunchedEffect
                 lastNotifiedUpdateApk = apkPath
@@ -354,9 +360,6 @@ class MainActivity : ComponentActivity() {
             val navigator = remember(navController) { AppNavigator(navController) }
             var commandPaletteOpen by rememberSaveable(generation) { mutableStateOf(false) }
             val currentIsLoggedIn by rememberUpdatedState(isLoggedIn)
-            fun openExternalUrl(url: String) {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            }
             AndroidClipboard(owner, startupReady && settings.clipboardPrompt, navigator, notificationHostState) {
                 sessionRepository.generation.value == owner.generation
             }
@@ -491,23 +494,7 @@ class MainActivity : ComponentActivity() {
                         )
                         if (!isAppLocked) {
                             updateRelease.value?.let { release ->
-                                UpdateReleaseDialog(
-                                    release = release,
-                                    currentVersion = installedVersion,
-                                    fetchHistory = updateChecker::fetchHistory,
-                                    title = stringResource(UserR.string.me_update_available_title, release.tagName),
-                                    dismissText = stringResource(UserR.string.me_update_later),
-                                    downloadState = updateDownloadState,
-                                    onStartDownload = {
-                                        if (!updateDownloader.startDownload(release)) {
-                                            openExternalUrl(release.htmlUrl)
-                                            updateRelease.value = null
-                                        }
-                                    },
-                                    onCancelDownload = updateDownloader::cancel,
-                                    onOpenBrowser = { openExternalUrl(release.htmlUrl) },
-                                    onDismiss = { updateRelease.value = null },
-                                )
+                                UpdatePrompt(release, updateDownloadState) { updateRelease.value = null }
                             }
                         }
                     }
@@ -536,6 +523,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    @Composable
+    private fun UpdatePrompt(release: AppRelease, download: State<UpdateDownloadState>, onDismiss: () -> Unit) {
+        fun openBrowser() {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))) }
+        }
+        UpdateReleaseDialog(
+            release = release,
+            currentVersion = installedVersion,
+            fetchHistory = updateChecker::fetchHistory,
+            title = stringResource(UserR.string.me_update_available_title, release.tagName),
+            dismissText = stringResource(UserR.string.me_update_later),
+            downloadState = download.value,
+            onStartDownload = {
+                if (!updateDownloader.startDownload(release)) {
+                    openBrowser()
+                    onDismiss()
+                }
+            },
+            onCancelDownload = updateDownloader::cancel,
+            onOpenBrowser = ::openBrowser,
+            onDismiss = onDismiss,
+        )
     }
 
     // 在窗口分发前配对拦截音量键，AndroidX 的父类实现标记为库内 API。

@@ -410,12 +410,13 @@ object DesktopPerformance {
         until { queue.entries.value.first().key == key && visible("0%") }
         repeat(if (composeMode != null) 45 else 15) { frame() }
         check(queue.entries.value.size == size)
+        val progress = checkNotNull(queue.progress(key))
         val publish = mutableListOf<Long>()
         suspend fun update() {
             media.nextChunk.send(Unit)
             publish += media.published.receive()
             yield()
-            check(queue.entries.value.first().progress == publish.size.toFloat() / TRANSFER_CHUNKS)
+            check(progress.value == publish.size.toFloat() / TRANSFER_CHUNKS)
         }
         trace?.beginUpdates()
         repeat(CHUNKS) { index ->

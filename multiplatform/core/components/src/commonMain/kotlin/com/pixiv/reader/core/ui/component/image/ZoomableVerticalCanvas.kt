@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -70,8 +71,9 @@ fun ZoomableVerticalCanvas(
     val latestToggleChrome by rememberUpdatedState(onToggleChrome)
     val latestZoomChanged by rememberUpdatedState(onZoomChanged)
     val latestLongClick by rememberUpdatedState(onLongClick)
-    LaunchedEffect(contentKey, state, transform.isZoomed) {
-        latestZoomChanged?.invoke(transform.isZoomed)
+    val zoomed by remember(contentKey, state) { derivedStateOf { transform.isZoomed } }
+    LaunchedEffect(contentKey, state, zoomed) {
+        latestZoomChanged?.invoke(zoomed)
     }
 
     fun applyVerticalPan(dy: Float, targetScale: Float): Float {
@@ -255,7 +257,7 @@ fun ZoomableVerticalCanvas(
     ) {
         LazyColumn(
             state = state,
-            userScrollEnabled = !transform.isZoomed,
+            userScrollEnabled = !zoomed,
             verticalArrangement = Arrangement.spacedBy(0.dp),
             modifier = Modifier
                 .fillMaxSize()

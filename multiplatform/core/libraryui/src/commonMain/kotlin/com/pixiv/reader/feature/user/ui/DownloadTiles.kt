@@ -105,7 +105,7 @@ internal fun <T> IllustDownloadGrid(
             Column(modifier = animateFeedItem(Modifier, motionScheme)) {
                 Box {
                     val badge = when (item.status) {
-                        DownloadStatus.DOWNLOADING -> DownloadBadge.Running(progress(entry).coerceIn(0, 100) / 100f)
+                        DownloadStatus.DOWNLOADING -> DownloadBadge.Running { progress(entry) }
                         DownloadStatus.FAILED -> if (item.cancelled) DownloadBadge.None else DownloadBadge.Failed
                         else -> DownloadBadge.None
                     }

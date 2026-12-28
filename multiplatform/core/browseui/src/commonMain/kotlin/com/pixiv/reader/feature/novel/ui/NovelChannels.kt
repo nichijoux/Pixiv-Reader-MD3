@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import com.pixiv.reader.feature.watchlist.WatchlistSession
 import com.pixiv.reader.feature.watchlist.WatchlistSegment
 import com.pixiv.reader.core.ui.component.list.asPage
+import com.pixiv.reader.core.ui.component.card.seriesInfo
 import com.pixiv.reader.core.ui.component.card.watchCard
 import com.pixiv.reader.shared.Work
 import com.pixiv.reader.shared.design.localizedString
@@ -70,13 +71,13 @@ fun <N> NovelChannels(
                         val type = WatchlistSegment.NOVEL
                         val page by key(watches) { watches.state(type).collectAsState() }
                         val overrides by key(watches) { watches.overrides(true).collectAsState() }
-                        val details by key(watches) { watches.info(type).collectAsState() }
+                        val details = key(watches) { watches.info(type).collectAsState() }
                         val pulls by key(watches) { watches.refreshing.collectAsState() }
                         val visible = remember(page.items, overrides) { page.items.visibleWatches(overrides, Work::id) }
                         LaunchedEffect(watches, current) { if (current) watches.loadNovels() }
                         NovelWatchlistFeed(
                             page = page.asPage(current, watchError, visible), key = Work::id,
-                            data = { it.watchCard(details[it.id], maskedTitle) }, formatCharacters = cards.characters,
+                            data = { it.watchCard(details.seriesInfo(it.id), maskedTitle) }, formatCharacters = cards.characters,
                             isRefreshing = type in pulls, onRefresh = { watches.loadNovels(refresh = true) },
                             onRetry = { watches.loadNovels(refresh = true) }, onLoadMore = { watches.more(type) },
                             onOpen = { if (!it.muted) pane.openSeries(it.id, dual, pages) },

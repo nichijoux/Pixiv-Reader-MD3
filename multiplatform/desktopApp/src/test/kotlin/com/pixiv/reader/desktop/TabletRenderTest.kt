@@ -1,14 +1,18 @@
 package com.pixiv.reader.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -18,6 +22,10 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
@@ -25,6 +33,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
@@ -35,12 +44,21 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.ui.component.card.seriesInfo
+import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
+import com.pixiv.reader.core.ui.component.image.UgoiraFrameContent
+import com.pixiv.reader.core.ui.component.layout.KeepAliveTabContainer
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
 import com.pixiv.reader.core.ui.component.layout.PagerTabs
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
+import com.pixiv.reader.feature.viewer.ViewerFrame
+import com.pixiv.reader.feature.viewer.rememberViewerPull
+import com.pixiv.reader.shared.Preferences
 import com.pixiv.reader.shared.design.BackStack
 import com.pixiv.reader.core.ui.component.layout.ListDetailOverlay
 import com.pixiv.reader.shared.design.LocalBackStack
@@ -68,11 +86,152 @@ class TabletRenderTest {
         semanticsOwners.forEach { collect(it.unmergedRootSemanticsNode) }
     }
 
+    @Composable
+    private fun SeriesRow(summaries: State<Map<Long, SeriesDetailInfo>>, index: Int, onCommit: (String?) -> Unit) {
+        val info = summaries.seriesInfo(index.toLong())
+        SideEffect { onCommit(info?.caption) }
+    }
+
+    @Test fun seriesBatchesOnlyCommitMatchingRows() = runBlocking(Dispatchers.Swing) {
+        val summaries = mutableStateOf(emptyMap<Long, SeriesDetailInfo>())
+        val commits = IntArray(8)
+        val captions = arrayOfNulls<String>(8)
+        val scene = ImageComposeScene(64, 64, Density(1f)) {
+            repeat(commits.size) { index ->
+                SeriesRow(summaries, index) { caption ->
+                    commits[index]++
+                    captions[index] = caption
+                }
+            }
+        }
+        try {
+            scene.render().close()
+            for (id in listOf(2L, 7L, 2L, 9L)) {
+                summaries.value += id to SeriesDetailInfo(null, "batch ${commits.sum()}", null)
+                scene.render().close()
+            }
+            assertEquals(listOf(1, 1, 3, 1, 1, 1, 1, 2), commits.toList())
+            assertEquals("batch 10", captions[2])
+            summaries.value = emptyMap()
+            scene.render().close()
+            assertTrue(captions.all { it == null })
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun frameDrawingPreservesTransparencyAndFitsNewSize() = runBlocking(Dispatchers.Swing) {
+        fun red(width: Int) = ImageBitmap(width, 4).also {
+            Canvas(it).drawRect(0f, 0f, width.toFloat(), 4f, Paint().apply { color = Color.Red })
+        }
+        val frame = mutableStateOf<ImageBitmap?>(null)
+        val scale = mutableStateOf(ContentScale.Fit)
+        val scene = ImageComposeScene(80, 80, Density(1f)) {
+            UgoiraFrameContent(frame, Modifier.fillMaxSize().background(Color.Blue), scale.value, "animation")
+        }
+        fun pixel(y: Int) = scene.render().use { it.toComposeImageBitmap().toPixelMap()[40, y] }
+        try {
+            assertEquals(Color.Blue, pixel(40))
+            frame.value = red(4)
+            assertEquals(Color.Red, pixel(40))
+            assertEquals(listOf("animation"), scene.nodesWithRole(Role.Image).single().config[SemanticsProperties.ContentDescription])
+            frame.value = ImageBitmap(4, 4)
+            assertEquals(Color.Blue, pixel(40))
+            frame.value = red(8)
+            assertEquals(Color.Blue, pixel(5))
+            assertEquals(Color.Red, pixel(40))
+            scale.value = ContentScale.Crop
+            assertEquals(Color.Red, pixel(5))
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun hiddenSkeletonStopsAndResumesInPlace() = runBlocking(Dispatchers.Swing) {
+        val active = mutableStateOf("loading")
+        var mounts = 0
+        val scene = ImageComposeScene(64, 64, Density(1f)) {
+            PixivReaderTheme(darkTheme = false) {
+                KeepAliveTabContainer(listOf("loading", "other"), active.value, emptyMap(), { _, _, content -> content() }) {
+                    if (it == "loading") {
+                        remember { ++mounts }
+                        SkeletonBlock(Modifier.fillMaxSize(), skeletonPulseColor())
+                    }
+                }
+            }
+        }
+        var time = 0L
+        suspend fun sample(): Color {
+            delay(1)
+            time += 32_000_000L
+            return scene.render(time).use { it.toComposeImageBitmap().toPixelMap()[32, 32] }
+        }
+        try {
+            assertTrue(List(15) { sample() }.distinct().size > 2)
+            active.value = "other"
+            repeat(50) { sample() }
+            assertTrue(!scene.hasInvalidations())
+            active.value = "loading"
+            repeat(50) { sample() }
+            assertTrue(List(15) { sample() }.distinct().size > 2)
+            assertEquals(1, mounts)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun viewerPullChangesScrimWithoutRebuildingContent() = runBlocking(Dispatchers.Swing) {
+        var dismissed = 0
+        val dragging = mutableListOf<Boolean>()
+        var commits = 0
+        val scene = ImageComposeScene(320, 480, Density(1f)) {
+            PixivReaderTheme {
+                val pull = rememberViewerPull(true) { dismissed++ }
+                ViewerFrame(pull, content = { SideEffect { commits++ } }) {
+                    val active = pull.dragging
+                    SideEffect { dragging.add(active) }
+                }
+            }
+        }
+        var time = 0L
+        suspend fun sample(type: PointerEventType, y: Float): Float {
+            time += 100
+            scene.sendPointerEvent(type, Offset(150f, y), timeMillis = time, type = PointerType.Touch)
+            delay(1)
+            return scene.render(time * 1_000_000L).use { it.toComposeImageBitmap().toPixelMap()[10, 10].alpha }
+        }
+        try {
+            scene.render().close()
+            val rest = sample(PointerEventType.Press, 60f)
+            val start = sample(PointerEventType.Move, 100f)
+            val middle = sample(PointerEventType.Move, 140f)
+            val end = sample(PointerEventType.Move, 220f)
+            assertTrue("遮罩透明度 $rest $start $middle $end", rest > start && start > middle && middle > end)
+            assertEquals(1, commits)
+            sample(PointerEventType.Release, 220f)
+            assertEquals(1, dismissed)
+            assertEquals(listOf(false, true, false), dragging)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun readerEditsKeepDesktopSettingsAndBackupSeparate() {
+        val saved = Preferences()
+        val changed = saved.copy(readerWeight = 800, readerBrightness = .5f, readerSize = 25)
+        assertEquals(saved.settings, changed.settings)
+        assertEquals(800, changed.settingsFields().readerFontWeight)
+        assertEquals(25f, changed.readerPreferences().fontSize)
+        assertTrue(saved.settings != changed.copy(autoWallpaper = true).settings)
+        assertTrue(saved.settings != changed.copy(viewerTapPaging = true).settings)
+    }
+
     @Test fun indicatorsFollowPartialPageBeforeSelectionChanges() = runBlocking(Dispatchers.Swing) {
         val labels = listOf(Res.string.me_thumb_quality_medium, Res.string.me_thumb_quality_large)
+        lateinit var pager: PagerState
         val scene = ImageComposeScene(540, 96, Density(1f)) {
             PixivReaderTheme(darkTheme = false) {
-                val pager = rememberPagerState(initialPageOffsetFraction = 0.4f) { labels.size }
+                pager = rememberPagerState(initialPageOffsetFraction = 0.4f) { labels.size }
                 Column {
                     PagerTabs(pager, labels, {}, scrollable = true)
                     PillSegmentedRow(labels.mapIndexed { i, label -> i to label }, pager.currentPage, {}, pagerState = pager)
@@ -94,6 +253,13 @@ class TabletRenderTest {
             assertEquals(pixels[160, trackY], pixels[320, trackY])
             assertTrue(pixels[64, trackY] != pixels[160, trackY])
             assertEquals(pixels[64, trackY], pixels[444, trackY])
+            pager.requestScrollToPage(0, 0.05f)
+            val moved = scene.render().use { it.toComposeImageBitmap().toPixelMap() }
+            assertEquals(pixels[160, trackY], moved[64, trackY])
+            assertEquals(pixels[64, trackY], moved[320, trackY])
+            pager.requestScrollToPage(1, 0f)
+            repeat(2) { scene.render().close() }
+            assertEquals(listOf(false, true), scene.nodesWithRole(Role.RadioButton).map { it.config[SemanticsProperties.Selected] })
         } finally {
             scene.close()
         }

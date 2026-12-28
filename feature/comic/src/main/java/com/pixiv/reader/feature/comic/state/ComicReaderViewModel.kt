@@ -31,10 +31,14 @@ sealed interface ComicPageUi {
 sealed interface ComicReaderUiState {
     data object Loading : ComicReaderUiState
 
-    data class Ready(
-        val episode: ComicReadEpisode,
-        val pages: List<ComicPageUi>,
-    ) : ComicReaderUiState
+    class Ready(val episode: ComicReadEpisode) : ComicReaderUiState {
+        private val states = List(episode.pages.orEmpty().size) { MutableStateFlow<ComicPageUi>(ComicPageUi.Loading) }
+        val pages: List<StateFlow<ComicPageUi>> get() = states
+
+        internal fun updatePage(index: Int, page: ComicPageUi) {
+            states.getOrNull(index)?.value = page
+        }
+    }
 
     data class Error(val message: String? = null) : ComicReaderUiState
 }
@@ -71,8 +75,9 @@ class ComicReaderViewModel @Inject constructor(
                 val episode = comicRepository.fetchReadEpisode(episodeId)
                 if (gen != loadGeneration) return@launch
                 val pages = episode.pages.orEmpty()
-                _state.value = ComicReaderUiState.Ready(episode, List(pages.size) { ComicPageUi.Loading })
-                pages.forEachIndexed { index, page -> launchPageLoad(gen, index, page) }
+                val ready = ComicReaderUiState.Ready(episode)
+                _state.value = ready
+                pages.forEachIndexed { index, page -> launchPageLoad(ready, index, page) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -86,31 +91,23 @@ class ComicReaderViewModel @Inject constructor(
     fun retryPage(index: Int) {
         val ready = _state.value as? ComicReaderUiState.Ready ?: return
         val page = ready.episode.pages?.getOrNull(index) ?: return
-        if (ready.pages.getOrNull(index) != ComicPageUi.Failed) return
-        updatePage(index, ComicPageUi.Loading)
-        launchPageLoad(loadGeneration, index, page)
+        if (ready.pages.getOrNull(index)?.value != ComicPageUi.Failed) return
+        ready.updatePage(index, ComicPageUi.Loading)
+        launchPageLoad(ready, index, page)
     }
 
-    private fun launchPageLoad(gen: Int, index: Int, page: ComicPage) {
+    private fun launchPageLoad(ready: ComicReaderUiState.Ready, index: Int, page: ComicPage) {
         viewModelScope.launch {
             try {
                 val file = pageLoader.loadPage(episodeId, index, page)
-                if (gen != loadGeneration) return@launch
-                updatePage(index, ComicPageUi.Ready(file, page.width, page.height))
+                if (_state.value !== ready) return@launch
+                ready.updatePage(index, ComicPageUi.Ready(file, page.width, page.height))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (gen != loadGeneration) return@launch
-                updatePage(index, ComicPageUi.Failed)
+                if (_state.value !== ready) return@launch
+                ready.updatePage(index, ComicPageUi.Failed)
             }
         }
-    }
-
-    private fun updatePage(index: Int, ui: ComicPageUi) {
-        val ready = _state.value as? ComicReaderUiState.Ready ?: return
-        if (index >= ready.pages.size) return
-        val pages = ready.pages.toMutableList()
-        pages[index] = ui
-        _state.value = ready.copy(pages = pages)
     }
 }

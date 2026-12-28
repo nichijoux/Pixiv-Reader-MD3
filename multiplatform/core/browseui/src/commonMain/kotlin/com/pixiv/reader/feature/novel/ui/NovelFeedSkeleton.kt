@@ -23,8 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ranking.ui.RankingBannerSkeleton
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
@@ -56,7 +56,7 @@ fun NovelFeedSkeleton(showBannerHeader: Boolean) {
 
 /** 单张小说卡骨架，供列表骨架与系列页骨架复用；[color] 由调用方 [skeletonPulseColor] 提供以复用同一动画源。 */
 @Composable
-internal fun NovelCardSkeleton(color: Color, modifier: Modifier = Modifier) {
+internal fun NovelCardSkeleton(color: () -> Color, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(

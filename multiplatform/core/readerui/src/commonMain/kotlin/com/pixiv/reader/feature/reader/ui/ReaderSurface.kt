@@ -348,19 +348,20 @@ fun ReaderSurface(
                         showChineseConvert = prefs.showChineseConvert(systemLanguage),
                         enabled = enabled,
                         onFontSizeChange = { session.fontSize(it) },
-                        onLineHeightChange = { value -> session.edit { it.copy(lineHeight = value) } },
+                        onLineHeightChange = { value -> session.previewSlider(ReaderPrefsState::lineHeight) { it.copy(lineHeight = value) } },
                         onFontFamilyChange = { value ->
                             if (value == "custom" && prefs.customFontPath.isBlank() && keyboardWindow) onImportFont()
                             else session.edit { it.copy(fontFamily = value) }
                         },
-                        onFontWeightChange = { value -> session.edit { it.copy(fontWeight = value) } },
-                        onParagraphIndentChange = { value -> session.edit { it.copy(paragraphIndent = value) } },
-                        onParagraphSpacingChange = { value -> session.edit { it.copy(paragraphSpacing = value) } },
-                        onLetterSpacingChange = { value -> session.edit { it.copy(letterSpacing = value) } },
+                        onFontWeightChange = { value -> session.previewSlider(ReaderPrefsState::fontWeight) { it.copy(fontWeight = value) } },
+                        onParagraphIndentChange = { value -> session.previewSlider(ReaderPrefsState::paragraphIndent) { it.copy(paragraphIndent = value) } },
+                        onParagraphSpacingChange = { value -> session.previewSlider(ReaderPrefsState::paragraphSpacing) { it.copy(paragraphSpacing = value) } },
+                        onLetterSpacingChange = { value -> session.previewSlider(ReaderPrefsState::letterSpacing) { it.copy(letterSpacing = value) } },
                         onThemeChange = { value -> session.edit { it.copy(readerTheme = value, followSystem = false) } },
                         onPageModeChange = { value -> session.edit { it.copy(pageMode = value) } },
                         onDualPageModeChange = { value -> session.edit { it.copy(dualPageMode = value) } },
-                        onBrightnessChange = { session.brightness(it) },
+                        onBrightnessChange = { value -> session.previewSlider(ReaderPrefsState::brightness) { it.withBrightness(value) } },
+                        onSliderFinished = session::finishSliders,
                         onFollowSystemChange = { value -> session.edit { it.copy(followSystem = value) } },
                         onVolumeKeyPagingChange = if (LocalVolumeKeyDispatcher.current == null) null else {
                             { value -> session.edit { it.copy(volumeKeyPaging = value) } }

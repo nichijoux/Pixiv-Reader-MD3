@@ -274,9 +274,6 @@ fun <T> IllustDetailGrid(
     )
 
     val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val safePullPx = visualPullPx.value.coerceAtLeast(0f)
-    val pullProgress = if (thresholdPx > 0f) (safePullPx / thresholdPx).coerceIn(0f, 1f) else 0f
-    val dampedLiftDp = with(density) { (safePullPx * 0.16f).toDp() }.coerceAtMost(14.dp)
 
     LazyVerticalStaggeredGrid(
         state = gridState,
@@ -314,9 +311,8 @@ fun <T> IllustDetailGrid(
             if (!relatedExpanded) {
                 item(key = "related_gate", span = StaggeredGridItemSpan.FullLine, contentType = "related_gate") {
                     RelatedPullUpCard(
-                        pullProgress = pullProgress,
-                        ready = pullProgress >= 1f,
-                        dampedLiftDp = dampedLiftDp,
+                        pullPx = { visualPullPx.value },
+                        thresholdPx = thresholdPx,
                         onExpand = {
                             haptic(PixivHaptics.HapticCue.SELECT)
                             expandRelated(autoScroll = true)

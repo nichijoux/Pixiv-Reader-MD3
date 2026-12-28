@@ -5,7 +5,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.pixiv.reader.core.common.media.FramePlayback
-import com.pixiv.reader.core.common.LoadState
 import com.pixiv.reader.shared.design.Frames
 import com.pixiv.reader.shared.design.localizedString
 import com.pixiv.reader.shared.resources.*
@@ -28,7 +27,8 @@ fun AnimationPlayer(
     onFailure: (Exception) -> Unit = {},
 ) {
     var attempt by remember(key) { mutableIntStateOf(0) }
-    var state by remember(key, attempt) { mutableStateOf<LoadState<ImageBitmap>>(LoadState.Loading) }
+    val frame = remember(key, attempt) { mutableStateOf<ImageBitmap?>(null) }
+    var hasError by remember(key, attempt) { mutableStateOf(false) }
     val running by rememberUpdatedState(playing)
     val notify by rememberUpdatedState(onFailure)
     LaunchedEffect(key, attempt) {
@@ -42,7 +42,7 @@ fun AnimationPlayer(
                 whileVisible {
                     snapshotFlow { running }.collectLatest { active ->
                         playback.play(active, sequence::frame, sequence.budget, sequence::byteSize) {
-                            state = LoadState.Content(it)
+                            frame.value = it
                         }
                     }
                 }
@@ -51,12 +51,13 @@ fun AnimationPlayer(
             }
         } catch (e: Exception) {
             if (isActive) {
-                state = LoadState.Error()
+                frame.value = null
+                hasError = true
                 notify(e)
             }
             if (e is CancellationException) throw e
         }
     }
-    if (state is LoadState.Error) failed { attempt++ }
-    else UgoiraFrameContent((state as? LoadState.Content)?.data, modifier, contentScale, contentDescription, loading)
+    if (hasError) failed { attempt++ }
+    else UgoiraFrameContent(frame, modifier, contentScale, contentDescription, loading)
 }

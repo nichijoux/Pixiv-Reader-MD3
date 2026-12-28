@@ -13,6 +13,7 @@ import com.pixiv.reader.core.novel.model.NovelDocument
 import com.pixiv.reader.feature.reader.data.translateReaderChunks
 import com.pixiv.reader.shared.Book
 import com.pixiv.reader.shared.ReadingPlace
+import kotlin.reflect.KProperty1
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -74,6 +75,7 @@ class ReaderSession<T : Any>(
     private var staged: (suspend () -> Unit)? = null
     private var toEnd = false
     private val changingFont = MutableStateFlow(false)
+    private val sliderEdits = mutableMapOf<KProperty1<ReaderPrefsState, *>, ReaderEdit>()
     private val _prefs = MutableStateFlow(initial)
     val prefs = _prefs.asStateFlow()
     private val _display = MutableStateFlow<NovelDocument?>(null)
@@ -113,9 +115,13 @@ class ReaderSession<T : Any>(
         scope.launch {
             preferences.catch { if (it is Exception) onFailure(it) else throw it }.collect { next ->
                 _prefs.update { old ->
-                    if (next.brightness == 1f && old.brightness < 1f) next.copy(manualBrightness = old.brightness)
-                    else if (next.brightness == 1f && next.manualBrightness == .7f) next.copy(manualBrightness = old.manualBrightness)
-                    else next
+                    val saved = when {
+                        next.brightness == 1f && old.brightness < 1f -> next.copy(manualBrightness = old.brightness)
+                        next.brightness == 1f && next.manualBrightness == .7f -> next.copy(manualBrightness = old.manualBrightness)
+                        else -> next
+                    }
+                    // 之前的写入可能在拖动中回传，保留仍在预览的字段。
+                    sliderEdits.values.fold(saved) { prefs, edit -> edit.apply(prefs) }
                 }
             }
         }
@@ -137,7 +143,20 @@ class ReaderSession<T : Any>(
         }
     }
 
+    internal fun previewSlider(field: KProperty1<ReaderPrefsState, *>, change: ReaderEdit) {
+        sliderEdits[field] = change
+        _prefs.update(change::apply)
+    }
+
+    internal fun finishSliders() {
+        if (sliderEdits.isEmpty()) return
+        val edits = sliderEdits.values.toList()
+        sliderEdits.clear()
+        if (account()) persist { saved -> edits.fold(saved) { prefs, edit -> edit.apply(prefs) } }
+    }
+
     fun edit(save: Boolean = true, change: ReaderEdit) {
+        if (save) finishSliders()
         _prefs.update(change::apply)
         if (save) persist(change)
     }
@@ -314,6 +333,7 @@ class ReaderSession<T : Any>(
     }
 
     fun flush() {
+        finishSliders()
         marker.flush()
         pending?.cancel()
         val content = book ?: return
@@ -326,6 +346,7 @@ class ReaderSession<T : Any>(
     }
 
     fun close() {
+        finishSliders()
         marker.close()
         search.close()
         translation.stop()

@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.comic.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -54,7 +55,8 @@ fun ComicReaderRoute(
             onOpenNext = onOpenNext,
         ) { index ->
             val meta = ready.episode.pages.orEmpty().getOrNull(index)
-            val page = when (val item = ready.pages[index]) {
+            val status by key(ready, index) { ready.pages[index].collectAsStateWithLifecycle() }
+            val page = when (val item = status) {
                 ComicPageUi.Loading -> LoadState.Loading
                 ComicPageUi.Failed -> LoadState.Error()
                 is ComicPageUi.Ready -> LoadState.Content(item.file)

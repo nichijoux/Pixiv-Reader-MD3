@@ -131,6 +131,8 @@ python -B multiplatform/checks/desktop_perf.py --compose timing --rounds 5 --nam
 
 `trace` 只输出计数。每个函数的 `first.` 是它首次出现的渲染批次内的进入次数，`repeat.` 是操作窗口内所有实例的总次数。`repeat.changes` 是整个场景的 Recomposer 变更批次数。仅多选额外用 SideEffect 记录行内容提交 `rowCommits`。重命名函数后需同步更新 `ComposeTrace` 的目标，缺少首帧会报错。
 
+下载场景同时核对队列实时进度、界面百分比和最终文件。进度与列表分离后，`repeat.DownloadProgress` 应记录 48 次更新，`DownloadScreen`、`IllustCardLayout` 和 `DownloadCardOverlays` 在静止窗口内应保持不变。对照旧提交时，旧版没有独立的 `DownloadProgress` 计数。骨架和动图在绘制时读取状态，需配合 `TabletRenderTest` 的脉冲、透明像素和尺寸检查，以及 `FramePlaybackTest` 的帧序和预算检查。
+
 `timing` 不安装跟踪器。按 `case`、`phase` 分组对比 `frameMs`、`frameP95` 和 `peakMiB`。组件场景的退出读数在关闭场景后采集。动图每图 40 毫秒，渲染轮询约 16 毫秒一次，`frameN` 可能大于换图次数。离屏耗时和函数计数都不能换算成设备帧率。
 
 ### 平板布局对照
