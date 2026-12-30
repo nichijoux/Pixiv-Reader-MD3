@@ -6,7 +6,6 @@ import com.pixiv.reader.core.interaction.WorkRelations
 import com.pixiv.reader.core.interaction.BookmarkDraft
 import com.pixiv.reader.core.interaction.InteractionVersion
 import com.pixiv.api.PixivConstants
-import com.pixiv.api.model.BookmarkDetail
 import com.pixiv.api.network.AppApi
 import com.pixiv.reader.core.network.AppRequests
 import kotlinx.coroutines.CoroutineScope
@@ -41,8 +40,6 @@ class FavoriteActions private constructor(
 
     val defaultPrivate get() = defaultBookmarkRestrict == PixivConstants.RESTRICT_PRIVATE
     val remoteBlocks = RemoteBlocks(version)
-
-    suspend fun bookmarkDetail(id: Long, illust: Boolean): BookmarkDetail? = currentApi().readBookmark(id, !illust)
 
     suspend fun bookmarkFromRecord(work: Work) = bookmarkStored(work, defaultPrivate) { uid() > 0L }
 

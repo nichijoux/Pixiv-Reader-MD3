@@ -1411,3 +1411,7 @@ class LibraryTest {
         library(2).use { assertTrue(it.queue().isEmpty()) }
     }
 }
+
+private suspend fun DesktopLibrary.recentSearches() = recentTerms.first().map { it.keyword }
+
+private fun Preferences.imageDisplay(unmetered: Boolean) = settings.display.copy(isUnmeteredNetwork = unmetered)

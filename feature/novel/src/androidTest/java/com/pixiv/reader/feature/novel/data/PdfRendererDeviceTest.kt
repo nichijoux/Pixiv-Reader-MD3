@@ -25,12 +25,14 @@ class PdfRendererDeviceTest {
         } finally {
             bitmap.recycle()
         }
-        val bytes = PdfRenderer.buildPdf(context, listOf(
-            PdfContent.Text(title, Role.TITLE),
-            PdfContent.Text("长图之前", Role.BODY),
-            PdfContent.Picture(picture, "image/jpeg"),
-            PdfContent.Text("长图之后", Role.BODY),
-        ), PdfLayoutSettings(16f, 1.75f, 2, 0.3f))
+        val bytes = ByteArrayOutputStream().apply {
+            PdfRenderer.writePdf(context, listOf(
+                PdfContent.Text(title, Role.TITLE),
+                PdfContent.Text("长图之前", Role.BODY),
+                PdfContent.Picture(picture, "image/jpeg"),
+                PdfContent.Text("长图之后", Role.BODY),
+            ), PdfLayoutSettings(16f, 1.75f, 2, 0.3f), this)
+        }.toByteArray()
         PDDocument.load(bytes).use { doc ->
             assertTrue("实际页数 ${doc.numberOfPages}", doc.numberOfPages >= 3)
             assertEquals(1, doc.pages.sumOf { it.resources.xObjectNames.count() })

@@ -7,6 +7,7 @@ import com.pixiv.api.model.BookmarkTag
 import com.pixiv.api.model.ListBookmarkTag
 import com.pixiv.api.model.NullResponse
 import com.pixiv.api.network.AppApi
+import com.pixiv.reader.core.network.AppRequests
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -268,7 +269,7 @@ class FavoriteActionsTest {
 
     @Test fun batchLookupDistinguishesTypesAndNeverAppliesAnUnconfirmedResponse() = runTest {
         val calls = mutableListOf<String>()
-        val actions = FavoriteActions(object : AppApi by unsupportedApi() {
+        val api = object : AppApi by unsupportedApi() {
             override suspend fun getIllustBookmarkDetail(illustId: Long): ListBookmarkTag {
                 calls += "illust:$illustId"
                 return ListBookmarkTag(BookmarkDetail(true, "private"))
@@ -278,9 +279,11 @@ class FavoriteActionsTest {
                 calls += "novel:$novelId"
                 return ListBookmarkTag()
             }
-        })
-        assertEquals(BookmarkDetail(true, "private"), actions.bookmarkDetail(42, illust = true))
-        assertEquals(null, actions.bookmarkDetail(42, illust = false))
+        }
+        val requests = AppRequests(api)
+        val actions = FavoriteActions(api)
+        assertEquals(BookmarkDetail(true, "private"), requests.readBookmark(42, novel = false))
+        assertEquals(null, requests.readBookmark(42, novel = true))
         assertEquals(listOf("illust:42", "novel:42"), calls)
         assertTrue(actions.marks.value.keys.none { it.startsWith("illust:") })
         assertTrue(actions.marks.value.keys.none { it.startsWith("novel:") })

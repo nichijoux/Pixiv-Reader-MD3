@@ -18,16 +18,16 @@ import java.util.concurrent.ConcurrentLinkedQueue
 
 class DesktopOAuthTest {
     @Test fun refusesCodeAccompaniedByDenial() {
-        assertNull(DesktopOAuth.callbackCode("pixiv://account/login?code=fixture&error=access_denied"))
+        assertNull(OAuthCallback.parse("pixiv://account/login?code=fixture&error=access_denied")?.code)
     }
 
     @Test fun rejectsInvalidOrAmbiguousCallbacks() {
         val url = "pixiv://account/login?code=a%2Fb&via=browser"
-        assertEquals("a/b", DesktopOAuth.callbackCode(url))
+        assertEquals("a/b", OAuthCallback.parse(url)?.code)
         for (bad in listOf("https://account/login?code=x", "pixiv://account.evil/login?code=x",
             "pixiv://someone@account/login?code=x", "pixiv://account/login?code=%00",
             "pixiv://account/login?code=", "$url#fragment", "$url&%63ode=other")) {
-            assertNull(DesktopOAuth.callbackCode(bad))
+            assertNull(OAuthCallback.parse(bad)?.code)
         }
     }
 

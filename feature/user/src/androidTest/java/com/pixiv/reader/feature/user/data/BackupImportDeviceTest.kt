@@ -79,7 +79,7 @@ class BackupImportDeviceTest {
         val db = Room.inMemoryDatabaseBuilder(context, PixivDatabase::class.java).build()
         val file = File.createTempFile("rollback", ".backup", context.cacheDir)
         val prefs = UserPreferences(context)
-        val before = prefs.hideAi.first()
+        val before = prefs.settings.first().hideAi
         try {
             val history = db.browseHistoryDao()
             val later = db.readLaterDao()
@@ -100,21 +100,21 @@ class BackupImportDeviceTest {
             sql.execSQL("CREATE TRIGGER fail_import BEFORE INSERT ON reading_progress BEGIN SELECT RAISE(ABORT, 'fixture'); END")
             assertTrue(manager.importFromUri(file.toUri()).isFailure)
             assertEquals("local", later.getAll().single().title)
-            assertEquals(before, prefs.hideAi.first())
+            assertEquals(before, prefs.settings.first().hideAi)
             assertTrue(db.searchHistoryDao().getAll().isEmpty())
             assertEquals(44, progress.getByNovel(3)?.charOffset)
             sql.execSQL("DROP TRIGGER fail_import")
             repeat(2) { manager.importFromUri(file.toUri()).getOrThrow() }
             assertEquals("local", history.getAll().single().title)
             assertEquals("new", later.getAll().single().title)
-            assertEquals(!before, prefs.hideAi.first())
+            assertEquals(!before, prefs.settings.first().hideAi)
             assertEquals("query", db.searchHistoryDao().getAll().single().keyword)
             assertEquals(5, progress.getByNovel(3)?.charOffset)
             assertEquals(70, progress.getByNovel(3, "TXT:")?.charOffset)
         } finally {
             db.close()
             file.delete()
-            prefs.setHideAi(before)
+            prefs.saveSettings(PreferencesBackupSnapshot(hideAi = before))
         }
     }
 

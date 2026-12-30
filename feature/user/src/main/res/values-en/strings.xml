@@ -262,7 +262,6 @@
     <string name="user_following_empty">No following yet</string>
 
     <!-- ViewModel messages -->
-    <string name="user_load_failed">Failed to load: %1$s</string>
     <string name="user_blocked">Blocked</string>
     <string name="user_unblocked_user">Unblocked</string>
     <string name="user_csrf_unavailable">Blocking is unavailable here. Manage blocks on the pixiv website.</string>

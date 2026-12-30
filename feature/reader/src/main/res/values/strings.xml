@@ -91,9 +91,6 @@
     <string name="reader_msg_font_cleared">已清除自定义字体</string>
     <string name="reader_msg_mark_added">已添加书签</string>
     <string name="reader_msg_mark_removed">已移除书签</string>
-    <string name="reader_msg_watching_added">已加入追更</string>
-    <string name="reader_msg_watching_removed">已取消追更</string>
-    <string name="reader_msg_not_in_series">该作品不属于系列</string>
     <string name="reader_error_font_read_failed">无法读取字体文件</string>
     <string name="reader_local_title">本地小说</string>
     <string name="reader_error_local_file">无法打开本地文件。请返回下载页检查文件或重新下载。</string>

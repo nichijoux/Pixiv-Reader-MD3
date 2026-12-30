@@ -63,7 +63,7 @@ class UpgradeContractTest {
                 for (key in listOf("", "series", "partial")) {
                     downloads.upsert(DownloadEntryEntity(id, "novel", status = "failed", format = "EPUB", scopeKey = key))
                 }
-                prefs.setReaderFontSize(23f)
+                prefs.editReader { it.copy(fontSize = 23f) }
                 val pending = OneTimeWorkRequestBuilder<IllustDownloadWorker>()
                     .setInitialDelay(1, TimeUnit.DAYS).addTag(tag).build()
                 work.enqueue(pending).result.get(20, TimeUnit.SECONDS)
@@ -78,7 +78,7 @@ class UpgradeContractTest {
             for (key in listOf("", "series", "partial")) {
                 assertEquals(key, downloads.get("novel", id, "EPUB", key)?.scopeKey)
             }
-            assertEquals(23f, prefs.readerFontSize.first(), 0f)
+            assertEquals(23f, prefs.readerSettings.first().fontSize, 0f)
             val info = work.getWorkInfosByTag(tag).get(20, TimeUnit.SECONDS).single()
             assertEquals(WorkInfo.State.ENQUEUED, info.state)
             assertTrue(IllustDownloadWorker::class.java.name in info.tags)

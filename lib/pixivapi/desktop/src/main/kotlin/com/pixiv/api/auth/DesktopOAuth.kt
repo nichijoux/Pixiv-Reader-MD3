@@ -105,7 +105,5 @@ class DesktopOAuth(client: PixivOAuthClient) : OAuthExchange<AccountResponse>(cl
             override fun load(): String? = null
             override fun clear() = Unit
         }
-
-        fun callbackCode(value: String): String? = OAuthCallback.parse(value)?.code
     }
 }

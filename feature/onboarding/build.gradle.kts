@@ -9,7 +9,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:ui"))
-    implementation(project(":core:browseui"))
     implementation(project(":core:libraryui"))
+    testImplementation(project(":core:browseui"))
     testImplementation(libs.junit)
 }

@@ -242,7 +242,6 @@
     <string name="user_bookmarks_empty">公開ブックマークはありません</string>
     <string name="user_following_title">ユーザーのフォロー</string>
     <string name="user_following_empty">フォローはありません</string>
-    <string name="user_load_failed">読み込みに失敗しました：%1$s</string>
     <string name="user_blocked">ブロックしました</string>
     <string name="user_unblocked_user">ブロックを解除しました</string>
     <string name="user_csrf_unavailable">ブロックの設定は pixiv 公式サイトで変更してください。</string>

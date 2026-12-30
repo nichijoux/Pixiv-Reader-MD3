@@ -13,8 +13,6 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:interaction"))
     implementation(project(":core:data"))
-    implementation(project(":core:database"))
-    implementation(project(":core:datastore"))
 
     testImplementation(libs.junit)
 }

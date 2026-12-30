@@ -83,9 +83,6 @@
     <string name="reader_msg_font_cleared">カスタムフォントを解除しました</string>
     <string name="reader_msg_mark_added">ブックマークを追加しました</string>
     <string name="reader_msg_mark_removed">ブックマークを削除しました</string>
-    <string name="reader_msg_watching_added">ウォッチリストに追加しました</string>
-    <string name="reader_msg_watching_removed">ウォッチリストから削除しました</string>
-    <string name="reader_msg_not_in_series">この作品はシリーズに属していません</string>
     <string name="reader_error_font_read_failed">フォントファイルを読み込めません</string>
     <string name="reader_local_title">ローカル小説</string>
     <string name="reader_error_local_file">ローカルファイルを開けません。ダウンロードページに戻り、ファイルを確認するか再ダウンロードしてください。</string>

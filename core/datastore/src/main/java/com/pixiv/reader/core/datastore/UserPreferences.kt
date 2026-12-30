@@ -145,7 +145,6 @@ class UserPreferences @Inject constructor(
     )
 
     val readerSettings = data.map { it.readReaderSettings() }.distinctUntilChanged()
-    val readerFontSize = readerSettings.map { it.fontSize }.distinctUntilChanged()
 
     private fun Preferences.settings() = imageFields().copy(
         hideR18 = this[KEY_HIDE_R18],
@@ -263,7 +262,6 @@ class UserPreferences @Inject constructor(
 
     /** SAF tree URI；空串表示回退应用私有目录 `filesDir/Downloads/novels`。 */
     val novelExportDir: Flow<String> = pref(KEY_NOVEL_EXPORT_DIR, "")
-    val hideAi: Flow<Boolean> = pref(KEY_HIDE_AI, false)
     // 一次备份导入可同时改变多项过滤偏好，不能用不同批次的值拼出临时快照键。
     val feedFilter = data.map { prefs ->
         val (settings, local) = currentContent(prefs)
@@ -278,7 +276,6 @@ class UserPreferences @Inject constructor(
     val saucenaoApiKey: Flow<String> = pref(KEY_SAUCENAO_API_KEY, "")
     val notificationPermissionPrompted: Flow<Boolean> = pref(KEY_NOTIFICATION_PERMISSION_PROMPTED, false)
 
-    suspend fun setReaderFontSize(value: Float) = setPref(KEY_FONT_SIZE, value)
     suspend fun setReaderCustomFontPath(value: String) = setPref(KEY_CUSTOM_FONT_PATH, value)
 
     suspend fun editReader(change: ReaderEdit) {
@@ -336,7 +333,6 @@ class UserPreferences @Inject constructor(
     suspend fun setAppLockEnabled(value: Boolean) = editStartup { it[KEY_APP_LOCK_ENABLED] = value }
     suspend fun setPrivacyScreenEnabled(value: Boolean) = editStartup { it[KEY_PRIVACY_SCREEN_ENABLED] = value }
     suspend fun setNovelExportDir(value: String) = setPref(KEY_NOVEL_EXPORT_DIR, value)
-    suspend fun setHideAi(value: Boolean) = setPref(KEY_HIDE_AI, value)
     suspend fun setSaucenaoApiKey(value: String) = setPref(KEY_SAUCENAO_API_KEY, value)
 
     /** 导出可跨设备迁移的偏好快照（排除登录凭证、设备本地路径与生物识别锁）。 */

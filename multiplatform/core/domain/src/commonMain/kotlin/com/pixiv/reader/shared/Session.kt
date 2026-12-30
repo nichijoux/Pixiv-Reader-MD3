@@ -277,8 +277,6 @@ data class Preferences(
         originalWifiOnly -> DetailImageQuality.ORIGINAL_WIFI
         else -> DetailImageQuality.LARGE
     }
-
-    fun imageDisplay(unmetered: Boolean) = settings.display.copy(isUnmeteredNetwork = unmetered)
 }
 
 interface Library : SearchStore, ReadingStore, StorageStore {

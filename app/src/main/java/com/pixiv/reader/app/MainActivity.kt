@@ -100,7 +100,6 @@ import com.pixiv.reader.core.network.update.AppUpdateDownloader
 import com.pixiv.reader.core.network.update.AppUpdateVersion
 import com.pixiv.reader.core.network.update.UpdateDownloadState
 import com.pixiv.reader.core.ui.R as CoreUiR
-import com.pixiv.reader.core.ui.component.feedback.LocalNotificationHostState
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.OfflineStatusBanner

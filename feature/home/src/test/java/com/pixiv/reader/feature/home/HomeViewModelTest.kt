@@ -10,6 +10,7 @@ import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
+import com.pixiv.reader.core.data.HomeFeed
 import com.pixiv.reader.core.data.HomeFeedSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -40,26 +41,26 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
     private val dispatcher = StandardTestDispatcher()
-    private val restores = mutableListOf<HomeTab>()
-    private val requests = mutableListOf<HomeTab>()
+    private val restores = mutableListOf<HomeFeed>()
+    private val requests = mutableListOf<HomeFeed>()
     private val cursors = mutableListOf<String>()
     private val messages = mutableListOf<UiMessage>()
-    private var snapshot: suspend (HomeTab) -> Pair<List<Illust>, String?>? = { null }
-    private var firstPage: suspend (HomeTab) -> IllustResponse = { IllustResponse() }
+    private var snapshot: suspend (HomeFeed) -> Pair<List<Illust>, String?>? = { null }
+    private var firstPage: suspend (HomeFeed) -> IllustResponse = { IllustResponse() }
     private var tagSnapshot: suspend () -> List<TrendingTag>? = { null }
     private var tags: suspend () -> List<TrendingTag> = { emptyList() }
-    private val saved = mutableMapOf<Pair<HomeTab, FeedFilter>, Pair<List<Illust>, String?>>()
+    private val saved = mutableMapOf<Pair<HomeFeed, FeedFilter>, Pair<List<Illust>, String?>>()
     private val source = object : HomeFeedSource {
-        override suspend fun restoreHome(feed: HomeTab, rules: FeedFilter): Pair<List<Illust>, String?>? {
+        override suspend fun restoreHome(feed: HomeFeed, rules: FeedFilter): Pair<List<Illust>, String?>? {
             restores += feed
             return snapshot(feed) ?: saved[feed to rules]
         }
 
-        override suspend fun saveHome(feed: HomeTab, rules: FeedFilter, items: List<Illust>, nextUrl: String?) {
+        override suspend fun saveHome(feed: HomeFeed, rules: FeedFilter, items: List<Illust>, nextUrl: String?) {
             saved[feed to rules] = items to nextUrl
         }
 
-        override suspend fun home(feed: HomeTab, cursor: String?): IllustResponse {
+        override suspend fun home(feed: HomeFeed, cursor: String?): IllustResponse {
             if (cursor != null) {
                 cursors += cursor
                 return IllustResponse(listOf(Illust(3)))
@@ -73,8 +74,8 @@ class HomeViewModelTest {
     }
     private lateinit var vm: HomeViewModel
     private val home get() = vm.home
-    private val recommended get() = home.channels.feeds.value.getValue(HomeTab.RECOMMEND).pages
-    private val following get() = home.channels.feeds.value.getValue(HomeTab.FOLLOW).pages
+    private val recommended get() = home.channels.feeds.value.getValue(HomeFeed.RECOMMEND).pages
+    private val following get() = home.channels.feeds.value.getValue(HomeFeed.FOLLOW).pages
 
     private fun start(filters: Flow<FeedFilter> = flowOf(FeedFilter())) {
         Dispatchers.setMain(dispatcher)
@@ -106,11 +107,11 @@ class HomeViewModelTest {
         delayed.complete(Unit)
         runCurrent()
         assertEquals(listOf("a"), cursors)
-        assertEquals(listOf(Illust(3)) to null, saved[HomeTab.RECOMMEND to strict])
+        assertEquals(listOf(Illust(3)) to null, saved[HomeFeed.RECOMMEND to strict])
         assertEquals(listOf(Illust(3)), recommended.items.value)
         filters.emit(strict.copy(language = NovelLanguageFilter.JAPANESE))
         runCurrent()
-        assertEquals(listOf(HomeTab.RECOMMEND), requests)
+        assertEquals(listOf(HomeFeed.RECOMMEND), requests)
     }
 
     @Test
@@ -129,7 +130,7 @@ class HomeViewModelTest {
         assertEquals(listOf(Illust(2)), recommended.items.value)
         late.complete(Unit)
         runCurrent()
-        assertEquals(mapOf((HomeTab.RECOMMEND to strict) to (listOf(Illust(2)) to "new")), saved)
+        assertEquals(mapOf((HomeFeed.RECOMMEND to strict) to (listOf(Illust(2)) to "new")), saved)
         firstPage = { error("offline") }
         filters.value = FeedFilter()
         runCurrent()
@@ -147,21 +148,21 @@ class HomeViewModelTest {
         tagSnapshot = { slowTags.await() }
         tags = { slowTags.await() }
         snapshot = {
-            if (it == HomeTab.RECOMMEND) recommend.await() else follow.await()
+            if (it == HomeFeed.RECOMMEND) recommend.await() else follow.await()
             listOf(Illust(1)) to "cached"
         }
         firstPage = { fresh.await() }
         start()
         runCurrent()
-        assertEquals(listOf(HomeTab.RECOMMEND), restores)
+        assertEquals(listOf(HomeFeed.RECOMMEND), restores)
         assertTrue(requests.isEmpty())
 
-        repeat(2) { home.selectTab(HomeTab.FOLLOW) }
-        home.selectTab(HomeTab.RECOMMEND)
+        repeat(2) { home.selectTab(HomeFeed.FOLLOW) }
+        home.selectTab(HomeFeed.RECOMMEND)
         recommend.complete(Unit)
         runCurrent()
-        assertEquals(listOf(HomeTab.RECOMMEND, HomeTab.FOLLOW), restores)
-        assertEquals(listOf(HomeTab.RECOMMEND), requests)
+        assertEquals(listOf(HomeFeed.RECOMMEND, HomeFeed.FOLLOW), restores)
+        assertEquals(listOf(HomeFeed.RECOMMEND), requests)
         assertEquals(listOf(Illust(1)), recommended.items.value)
         assertTrue(recommended.isStale.value)
 
@@ -171,9 +172,9 @@ class HomeViewModelTest {
         assertFalse(recommended.isStale.value)
         follow.complete(Unit)
         runCurrent()
-        home.selectTab(HomeTab.FOLLOW)
+        home.selectTab(HomeFeed.FOLLOW)
         runCurrent()
-        assertEquals(listOf(HomeTab.RECOMMEND, HomeTab.FOLLOW), requests)
+        assertEquals(listOf(HomeFeed.RECOMMEND, HomeFeed.FOLLOW), requests)
         assertEquals(requests, restores)
         assertEquals(listOf(Illust(2)), following.items.value)
     }
@@ -182,16 +183,16 @@ class HomeViewModelTest {
     fun successfulEmptyTabStaysLoadedAndFailedTagRefreshKeepsNamesAndPages() = runTest(dispatcher) {
         var calls = 0
         tags = { if (++calls == 1) listOf(TrendingTag("sky")) else error("offline") }
-        firstPage = { if (it == HomeTab.RECOMMEND) IllustResponse(listOf(Illust(9))) else IllustResponse() }
+        firstPage = { if (it == HomeFeed.RECOMMEND) IllustResponse(listOf(Illust(9))) else IllustResponse() }
         start()
         runCurrent()
         repeat(3) {
-            home.selectTab(HomeTab.FOLLOW)
+            home.selectTab(HomeFeed.FOLLOW)
             runCurrent()
-            home.selectTab(HomeTab.RECOMMEND)
+            home.selectTab(HomeFeed.RECOMMEND)
             runCurrent()
         }
-        assertEquals(listOf(HomeTab.RECOMMEND, HomeTab.FOLLOW), requests)
+        assertEquals(listOf(HomeFeed.RECOMMEND, HomeFeed.FOLLOW), requests)
         assertEquals(1, calls)
         repeat(2) { home.pullRefresh() }
         runCurrent()
@@ -204,7 +205,7 @@ class HomeViewModelTest {
     @Test
     fun tagsCanFinishBeforeRecommendationAndLateSnapshotCannotReplaceFreshTags() = runTest(dispatcher) {
         val delayed = CompletableDeferred<List<TrendingTag>>()
-        snapshot = { if (it == HomeTab.RECOMMEND) awaitCancellation() else null }
+        snapshot = { if (it == HomeFeed.RECOMMEND) awaitCancellation() else null }
         firstPage = { IllustResponse(listOf(Illust(2))) }
         tagSnapshot = { delayed.await() }
         val fresh = listOf(TrendingTag(tag = "fresh"))
@@ -216,9 +217,9 @@ class HomeViewModelTest {
         runCurrent()
         assertEquals(fresh, home.trendingTags.value)
         assertTrue(requests.isEmpty())
-        home.selectTab(HomeTab.FOLLOW)
+        home.selectTab(HomeFeed.FOLLOW)
         runCurrent()
-        assertEquals(listOf(HomeTab.FOLLOW), requests)
+        assertEquals(listOf(HomeFeed.FOLLOW), requests)
         assertEquals(listOf(Illust(2)), following.items.value)
     }
 
@@ -247,7 +248,7 @@ class HomeViewModelTest {
         home.channels.load(home.tab.value, force = true)
         home.channels.more(home.tab.value)
         runCurrent()
-        assertEquals(listOf(HomeTab.RECOMMEND), requests)
+        assertEquals(listOf(HomeFeed.RECOMMEND), requests)
         assertTrue(cursors.isEmpty())
         network.completeExceptionally(IllegalStateException("offline"))
         runCurrent()
@@ -265,23 +266,23 @@ class HomeViewModelTest {
     fun concurrentPullsHaveSeparateIndicatorsAndFailureKeepsPreviousPage() = runTest(dispatcher) {
         firstPage = { IllustResponse(listOf(Illust(2)), "next") }
         start()
-        home.selectTab(HomeTab.FOLLOW)
+        home.selectTab(HomeFeed.FOLLOW)
         runCurrent()
         val pending = CompletableDeferred<IllustResponse>()
-        firstPage = { if (it == HomeTab.FOLLOW) pending.await() else IllustResponse(listOf(Illust(4))) }
+        firstPage = { if (it == HomeFeed.FOLLOW) pending.await() else IllustResponse(listOf(Illust(4))) }
         home.pullRefresh()
-        home.selectTab(HomeTab.RECOMMEND)
-        assertEquals(setOf(HomeTab.FOLLOW), home.channels.refreshing.value)
+        home.selectTab(HomeFeed.RECOMMEND)
+        assertEquals(setOf(HomeFeed.FOLLOW), home.channels.refreshing.value)
         home.pullRefresh()
         runCurrent()
-        assertEquals(setOf(HomeTab.FOLLOW), home.channels.refreshing.value)
+        assertEquals(setOf(HomeFeed.FOLLOW), home.channels.refreshing.value)
         assertEquals(listOf(Illust(4)), recommended.items.value)
         pending.completeExceptionally(IllegalStateException("offline"))
         runCurrent()
         assertTrue(home.channels.refreshing.value.isEmpty())
         assertNull(following.error.value)
         assertEquals(CoreR.string.core_msg_refresh_failed, messages.single().res)
-        home.channels.more(HomeTab.FOLLOW)
+        home.channels.more(HomeFeed.FOLLOW)
         runCurrent()
         assertEquals(listOf("next"), cursors)
         assertEquals(listOf(Illust(2), Illust(3)), following.items.value)
@@ -308,6 +309,6 @@ class HomeViewModelTest {
         home.channels.load(home.tab.value, force = true)
         runCurrent()
         assertEquals(listOf(Illust(1)), recommended.items.value)
-        assertEquals(listOf(HomeTab.RECOMMEND), restores)
+        assertEquals(listOf(HomeFeed.RECOMMEND), restores)
     }
 }

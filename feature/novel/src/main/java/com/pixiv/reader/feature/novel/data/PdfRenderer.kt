@@ -17,7 +17,6 @@ import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
-import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.io.File
 import java.io.RandomAccessFile
@@ -97,12 +96,6 @@ internal object PdfRenderer {
 
     @Volatile
     private var cachedCjkCandidates: List<File>? = null
-
-    fun buildPdf(
-        context: Context,
-        contents: Iterable<PdfContent>,
-        layout: PdfLayoutSettings
-    ): ByteArray = ByteArrayOutputStream().apply { writePdf(context, contents, layout, this) }.toByteArray()
 
     fun writePdf(
         context: Context,

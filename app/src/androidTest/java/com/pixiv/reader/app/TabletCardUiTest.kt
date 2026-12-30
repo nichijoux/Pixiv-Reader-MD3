@@ -47,10 +47,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.format.formatCountForNovel
 import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.ui.R as UiR
-import com.pixiv.reader.core.ui.component.card.SeriesCard
 import com.pixiv.reader.core.ui.component.card.SeriesCardData
+import com.pixiv.reader.core.ui.component.card.SeriesCardLayout
+import com.pixiv.reader.core.ui.component.card.pixivCardResources
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -132,7 +134,13 @@ class TabletCardUiTest {
         val series = SeriesCardData("Voyages", partsCount = 3, totalChars = 123, isConcluded = true, authorName = "Alice")
         compose.setContent {
             PixivReaderTheme(dynamicColor = false) {
-                SeriesCard(series, onClick = { events += "series" }, onOpenAuthor = { events += "author" })
+                SeriesCardLayout(
+                    data = series,
+                    formatCharacters = { formatCountForNovel(it) },
+                    onClick = { events += "series" },
+                    resources = pixivCardResources,
+                    onOpenAuthor = { events += "author" },
+                )
             }
         }
         val context = compose.activity

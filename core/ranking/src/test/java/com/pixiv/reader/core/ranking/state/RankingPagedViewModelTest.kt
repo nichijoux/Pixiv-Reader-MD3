@@ -52,36 +52,36 @@ class RankingPagedViewModelTest {
 
     @Test
     fun invalidModesAndDatesCannotQueueARequestAndRepeatedSelectionSharesThePage() = runTest(dispatcher) {
-        viewModel.onPageSelected("day_ai")
-        viewModel.onPageSelected("week")
-        viewModel.retry("day_manga")
-        viewModel.selectDate("2026-02-29")
+        viewModel.session.select("day_ai")
+        viewModel.session.select("week")
+        viewModel.session.retry("day_manga")
+        viewModel.session.selectDate("2026-02-29")
         runCurrent()
         assertEquals(null, viewModel.selectedDate.value)
         assertEquals(0, viewModel.calls)
-        repeat(4) { viewModel.onPageSelected("day") }
+        repeat(4) { viewModel.session.select("day") }
         runCurrent()
-        viewModel.onPageSelected("day")
+        viewModel.session.select("day")
         runCurrent()
         assertEquals(1, viewModel.calls)
-        viewModel.selectDate("2024-02-29")
-        viewModel.onPageSelected("day")
+        viewModel.session.selectDate("2024-02-29")
+        viewModel.session.select("day")
         runCurrent()
         assertEquals(2, viewModel.calls)
     }
 
     @Test
     fun `ranks keep gaps from duplicate rows on both pages and reset on refresh`() = runTest(dispatcher) {
-        val page = viewModel.stateFor("day")
+        val page = viewModel.session.pageFor("day")
         page.first(
             fetch = { PageBatch(listOf("A", "A", "B"), "next") },
             fetchNext = { PageBatch(listOf("B", "C"), null) },
         )
-        viewModel.loadMore("day")
+        viewModel.session.more("day")
         runCurrent()
         assertEquals(listOf("A", "B", "C"), page.items.value)
         assertEquals(listOf(1, 3, 5), page.state.value.ranks)
-        viewModel.retry("day")
+        viewModel.session.retry("day")
         runCurrent()
         assertEquals(listOf("day:latest"), page.items.value)
         assertEquals(listOf(1), page.state.value.ranks)
@@ -89,11 +89,11 @@ class RankingPagedViewModelTest {
 
     @Test
     fun `queued initial loads retain the date and state selected at invocation`() = runTest(dispatcher) {
-        val latest = viewModel.stateFor("day")
-        viewModel.onPageSelected("day")
-        viewModel.selectDate("2026-08-01")
-        val dated = viewModel.stateFor("day")
-        viewModel.onPageSelected("day")
+        val latest = viewModel.session.pageFor("day")
+        viewModel.session.select("day")
+        viewModel.session.selectDate("2026-08-01")
+        val dated = viewModel.session.pageFor("day")
+        viewModel.session.select("day")
         runCurrent()
 
         assertEquals(listOf("day:latest"), latest.items.value)
@@ -102,11 +102,11 @@ class RankingPagedViewModelTest {
 
     @Test
     fun `queued retries cannot overwrite another date cache`() = runTest(dispatcher) {
-        val latest = viewModel.stateFor("day")
-        viewModel.retry("day")
-        viewModel.selectDate("2026-08-01")
-        val dated = viewModel.stateFor("day")
-        viewModel.retry("day")
+        val latest = viewModel.session.pageFor("day")
+        viewModel.session.retry("day")
+        viewModel.session.selectDate("2026-08-01")
+        val dated = viewModel.session.pageFor("day")
+        viewModel.session.retry("day")
         runCurrent()
 
         assertEquals(listOf("day:latest"), latest.items.value)
@@ -115,16 +115,16 @@ class RankingPagedViewModelTest {
 
     @Test
     fun `queued loadMore advances the original date only`() = runTest(dispatcher) {
-        val latest = viewModel.stateFor("day")
-        viewModel.onPageSelected("day")
+        val latest = viewModel.session.pageFor("day")
+        viewModel.session.select("day")
         runCurrent()
-        viewModel.selectDate("2026-08-01")
-        val dated = viewModel.stateFor("day")
-        viewModel.onPageSelected("day")
+        viewModel.session.selectDate("2026-08-01")
+        val dated = viewModel.session.pageFor("day")
+        viewModel.session.select("day")
         runCurrent()
-        viewModel.selectDate(null)
-        viewModel.loadMore("day")
-        viewModel.selectDate("2026-08-01")
+        viewModel.session.selectDate(null)
+        viewModel.session.more("day")
+        viewModel.session.selectDate("2026-08-01")
         runCurrent()
 
         assertEquals(listOf("day:latest", "next:day:latest"), latest.items.value)

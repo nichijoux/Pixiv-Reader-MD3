@@ -12,10 +12,10 @@ import kotlinx.coroutines.launch
 
 /** 子类注入字段在父类构造期还不可用，首次选中后才能调用 [fetch]。 */
 abstract class RankingPagedViewModel<T>(
-    val modes: List<RankingModeInfo>,
-    val board: RankingBoard,
-    private val accepts: ((T) -> Boolean)? = null,
-    private val keySelector: ((T) -> Any?)? = null,
+    modes: List<RankingModeInfo>,
+    board: RankingBoard,
+    accepts: ((T) -> Boolean)? = null,
+    keySelector: ((T) -> Any?)? = null,
 ) : MessageViewModel() {
 
     val session = RankingSession(
@@ -24,12 +24,6 @@ abstract class RankingPagedViewModel<T>(
         fetch = ::fetch, accepts = accepts, keyOf = keySelector,
     )
     val selectedDate = session.selectedDate
-    val currentMode get() = session.currentMode
-    fun stateFor(value: String) = session.pageFor(value)
-    fun onPageSelected(value: String) = session.select(value)
-    fun selectDate(date: String?) = session.selectDate(date)
-    fun retry(value: String) = session.retry(value)
-    fun loadMore(value: String) = session.more(value)
 
     protected abstract suspend fun fetch(query: RankingQuery, cursor: String?): Page<T>
 

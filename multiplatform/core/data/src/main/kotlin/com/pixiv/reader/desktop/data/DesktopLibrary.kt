@@ -560,8 +560,6 @@ class DesktopLibrary internal constructor(
         if (changed) savedVersion.value++
     }
 
-    suspend fun recentSearches() = recentTerms.first().map { it.keyword }
-
     suspend fun savedSearches() = savedConditions.first().map { it.asQuery() }
 
     suspend fun setSearchSaved(query: Query, saved: Boolean) {

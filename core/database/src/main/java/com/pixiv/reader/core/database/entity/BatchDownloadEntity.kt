@@ -74,15 +74,11 @@ data class BatchDownloadEntity(
         const val STATUS_FAILED = "failed"
 
         const val PHASE_ILLUST = "illust"
-        const val PHASE_MANGA = "manga"
         const val PHASE_NOVEL = "novel"
         const val PHASE_DONE = "done"
 
         const val ERROR_RATE_LIMITED = "RATE_LIMITED"
         const val ERROR_AUTH_EXPIRED = "AUTH_EXPIRED"
-        const val ERROR_DISK_LOW = "DISK_LOW"
-        const val ERROR_SAF_REVOKED = "SAF_REVOKED"
-        const val ERROR_SCAN_STALLED = "SCAN_STALLED"
         const val ERROR_NETWORK = "NETWORK"
 
         val ACTIVE_STATUSES: Set<String> = setOf(

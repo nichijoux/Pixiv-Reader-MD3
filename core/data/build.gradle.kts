@@ -14,7 +14,6 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:common"))
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

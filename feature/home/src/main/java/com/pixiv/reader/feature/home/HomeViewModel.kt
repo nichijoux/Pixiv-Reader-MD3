@@ -27,8 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
-typealias HomeTab = HomeFeed
-
 @HiltViewModel
 class HomeViewModel internal constructor(
     private val feeds: HomeFeedSource,

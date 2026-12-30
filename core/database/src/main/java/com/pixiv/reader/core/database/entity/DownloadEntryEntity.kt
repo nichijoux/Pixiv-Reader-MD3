@@ -61,13 +61,7 @@ data class DownloadEntryEntity(
 
         const val FORMAT_TXT = "TXT"
         const val FORMAT_EPUB = "EPUB"
-        const val FORMAT_PDF = "PDF"
         const val FORMAT_MARKDOWN = "MARKDOWN"
-        const val FORMAT_DOCX = "DOCX"
-
-        const val FORMAT_MP4 = "MP4"
-        const val FORMAT_GIF = "GIF"
-        const val FORMAT_ZIP = "ZIP"
     }
 }
 

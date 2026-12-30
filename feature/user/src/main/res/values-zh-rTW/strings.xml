@@ -260,7 +260,6 @@
     <string name="user_following_empty">暫無關注</string>
 
     <!-- ViewModel 消息 -->
-    <string name="user_load_failed">載入失敗：%1$s</string>
     <string name="user_blocked">已拉黑</string>
     <string name="user_unblocked_user">已取消拉黑</string>
     <string name="user_csrf_unavailable">目前無法變更封鎖設定，請在 pixiv 官網管理。</string>

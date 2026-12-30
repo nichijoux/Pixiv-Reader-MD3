@@ -1,19 +1,14 @@
 package com.pixiv.reader.feature.novel.state
 
-import com.pixiv.api.Pageable
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.NovelChannel
 import com.pixiv.reader.core.common.config.NovelLanguageFilter
-import com.pixiv.reader.core.ui.state.PagedState
+import com.pixiv.reader.core.common.model.PageBatch
+import com.pixiv.reader.core.common.model.PageController
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
-
-private data class NovelTestPage<T>(
-    override val items: List<T>,
-    override val nextPageUrl: String? = null,
-) : Pageable<T>
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NovelFeedPagingTest {
@@ -29,17 +24,18 @@ class NovelFeedPagingTest {
 
     @Test
     fun `首载与刷新走同一首页加载路径并替换旧分页`() = runTest {
-        val state = PagedState<Int>()
+        val state = PageController<Int>()
         var requests = 0
-        val fetch: suspend () -> Pageable<Int> = {
+        val fetch: suspend () -> PageBatch<Int> = {
             requests++
-            if (requests == 1) NovelTestPage(listOf(1), "next") else NovelTestPage(listOf(9))
+            if (requests == 1) PageBatch(listOf(1), "next") else PageBatch(listOf(9), null)
         }
-        val fetchNext: suspend (String) -> Pageable<Int> = { NovelTestPage(listOf(2)) }
+        val fetchNext: suspend (String) -> PageBatch<Int> = { PageBatch(listOf(2), null) }
 
-        state.loadFirstPage(refresh = false, fetch = fetch, fetchNext = fetchNext)
-        state.loadMore()
-        state.loadFirstPage(refresh = true, fetch = fetch, fetchNext = fetchNext)
+        state.first(fetch = fetch, fetchNext = fetchNext)
+        state.more()
+        state.reset()
+        state.first(fetch = fetch, fetchNext = fetchNext)
 
         assertEquals(2, requests)
         assertEquals(listOf(9), state.items.value)
