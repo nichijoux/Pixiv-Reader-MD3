@@ -15,9 +15,11 @@ class UndoHistory<K : Any>(private val version: () -> InteractionVersion) {
         val expected = version()
         val token = Any()
         active.update { entries ->
-            val remaining = entries - key
-            val recent = if (remaining.size < 64) remaining else remaining - remaining.keys.first()
-            recent + (key to token)
+            entries.toMutableMap().apply {
+                remove(key)
+                if (size >= 64) remove(keys.first())
+                put(key, token)
+            }
         }
         return {
             val previous = active.getAndUpdate { if (it[key] === token) it - key else it }

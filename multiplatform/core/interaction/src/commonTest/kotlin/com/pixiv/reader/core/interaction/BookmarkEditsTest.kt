@@ -3,6 +3,7 @@ package com.pixiv.reader.core.interaction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -10,6 +11,22 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 
 class BookmarkEditsTest {
+    @Test fun replacementsKeepOrderAndEvictionSkipsActiveWrites() {
+        val busy = BookmarkStatus(true, busy = true)
+        val idle = BookmarkStatus(false)
+        val initial = mapOf("novel:1" to busy, "illust:1" to idle)
+        fun Map<String, BookmarkStatus>.change(key: String, status: BookmarkStatus?) =
+            withBookmark(key, status, limit = 2) { !it.busy }
+        assertSame(initial, initial.change("novel:2", null))
+        assertSame(initial, initial.change("illust:1", idle.copy()))
+        val inserted = initial.change("novel:2", idle)
+        assertEquals(listOf("novel:1", "novel:2"), inserted.keys.toList())
+        assertEquals(busy, inserted["novel:1"])
+        assertEquals(listOf("novel:1", "illust:1"), initial.keys.toList())
+        assertEquals(inserted.keys.toList(), inserted.change("novel:1", idle).keys.toList())
+        assertEquals(mapOf("novel:2" to idle), inserted.change("novel:1", null))
+    }
+
     @Test fun switchAccountOrReopenRejectsLateDetailAndPendingWrite() = runTest {
         var version = InteractionVersion(1, 1)
         val edits = BookmarkEdits({ "novel:42" }, { version })

@@ -7,6 +7,19 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+// 批量操作常会移除本次会话从未编辑过的收藏。无变化时保留旧快照，淘汰与写入共用一次复制。
+internal inline fun <V : Any> Map<String, V>.withBookmark(
+    key: String, value: V?, limit: Int, evictable: (V) -> Boolean,
+): Map<String, V> {
+    val previous = this[key]
+    if (previous == value) return this
+    if (value == null) return this - key
+    val updated = toMutableMap()
+    if (previous == null && size >= limit) entries.firstOrNull { evictable(it.value) }?.let { updated.remove(it.key) }
+    updated[key] = value
+    return updated
+}
+
 /** 只缓存本次会话已确认写入的设置。不改变收藏布尔值的标签编辑也能通知其他页面。 */
 class BookmarkWrites(version: () -> InteractionVersion) {
     private val writes = RelationWrites<String>(version)
@@ -31,13 +44,7 @@ class BookmarkWrites(version: () -> InteractionVersion) {
         current,
         publish,
         onConfirmed = {
-            saved.update { previous ->
-                when {
-                    !enabled -> previous - key
-                    previous.size < 512 || key in previous -> previous + (key to draft)
-                    else -> previous - previous.keys.first() + (key to draft)
-                }
-            }
+            saved.update { it.withBookmark(key, draft.takeIf { enabled }, 512) { true } }
         },
         send = send,
     )

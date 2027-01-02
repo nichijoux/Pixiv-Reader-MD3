@@ -15,6 +15,42 @@ import kotlinx.coroutines.flow.update
 
 data class BookmarkStatus(val enabled: Boolean?, val busy: Boolean = false, val privateOnly: Boolean? = null)
 
+private const val MARK_GROUPS = 128
+
+// 小集合和有序淘汰的桌面缓存沿用原有映射。Android 大会话只更新命中的分组，旧快照仍可读取。
+private class BookmarkMarks private constructor(
+    private val groups: Array<Map<String, BookmarkStatus>>,
+    override val size: Int,
+) : AbstractMap<String, BookmarkStatus>() {
+    constructor(rows: Map<String, BookmarkStatus>) : this(Array(MARK_GROUPS) { emptyMap() }, rows.size) {
+        for ((key, status) in rows) {
+            val index = slot(key)
+            groups[index] = groups[index] + (key to status)
+        }
+    }
+
+    private fun slot(key: String) = key.hashCode() and groups.lastIndex
+    override fun get(key: String) = groups[slot(key)][key]
+    override fun containsKey(key: String) = get(key) != null
+    override val entries: Set<Map.Entry<String, BookmarkStatus>> get() = groups.flatMapTo(LinkedHashSet(size)) { it.entries }
+
+    fun updated(key: String, status: BookmarkStatus?): BookmarkMarks {
+        val index = slot(key)
+        val current = groups[index]
+        val changed = current.withBookmark(key, status, Int.MAX_VALUE) { false }
+        if (changed === current) return this
+        val next = groups.copyOf()
+        next[index] = changed
+        return BookmarkMarks(next, size + changed.size - current.size)
+    }
+
+    override fun equals(other: Any?) = if (other is BookmarkMarks) {
+        size == other.size && groups.contentEquals(other.groups)
+    } else super.equals(other)
+
+    override fun hashCode() = groups.sumOf { it.hashCode() }
+}
+
 fun Work.withRelations(mark: BookmarkStatus?, follow: ToggleUiState?): Work {
     val checked = if (isImage || isNovel) mark?.enabled ?: bookmarked else bookmarked
     val followed = follow?.isOn ?: creator.followed
@@ -35,6 +71,7 @@ open class WorkRelations(
     private val overrides = MutableStateFlow<Map<String, BookmarkStatus>>(emptyMap())
     val marks = overrides.asStateFlow()
     val bookmarks = BookmarkWrites(version)
+    private val bookmarkUndos = UndoHistory<String>(version)
     val follows = ToggleWrites<Long>(version)
     private val manga = ToggleWrites<Long>(version)
     private val novels = ToggleWrites<Long>(version)
@@ -47,6 +84,11 @@ open class WorkRelations(
     fun watchUndo(seriesId: Long, novel: Boolean) = watchlist(novel).undoRemoval(seriesId)
     fun resetWatchUndo(novel: Boolean) = watchlist(novel).undo.clear()
 
+    fun bookmarkUndo(work: Work): () -> Boolean {
+        val consume = bookmarkUndos.issue(work.blockKey)
+        return { consume() && current() && !busy(work) && known(work) != true }
+    }
+
     fun interactionVersion() = version()
 
     fun connectionCheck(): () -> Boolean {
@@ -58,6 +100,7 @@ open class WorkRelations(
         overrides.value = emptyMap()
         lookups.value = emptyMap()
         bookmarks.clear()
+        bookmarkUndos.clear()
         follows.clear()
         novels.clear()
         manga.clear()
@@ -87,15 +130,17 @@ open class WorkRelations(
 
     private fun publish(key: String, status: BookmarkStatus?) {
         overrides.update { values ->
-            if (status == null) return@update values - key
-            val evict = if (values.size >= limit && key !in values) values.entries.firstOrNull { !it.value.busy }?.key else null
-            (if (evict == null) values else values - evict) + (key to status)
+            if (values is BookmarkMarks) return@update values.updated(key, status)
+            val next = values.withBookmark(key, status, limit) { !it.busy }
+            if (limit == Int.MAX_VALUE && next.size > MARK_GROUPS) BookmarkMarks(next) else next
         }
     }
 
     suspend fun save(work: Work, enabled: Boolean, draft: BookmarkDraft, previous: Boolean = work.bookmarked): Result<Unit> {
         if (!current()) throw CancellationException("Session changed")
         val key = work.blockKey
+        // 编辑标签或私密性后，旧通知不能再用原目录的参数写回。
+        bookmarkUndos.invalidate(key)
         return bookmarks.submit(
             key, enabled, draft,
             current = { known(work) ?: previous },

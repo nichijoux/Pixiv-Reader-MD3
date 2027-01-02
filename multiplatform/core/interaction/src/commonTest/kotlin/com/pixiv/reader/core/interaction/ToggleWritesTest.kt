@@ -12,6 +12,19 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 
 class ToggleWritesTest {
+    @Test fun renewedUndoRetainsTheNewestEntryAndOnlyEvictsTheOldest() {
+        val history = UndoHistory<Int> { InteractionVersion(1, 2) }
+        val issued = List(64, history::issue)
+        val renewed = history.issue(0)
+        val recent = history.issue(64)
+        assertFalse(issued[0]())
+        assertFalse(issued[1]())
+        assertTrue(issued.drop(2).all { it() })
+        assertTrue(renewed())
+        assertFalse(renewed())
+        assertTrue(recent())
+    }
+
     @Test fun pendingOverrideSurvivesLateLoadAndFailureRestoresPrevious() = runTest {
         val changes = ToggleWrites<Long>({ InteractionVersion(4, 1) })
         val gate = CompletableDeferred<Unit>()

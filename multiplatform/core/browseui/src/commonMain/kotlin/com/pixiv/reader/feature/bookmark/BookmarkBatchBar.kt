@@ -93,7 +93,6 @@ fun BookmarkBatchBar(
     downloadHint: String? = null,
     onConfirm: (BatchOperation, Set<Long>, BookmarkDraft) -> Unit,
 ) {
-    val targets = selection.keys.intersect(visible)
     var operation by remember(selection) { mutableStateOf<BatchOperation?>(null) }
     var draft by remember(selection) { mutableStateOf(BookmarkDraft(saved?.privateOnly ?: defaultPrivate)) }
     val progress by batch.progress.collectAsState()
@@ -105,6 +104,7 @@ fun BookmarkBatchBar(
         }
         return
     }
+    val targets = remember(selection.keys, visible) { selection.keys.intersect(visible) }
     fun choose(action: BatchOperation) {
         if (selection.running || targets.isEmpty()) return
         if (action == BatchOperation.ADD && loadTags == null) onConfirm(action, targets, draft)

@@ -21,7 +21,7 @@ class SelectionBatch<K : Any>(
     private val version: () -> InteractionVersion,
 ) {
     private val source = version()
-    private val keys = selection.distinct()
+    private val keys = if (selection is Set<*>) selection.toList() else selection.distinct()
 
     suspend fun run(
         bookmarked: suspend (K) -> Boolean,
@@ -83,33 +83,35 @@ class WorkBatch(
         val source = version()
         val batch = SelectionBatch(ids, action, version)
         val remaining = ids.toMutableSet()
+        val edit = if (action.bookmark == true) draft else BookmarkDraft(false)
         val request = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val result = batch.run(
                     bookmarked = { id ->
-                        known(id) ?: run {
+                        val present = known(id) ?: run {
                             val remote = requireNotNull(lookup).invoke(id)
                             known(id) ?: remote
                         }
+                        if (present) remaining.remove(id)
+                        present
                     },
-                    onProgress = { id, retry, done, total ->
-                        if (!retry) remaining -= id
-                        fraction.value = done.toFloat() / total
-                    },
+                    onProgress = { _, _, done, total -> fraction.value = done.toFloat() / total },
                 ) { id, enabled ->
-                    apply(id, enabled, if (enabled == true) draft else BookmarkDraft(false))
+                    apply(id, enabled, edit)
+                    // 成功返回后到下一次进度通知前仍可能被取消，不能让用户重试已完成的写入。
+                    remaining.remove(id)
                 }
                 onResult(result)
             } finally {
-                fraction.value = null
-                job = null
                 if (source == version()) onRemaining(remaining)
             }
         }
         job = request
-        if (!request.start()) {
+        // 首次调度前取消时不会进入协程体，进度也必须解锁。
+        request.invokeOnCompletion {
             job = null
             fraction.value = null
         }
+        request.start()
     }
 }

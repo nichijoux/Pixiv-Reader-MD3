@@ -4,6 +4,7 @@ import com.pixiv.reader.shared.WorkEntry
 import com.pixiv.reader.shared.Query
 import com.pixiv.reader.shared.BrowseCatalog
 import com.pixiv.reader.shared.window
+import com.pixiv.reader.core.download.selectedWorks
 import com.pixiv.reader.core.interaction.WorkRelations
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.core.interaction.BatchOperation
@@ -42,12 +43,14 @@ class BookmarkCollection<T : WorkEntry>(
     private val changes = MutableStateFlow(0)
     val revision = changes.asStateFlow()
     private val pages = mutableMapOf<BookmarkType, Pair<BookmarkQuery, PageController<T>>>()
+    private val emptyPreview = PageController<T>().apply { invalidate() }
     private val pending = mutableSetOf<String>()
 
     fun page(filter: BookmarkQuery): PageController<T> {
         val cached = pages[filter.type]
-        if (cached != null && filter.type != query.value.type) return cached.second
         if (cached?.first == filter) return cached.second
+        // 预组合不能显示另一公开范围或标签的旧内容，也不能提前丢弃切回时可复用的游标。
+        if (filter != query.value) return emptyPreview
         cached?.second?.invalidate()
         val page = PageController<T>(keyOf = { it.work.id }, accepts = accepts)
         pages[filter.type] = filter to page
@@ -82,17 +85,24 @@ class BookmarkCollection<T : WorkEntry>(
         val origin = version()
         val page = page(filter)
         val restore = if (enabled) null else page.removeByKey(item.id)
-        val draft = BookmarkDraft(filter.privateOnly, listOfNotNull(filter.tag))
+        // 详情编辑可能先于列表刷新。移除会清空已确认的标签，撤销前需保留它们和已知的私密性。
+        val saved = if (restore == null) null else relations.bookmarks.confirmed.value[item.blockKey]
+        val draft = BookmarkDraft(
+            privateOnly = filter.privateOnly || saved?.privateOnly == true ||
+                restore != null && relations.marks.value[item.blockKey]?.privateOnly == true,
+            tags = saved?.tags ?: listOfNotNull(filter.tag),
+        )
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 save(row, enabled, draft)
                 if (restore != null && origin == version()) {
+                    val consume = relations.bookmarkUndo(item)
                     removed {
-                        if (origin == version()) scope.launch undo@{
-                            if (origin != version()) return@undo
+                        scope.launch undo@{
+                            if (!consume()) return@undo
                             try {
                                 save(row, true, draft)
-                                if (origin == version()) restore()
+                                if (origin == version() && !filter.removesFromPage(BatchOperation.EDIT, draft)) restore()
                             } catch (cancel: CancellationException) {
                                 throw cancel
                             } catch (error: Exception) {
@@ -120,8 +130,14 @@ class BookmarkCollection<T : WorkEntry>(
     ) {
         val filter = query.value
         val page = page(filter)
-        val items = page.state.value.items.associateBy { it.work.id }
+        val items = selectedWorks(page.state.value.items, ids) { it.work.id }
         val targets = ids.intersect(items.keys)
+        var completed = false
+        fun reconcile(succeeded: Set<Long>) {
+            if (action == BatchOperation.DOWNLOAD || succeeded.isEmpty()) return
+            changes.value++
+            if (filter.removesFromPage(action, draft)) page.removeByKeys(succeeded)
+        }
         batch.start(
             targets, action, draft, known = { items.getValue(it).work.bookmarked },
             apply = { id, enabled, edit ->
@@ -129,14 +145,20 @@ class BookmarkCollection<T : WorkEntry>(
                 if (enabled == null) requireNotNull(download).invoke(item)
                 else save(item, enabled, edit)
             },
-            onRemaining = { if (query.value === filter) remaining(it) },
+            onRemaining = { left ->
+                // 中途取消没有完成回调，失败和未执行的作品仍需留在原分页。
+                if (!completed && left.size < targets.size) reconcile(targets - left)
+                if (query.value === filter) remaining(left)
+            },
         ) { result ->
-            if (action != BatchOperation.DOWNLOAD && result.succeeded.isNotEmpty()) {
-                changes.value++
-                filter.reconcile(action, draft, result.succeeded) { page.removeByKey(it) }
-                if (result.failed.isEmpty() && query.value === filter) load(scope, filter, refresh = true)
+            completed = true
+            reconcile(result.succeeded)
+            if (query.value === filter) {
+                if (action != BatchOperation.DOWNLOAD && result.succeeded.isNotEmpty() && result.failed.isEmpty()) {
+                    load(scope, filter, refresh = true)
+                }
+                report(result)
             }
-            if (query.value === filter) report(result)
         }
     }
 }

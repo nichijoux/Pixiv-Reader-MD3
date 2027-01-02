@@ -86,7 +86,7 @@ fun <T : WorkEntry> BookmarkScreen(
     val active = selection
     fun leave() { selection = null }
     LaunchedEffect(collection, query) { collection.load(scope, query) }
-    LaunchedEffect(detail.selected, targets) {
+    LaunchedEffect(detail.selected, targets, frame.hasPage) {
         if (frame.hasPage) detail.closeIfMissing(targets.keys)
     }
     BookmarkScaffold(
@@ -142,9 +142,13 @@ fun <T : WorkEntry> BookmarkScreen(
                     val work = item.work
                     cards.Card(
                         item, modifier, { rows }, checked, toggle,
-                        favorite = { _, enabled -> collection.toggle(scope, item, enabled, removed, failed) },
+                        favorite = { _, enabled ->
+                            if (current && filter == collection.query.value) collection.toggle(scope, item, enabled, removed, failed)
+                        },
                         open = {
-                            targets[work.id]?.let { target -> detail.openWork(target.work, dual, cards.pages) }
+                            if (current && filter == collection.query.value) {
+                                targets[work.id]?.let { target -> detail.openWork(target.work, dual, cards.pages) }
+                            }
                         },
                     )
                 }

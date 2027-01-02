@@ -34,9 +34,7 @@ data class BookmarkQuery(
         if (type == this.type && restrict == this.restrict) this else BookmarkQuery(type, restrict)
 
     // 只移出已确认且不再匹配当前目录的项。部分失败时保持后续页的重试目标。
-    fun <K> reconcile(action: BatchOperation, draft: BookmarkDraft, succeeded: Set<K>, remove: (K) -> Unit) {
-        if (action == BatchOperation.REMOVE || action == BatchOperation.EDIT &&
+    fun removesFromPage(action: BatchOperation, draft: BookmarkDraft) =
+        action == BatchOperation.REMOVE || action == BatchOperation.EDIT &&
             (privateOnly != draft.privateOnly || tag != null && tag !in draft.tags)
-        ) succeeded.forEach(remove)
-    }
 }
