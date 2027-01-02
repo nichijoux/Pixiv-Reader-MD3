@@ -9,6 +9,44 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DraftDisplayTest {
+    @Test fun plainAndUnrecognizedTextPreserveEveryOffsetIncludingBounds() {
+        for (raw in listOf("", "你好𠮷😊", "@someone", "mail@example.com", "(unknown)", "小".repeat(8_192))) {
+            val display = DraftDisplay(raw, "user", SpanStyle())
+            assertEquals(raw, display.text.text)
+            assertTrue(display.icons.isEmpty())
+            assertEquals(0, display.mentionEnd)
+            for (i in -1..raw.length + 1) {
+                assertEquals(i.coerceIn(0, raw.length), display.originalToTransformed(i))
+                assertEquals(i.coerceIn(0, raw.length), display.transformedToOriginal(i))
+                assertNull(display.blockAt(i, true))
+            }
+        }
+    }
+
+    @Test fun trimmedNameNeverSplitsACharacterAndStillSelectsTheEntireAddress() {
+        val prefix = "一二三四五六七八九"
+        val name = prefix + "𠮷明"
+        val raw = "@$name "
+        val display = DraftDisplay(raw + "(happy)🌊", name, SpanStyle())
+        val shown = "\u2002@${prefix}…\u2002"
+        assertEquals(shown + "　🌊", display.text.text)
+        assertEquals(raw.length, display.transformedToOriginal(shown.length))
+        assertEquals(raw.length + 7, display.transformedToOriginal(shown.length + 1))
+        assertEquals(TextRange(0, raw.length), display.blockAt(raw.length, true))
+        assertEquals(raw.length + 9, display.transformedToOriginal(Int.MAX_VALUE))
+    }
+
+    @Test fun pickerOrderAndRepeatedInlineEmotesPreserveUnrecognizedText() {
+        val order = (101..108) + (201..209) + (301..310) + (401..408) + (501..503)
+        assertEquals(order, PIXIV_EMOJI_TAGS.map(PIXIV_EMOJI_IDS::getValue))
+        assertEquals("https://s.pximg.net/common/images/emoji/503.png", pixivEmojiUrl("star"))
+        assertNull(pixivEmojiUrl("unknown"))
+        val (text, items) = buildEmojiAnnotatedString("𠮷(normal)(unknown)(normal)(star)(A)")
+        assertEquals("𠮷◼(unknown)◼◼(A)", text.text)
+        assertEquals(listOf("emoji_101", "emoji_503"), items.keys.toList())
+        assertEquals("无表情 🌊", buildEmojiAnnotatedString("无表情 🌊").first.text)
+    }
+
     @Test fun mapsAdjacentEmotesAndMentionWithoutLosingCursorOrUnicode() {
         val prefix = "@青 空 "
         val tail = "日🌊(not_an_emote)"

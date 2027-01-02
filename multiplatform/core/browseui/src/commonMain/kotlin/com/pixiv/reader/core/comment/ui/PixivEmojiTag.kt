@@ -14,8 +14,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pixiv.reader.core.comment.data.EMOTE_TAG_REGEX
 import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -66,47 +66,8 @@ val PIXIV_EMOJI_IDS: Map<String, Int> = mapOf(
     "star" to 503,
 )
 
-/** 必须与 [PIXIV_EMOJI_IDS] 的 key 同集，顺序即面板选项顺序。 */
-val PIXIV_EMOJI_TAGS: List<String> = listOf(
-    "normal",
-    "surprise",
-    "serious",
-    "heaven",
-    "happy",
-    "excited",
-    "sing",
-    "cry",
-    "normal2",
-    "shame2",
-    "love2",
-    "interesting2",
-    "blush2",
-    "fire2",
-    "angry2",
-    "shine2",
-    "panic2",
-    "normal3",
-    "satisfaction3",
-    "surprise3",
-    "smile3",
-    "shock3",
-    "gaze3",
-    "wink3",
-    "happy3",
-    "excited3",
-    "love3",
-    "normal4",
-    "surprise4",
-    "serious4",
-    "love4",
-    "shine4",
-    "sweat4",
-    "shame4",
-    "sleep4",
-    "heart",
-    "teardrop",
-    "star",
-)
+// 声明顺序就是发布面板的展示顺序。
+val PIXIV_EMOJI_TAGS: List<String> = PIXIV_EMOJI_IDS.keys.toList()
 
 fun pixivEmojiUrl(tag: String): String? =
     PIXIV_EMOJI_IDS[tag]?.let { id -> "https://s.pximg.net/common/images/emoji/$id.png" }
@@ -116,7 +77,7 @@ fun PixivEmojiTagImage(
     tag: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    size: Dp = 24.dp,
+    size: Dp = Sizes.s24,
 ) {
     val url = pixivEmojiUrl(tag) ?: return
     PixivImage(
@@ -142,48 +103,31 @@ fun PixivEmojiTagChip(
             .size(Sizes.s36),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        PixivEmojiTagImage(tag = tag, contentDescription = tag, size = 24.dp)
+        PixivEmojiTagImage(tag, tag)
     }
 }
 
-/** 须与 core:comment data/EmoteDraftCodec 的标签正则一致，否则编码出的 `(tag)` 渲染不出图。 */
-internal val EMOJI_TAG_REGEX = Regex("""\(([a-z0-9_]+)\)""")
+private val emojiPlaceholder = Placeholder(24.sp, 24.sp, PlaceholderVerticalAlign.TextCenter)
 
-/** 对齐 pixiv 网页 24px */
-private val EMOJI_SIZE_SP = 24.sp
-private val EMOJI_SIZE_DP = 24.dp
-
-/**
- * 未命中映射的 `(word)` 保持原文本；每个命中表情用 `appendInlineContent` 占位（文本长度不变）。
- */
 fun buildEmojiAnnotatedString(
     text: String,
     contentDescription: String? = null,
 ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
+    if ('(' !in text) return AnnotatedString(text) to emptyMap()
     val builder = AnnotatedString.Builder()
     val inlineContent = mutableMapOf<String, InlineTextContent>()
     var last = 0
-    for (match in EMOJI_TAG_REGEX.findAll(text)) {
-        val id = PIXIV_EMOJI_IDS[match.groupValues[1]] ?: continue
-        builder.append(text.substring(last, match.range.first))
-        val tag = "emoji_$id"
-        builder.appendInlineContent(tag, "◼")
-        inlineContent[tag] = InlineTextContent(
-            placeholder = Placeholder(
-                width = EMOJI_SIZE_SP,
-                height = EMOJI_SIZE_SP,
-                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-            ),
-            children = { _ ->
-                PixivEmojiTagImage(
-                    tag = match.groupValues[1],
-                    contentDescription = contentDescription,
-                    size = EMOJI_SIZE_DP
-                )
-            },
-        )
+    for (match in EMOTE_TAG_REGEX.findAll(text)) {
+        val tag = match.groupValues[1]
+        val id = PIXIV_EMOJI_IDS[tag] ?: continue
+        builder.append(text, last, match.range.first)
+        val key = "emoji_$id"
+        builder.appendInlineContent(key, "◼")
+        inlineContent.getOrPut(key) {
+            InlineTextContent(emojiPlaceholder) { PixivEmojiTagImage(tag, contentDescription) }
+        }
         last = match.range.last + 1
     }
-    builder.append(text.substring(last))
+    builder.append(text, last, text.length)
     return builder.toAnnotatedString() to inlineContent
 }

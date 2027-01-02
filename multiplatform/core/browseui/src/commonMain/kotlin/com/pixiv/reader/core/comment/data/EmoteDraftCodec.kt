@@ -15,7 +15,8 @@ private const val CHIP_MAX_NAME_LENGTH = 10
 
 /** 仅显示时截断，草稿和提交内容保留完整昵称。 */
 fun mentionLabel(name: String): String =
-    if (name.length > CHIP_MAX_NAME_LENGTH) name.take(CHIP_MAX_NAME_LENGTH) + "…" else name
+    if (name.length <= CHIP_MAX_NAME_LENGTH) name
+    else name.take(CHIP_MAX_NAME_LENGTH).dropLastWhile { it.isHighSurrogate() } + "…"
 
 sealed interface EmoteSegment {
     data class Text(val value: String) : EmoteSegment
@@ -26,8 +27,7 @@ sealed interface EmoteSegment {
     data class Mention(val name: String) : EmoteSegment
 }
 
-/** 与渲染侧标签正则保持一致 */
-private val EMOTE_TAG_REGEX = Regex("""\(([a-z0-9_]+)\)""")
+internal val EMOTE_TAG_REGEX = Regex("""\(([a-z0-9_]+)\)""")
 
 /**
  * 未命中 [knownTags] 的 `(word)` 保持原文本不转图；[mentionName] 必须精确匹配（不能用 `\S+` 截断，
@@ -38,6 +38,8 @@ fun encodeEmoteDraft(
     knownTags: Set<String>,
     mentionName: String? = null,
 ): List<EmoteSegment> {
+    if (draft.isEmpty()) return emptyList()
+    if (mentionName.isNullOrEmpty() && '(' !in draft) return listOf(EmoteSegment.Text(draft))
     return draftSegments(draft) { append ->
         var start = 0
         if (!mentionName.isNullOrEmpty() && draft.startsWith("@$mentionName ")) {

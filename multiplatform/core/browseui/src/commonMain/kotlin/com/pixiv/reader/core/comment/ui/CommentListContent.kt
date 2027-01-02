@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Translate
@@ -58,6 +57,7 @@ import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.shared.design.ArtworkImage as PixivImage
@@ -390,8 +390,6 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentItemRow(
     extraContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
 ) {
     val id = comment.commentId
-    val translatedText = remember(id, translations) { derivedStateOf { translations.value[id] } }.value
-    val isTranslating by remember(id, translatingIds) { derivedStateOf { id in translatingIds.value } }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val authorId = comment.authorId
     val openAuthor: (() -> Unit)? = if (onOpenUser != null && authorId != null && authorId > 0L) {
@@ -448,9 +446,7 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentItemRow(
                 )
             }
             CommentText(text = displayBody, modifier = Modifier.padding(top = bodyTopPadding))
-            if (!translatedText.isNullOrBlank()) {
-                TranslatedCommentBox(text = translatedText, modifier = Modifier.padding(top = Spacing.xs))
-            }
+            TranslatedCommentBox(id, translations)
             comment.stampUrl?.takeIf { it.isNotBlank() }?.let { stampUrl ->
                 PixivImage(
                     url = stampUrl,
@@ -465,13 +461,7 @@ private fun <C : Any, S : Any> CommentFields<C, S>.CommentItemRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onReply != null) ReplyPill(text = stringResource(Res.string.comment_reply), onClick = onReply)
-                if (onTranslate != null) {
-                    TranslatePill(
-                        translated = !translatedText.isNullOrBlank(),
-                        loading = isTranslating,
-                        onClick = onTranslate,
-                    )
-                }
+                if (onTranslate != null) TranslatePill(id, translations, translatingIds, onTranslate)
                 if (isMine && onDelete != null) {
                     Text(
                         text = stringResource(Res.string.common_delete),
@@ -524,10 +514,22 @@ private fun ReplyPill(
 
 @Composable
 private fun TranslatePill(
-    translated: Boolean,
-    loading: Boolean,
+    id: Long,
+    translations: State<Map<Long, String>>,
+    translatingIds: State<Set<Long>>,
     onClick: () -> Unit,
 ) {
+    // 按键观察三个可见状态。换译文时只需重组译文框，头像、原文和按钮都不用重建。
+    val label by remember(id, translations, translatingIds) {
+        derivedStateOf {
+            when {
+                id in translatingIds.value -> Res.string.translate_loading
+                !translations.value[id].isNullOrBlank() -> Res.string.translate_hide
+                else -> Res.string.translate_action
+            }
+        }
+    }
+    val loading = label == Res.string.translate_loading
     Row(
         modifier = Modifier
             .clip(AppShapes.pill)
@@ -551,13 +553,7 @@ private fun TranslatePill(
             )
         }
         Text(
-            text = stringResource(
-                when {
-                    loading -> Res.string.translate_loading
-                    translated -> Res.string.translate_hide
-                    else -> Res.string.translate_action
-                },
-            ),
+            text = stringResource(label),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -565,15 +561,13 @@ private fun TranslatePill(
 }
 
 @Composable
-private fun TranslatedCommentBox(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
+private fun TranslatedCommentBox(id: Long, translations: State<Map<Long, String>>) {
+    val text = remember(id, translations) { derivedStateOf { translations.value[id] } }.value
+    if (text.isNullOrBlank()) return
     Column(
-        modifier = modifier
+        modifier = Modifier.padding(top = Spacing.xs)
             .fillMaxWidth()
-            .clip(AppShapes.small)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f), AppShapes.small)
             .padding(horizontal = Spacing.smPlus, vertical = Spacing.xsPlus),
         verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
     ) {
@@ -667,31 +661,19 @@ private fun CommentSkeleton(modifier: Modifier = Modifier) {
                     .padding(horizontal = Spacing.lg, vertical = Spacing.smPlus),
                 verticalAlignment = Alignment.Top,
             ) {
-                SkeletonBlock(Modifier.size(Sizes.s36).clip(CircleShape), color)
+                SkeletonBlock(Modifier.size(Sizes.s36), color, AppShapes.circle)
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = Spacing.smPlus),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SkeletonBlock(
-                            modifier = Modifier.fillMaxWidth(0.4f).height(14.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
+                        SkeletonLine(Modifier.fillMaxWidth(0.4f), color, 14.dp)
                         Spacer(Modifier.weight(1f))
-                        SkeletonBlock(
-                            modifier = Modifier.width(48.dp).height(10.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
+                        SkeletonLine(Modifier.width(48.dp), color, 10.dp)
                     }
-                    SkeletonBlock(
-                        modifier = Modifier.padding(top = Spacing.sm).fillMaxWidth(0.9f).height(12.dp).clip(AppShapes.tiny),
-                        color = color,
-                    )
-                    SkeletonBlock(
-                        modifier = Modifier.padding(top = Spacing.xsPlus).fillMaxWidth(0.65f).height(12.dp).clip(AppShapes.tiny),
-                        color = color,
-                    )
+                    SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(0.9f), color)
+                    SkeletonLine(Modifier.padding(top = Spacing.xsPlus).fillMaxWidth(0.65f), color)
                 }
             }
             Spacer(Modifier.height(8.dp))

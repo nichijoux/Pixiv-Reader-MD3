@@ -66,15 +66,19 @@ internal class ComposeCommentEditor : CommentEditor {
         if (tag in PIXIV_EMOJI_IDS) replace(field.selection, "($tag)") else null
 }
 
+private val noOffsets = IntArray(0)
+
 /** 草稿保留协议原文。显示时把表情压成一格，粘贴、光标、选区仍对应原文偏移。 */
 internal class DraftDisplay(draft: String, mention: String?, mentionStyle: SpanStyle) : OffsetMapping {
-    private val forward = IntArray(draft.length + 1)
-    private val reverse = mutableListOf(0)
+    private val plain = '(' !in draft && (mention.isNullOrEmpty() || !draft.startsWith('@'))
+    private val forward = if (plain) noOffsets else IntArray(draft.length + 1)
+    // 开头的提及用两个空格包裹，比原始“@昵称 ”至多多一个字符。表情只会缩短显示文本。
+    private val reverse = if (plain) noOffsets else IntArray(draft.length + 2)
     private val blocks = mutableListOf<TextRange>()
     val icons = mutableMapOf<Int, String>()
     var mentionEnd = 0
         private set
-    val text = buildAnnotatedString {
+    val text = if (plain) AnnotatedString(draft) else buildAnnotatedString {
         var offset = 0
         encodeEmoteDraft(draft, PIXIV_EMOJI_IDS.keys, mention).forEach { segment ->
             val raw = segment.toDraftText()
@@ -85,7 +89,7 @@ internal class DraftDisplay(draft: String, mention: String?, mentionStyle: SpanS
                     icons[length] = segment.tag
                     withStyle(SpanStyle(fontSize = 20.sp)) { append('\u3000') }
                     for (i in offset + 1..end) forward[i] = length
-                    reverse += end
+                    reverse[length] = end
                 }
                 is EmoteSegment.Mention -> {
                     val shown = "\u2002@${mentionLabel(segment.name)}\u2002"
@@ -93,12 +97,12 @@ internal class DraftDisplay(draft: String, mention: String?, mentionStyle: SpanS
                     mentionEnd = length
                     for (i in 1..raw.length) forward[offset + i] = mentionEnd
                     // @昵称 是一个整体，点按时只落到标签起点或末尾。
-                    for (i in 1..shown.length) reverse += if (i * 2 < shown.length) offset else end
+                    for (i in 1..shown.length) reverse[i] = if (i * 2 < shown.length) offset else end
                 }
                 is EmoteSegment.Text -> {
                     raw.indices.forEach { i ->
                         forward[offset + i + 1] = length + i + 1
-                        reverse += offset + i + 1
+                        reverse[length + i + 1] = offset + i + 1
                     }
                     append(raw)
                 }
@@ -107,8 +111,10 @@ internal class DraftDisplay(draft: String, mention: String?, mentionStyle: SpanS
         }
     }
 
-    override fun originalToTransformed(offset: Int) = forward[offset.coerceIn(forward.indices)]
-    override fun transformedToOriginal(offset: Int) = reverse[offset.coerceIn(reverse.indices)]
+    override fun originalToTransformed(offset: Int) =
+        if (plain) offset.coerceIn(0, text.length) else forward[offset.coerceIn(forward.indices)]
+    override fun transformedToOriginal(offset: Int) =
+        if (plain) offset.coerceIn(0, text.length) else reverse[offset.coerceIn(0, text.length)]
     fun blockAt(cursor: Int, backward: Boolean) = blocks.firstOrNull {
         if (backward) cursor > it.start && cursor <= it.end else cursor >= it.start && cursor < it.end
     }
@@ -157,8 +163,8 @@ private fun EmoteCommentField(
                 },
                 modifier = Modifier.widthIn(min = available).padding(vertical = 6.dp)
                     .drawBehind {
-                        val rendered = layout ?: return@drawBehind
-                        if (present.mentionEnd == 0 || rendered.layoutInput.text != present.text) return@drawBehind
+                        if (present.mentionEnd == 0) return@drawBehind
+                        val rendered = layout?.takeIf { it.layoutInput.text == present.text } ?: return@drawBehind
                         val endX = rendered.getCursorRect(present.mentionEnd).left
                         val textSize = (16 * MENTION_TEXT_SCALE).sp.toPx()
                         val top = rendered.firstBaseline - textSize * 1.15f - 3.dp.toPx()
@@ -172,11 +178,11 @@ private fun EmoteCommentField(
                     .onFocusChanged { if (it.isFocused) onFieldActivated() }
                     .onPreviewKeyEvent { key ->
                         if (key.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        if ((key.isCtrlPressed || key.isMetaPressed) && key.key in listOf(Key.Enter, Key.NumPadEnter)) {
+                        if ((key.isCtrlPressed || key.isMetaPressed) && (key.key == Key.Enter || key.key == Key.NumPadEnter)) {
                             onSend?.invoke()
                             return@onPreviewKeyEvent true
                         }
-                        if (!field.selection.collapsed || key.key !in listOf(Key.Backspace, Key.Delete)) {
+                        if (!field.selection.collapsed || key.key != Key.Backspace && key.key != Key.Delete) {
                             return@onPreviewKeyEvent false
                         }
                         val block = present.blockAt(field.selection.end, key.key == Key.Backspace)
@@ -195,7 +201,7 @@ private fun EmoteCommentField(
                 cursorBrush = SolidColor(colors.primary),
                 onTextLayout = { layout = it },
             )
-            layout?.takeIf { it.layoutInput.text == present.text }?.let { result ->
+            if (present.icons.isNotEmpty()) layout?.takeIf { it.layoutInput.text == present.text }?.let { result ->
                 present.icons.forEach { (index, tag) ->
                     val box = result.getBoundingBox(index)
                     val size = with(density) { box.width.toDp() }

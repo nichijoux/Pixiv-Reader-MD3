@@ -43,7 +43,11 @@ import com.pixiv.reader.shared.resources.me_thumb_quality_large
 import com.pixiv.reader.shared.resources.me_thumb_quality_medium
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 internal val componentCases = setOf("skeleton", "hidden", "removed", "selection", "cards", "comments", "reply", "draft", "pill")
 
@@ -173,4 +177,54 @@ internal suspend fun componentSample(case: String, trace: ComposeTrace?): Map<St
     System.gc()
     delay(350)
     return stats
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+class CommentTranslationRenderTest {
+    @Test fun translatingACommentOrReplyDoesNotRebuildTheAuthor() = runBlocking(Dispatchers.Swing) {
+        var avatars = 0
+        val fields = object : CommentFields<Comment, Sticker> by SampleFields {
+            override val Comment.authorIcon get() = author.avatar.also { avatars++ }
+        }
+        val root = Comment(1L, Creator(7L, "Author"), "Source", "2025-01-01", true, null)
+        val comments = listOf(root)
+        val replies = mapOf(1L to listOf(root.copy(id = 2L, text = "Reply", replies = false)))
+        var translations by mutableStateOf(emptyMap<Long, String>())
+        var pending by mutableStateOf(emptySet<Long>())
+        val scene = ImageComposeScene(520, 560, Density(1f), coroutineContext = Dispatchers.Swing) {
+            PixivReaderTheme(darkTheme = false) {
+                fields.CommentListContent(
+                    comments, 1, isLoading = false, isLoadingMore = false, hasMore = false, error = null,
+                    replies = replies, repliesLoading = emptySet(), repliesFailed = emptySet(), expandedReplies = emptySet(),
+                    draft = "", replyTarget = null, stamps = emptyList(), emptyText = "", readOnly = true,
+                    onLoadComments = {}, onLoadMoreComments = {}, onOpenUser = {}, onReply = { _, _ -> },
+                    onLoadReplies = {}, onRetryReplies = {}, onToggleRepliesExpanded = {}, onDraftChange = {},
+                    onPost = {}, onStampPick = {}, translations = translations, translatingIds = pending,
+                    onTranslateComment = { _, _ -> },
+                )
+            }
+        }
+        fun disabled(node: SemanticsNode): Boolean =
+            SemanticsProperties.Disabled in node.config || node.children.any(::disabled)
+        fun busy() = scene.semanticsOwners.any { disabled(it.unmergedRootSemanticsNode) }
+        try {
+            repeat(5) { scene.frame() }
+            assertTrue(scene.visible("Source") && scene.visible("Reply") && !busy())
+            val original = avatars
+            assertTrue(original >= 2)
+            pending = setOf(2L)
+            repeat(3) { scene.frame() }
+            assertTrue(busy())
+            pending = emptySet()
+            translations = mapOf(1L to "Result 1", 2L to "Result 2")
+            repeat(3) { scene.frame() }
+            assertTrue(scene.visible("Result 1") && scene.visible("Result 2") && !busy())
+            translations = mapOf(1L to "  ", 2L to "Replacement")
+            repeat(3) { scene.frame() }
+            assertTrue(!scene.visible("Result 1") && !scene.visible("Result 2") && scene.visible("Replacement"))
+            assertEquals(original, avatars)
+        } finally {
+            scene.close()
+        }
+    }
 }
