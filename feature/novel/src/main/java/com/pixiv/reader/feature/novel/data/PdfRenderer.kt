@@ -109,7 +109,7 @@ internal object PdfRenderer {
         PDFBoxResourceLoader.init(context)
         val doc = PDDocument()
         doc.use { doc ->
-            val fonts = loadPdfFonts(context, doc)
+            val fonts = loadPdfFonts(doc)
             renderPdf(doc, fonts, contents, layout, checkActive)
             checkActive()
             doc.save(output)
@@ -117,7 +117,7 @@ internal object PdfRenderer {
     }
 
     /** 按优先级加载字体（系统 glyf CJK → 打包 CJK → 打包符号 → 系统 glyf 符号），渲染时逐字符取首个可编码字体；全失败返回空列表退化 Helvetica。 */
-    private fun loadPdfFonts(context: Context, doc: PDDocument): List<PDFont> {
+    private fun loadPdfFonts(doc: PDDocument): List<PDFont> {
         val fonts = mutableListOf<PDFont>()
         val systemCjk = cachedCjkCandidates ?: PdfFonts.systemCjkCandidates(File("/system/fonts"))
             .also { cachedCjkCandidates = it }
@@ -139,7 +139,7 @@ internal object PdfRenderer {
             ASSET_CJK_FONT to "打包中文字体",
             ASSET_SYMBOL_FONT to "打包符号字体",
         )) {
-            runCatching { context.assets.open(asset).use { PDType0Font.load(doc, it, true) } }
+            runCatching { PDFBoxResourceLoader.getStream(asset).use { PDType0Font.load(doc, it, true) } }
                 .onSuccess {
                     Log.d(
                         TAG,

@@ -87,7 +87,7 @@ class PdfFontTest {
     fun `完整 PDF 生成：双字体渲染中文与心形并保存`() {
         val doc = PDDocument()
         val bytes = doc.use { d ->
-            // 与 NovelExporter.loadPdfFonts 相同的加载路径（JVM 下 cmap 资源走 test classpath）
+            // 模块测试读取原始字体，应用测试另行核对打包后的还原结果。
             val cjk = resourceFile(cjkFontResource).inputStream().use { PDType0Font.load(d, it, true) }
             val symbol = resourceFile(symbolFontResource).inputStream().use { PDType0Font.load(d, it, true) }
             val page = PDPage()

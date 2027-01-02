@@ -78,6 +78,7 @@ telephoto-zoomable = { group = "me.saket.telephoto", name = "zoomable", version.
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 # PDF 生成（Android 移植版 PDFBox，Apache 2.0）
 pdfbox = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
+xz = { module = "org.tukaani:xz", version = "1.10" }
 # SAF 目录访问（DocumentFile）
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 # 实景引导使用多平台入口，Gradle 为 Android 与桌面分别选择变体。

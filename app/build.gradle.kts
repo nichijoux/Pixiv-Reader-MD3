@@ -36,6 +36,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    id("pixiv.android.pdf-assets")
 }
 
 // Release 签名：keystore.properties（gitignore，本地）存在时启用；缺失则产出未签名 APK
@@ -191,6 +192,7 @@ dependencies {
     // 组合根 pane 槽位内 hiltViewModel()（系列 pane VM 由 app 层创建）
     implementation(libs.hilt.lifecycle.viewmodel.compose)
     implementation(libs.coil)
+    implementation(libs.xz)
     implementation(libs.androidx.work.runtime.ktx)
     ksp(libs.hilt.compiler)
 
@@ -199,5 +201,6 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.pdfbox)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
