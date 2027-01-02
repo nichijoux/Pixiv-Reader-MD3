@@ -1,6 +1,7 @@
 package com.pixiv.reader.core.ui.component.card
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -39,6 +41,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,7 +70,6 @@ class CardBookmark(
 
 class CardAuthor(val name: String?, val avatarUrl: String?)
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun IllustCardLayout(
     title: String,
@@ -112,20 +114,8 @@ fun IllustCardLayout(
                 },
             )
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .combinedClickable(
-                interactionSource = cardInteraction,
-                indication = LocalIndication.current,
-                onClick = if (selectionMode) {
-                    { onToggleSelect?.invoke(); Unit }
-                } else {
-                    block.onClick
-                },
-                onLongClick = if (selectionMode) null else block.onLongClick,
-                onLongClickLabel = if (selectionMode) {
-                    null
-                } else {
-                    block.onLongClick?.let { resources.menu() }
-                },
+            .workCardClicks(
+                block, resources, cardInteraction, LocalIndication.current, selectionMode, selected, onToggleSelect,
             ),
     ) {
         Column(
@@ -150,50 +140,9 @@ fun IllustCardLayout(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
                 ) {
-                    if (rank != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(rankBadgeShape(rank))
-                                .background(ImageScrim)
-                                .padding(horizontal = Spacing.sm, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = "$rank",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                fontStyle = FontStyle.Italic,
-                                color = rankColor(rank) ?: Color.White,
-                            )
-                        }
-                    }
-                    if (isAi) {
-                        Box(
-                            modifier = Modifier
-                                .clip(AppShapes.small)
-                                .background(ImageScrim)
-                                .padding(horizontal = Spacing.sm, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = "AI",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White,
-                            )
-                        }
-                    }
-                    if (pageCount > 1) {
-                        Box(
-                            modifier = Modifier
-                                .clip(AppShapes.small)
-                                .background(ImageScrim)
-                                .padding(horizontal = Spacing.sm, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = "${pageCount}P",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White,
-                            )
-                        }
-                    }
+                    if (rank != null) CardRankBadge(rank, MaterialTheme.typography.labelLarge)
+                    if (isAi) CoverLabel("AI")
+                    if (pageCount > 1) CoverLabel("${pageCount}P")
                     if (block.state.isRevealed) {
                         BlockedRevealBadge(resources)
                     }
@@ -217,44 +166,7 @@ fun IllustCardLayout(
                         )
                     }
                 } else if (bookmark != null) {
-                    val favoriteInteraction = remember { MutableInteractionSource() }
-                    val haptic = rememberHapticCue()
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(Sizes.s48)
-                            .combinedClickable(
-                                interactionSource = favoriteInteraction,
-                                indication = null,
-                                role = Role.Button,
-                                enabled = bookmark.enabled,
-                                onClick = bookmark.toggle,
-                                onLongClick = bookmark.edit?.let { edit ->
-                                    {
-                                        haptic(PixivHaptics.HapticCue.SELECT)
-                                        edit()
-                                    }
-                                },
-                                onLongClickLabel = bookmark.edit?.let { resources.editBookmark() },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(Sizes.s32)
-                                .clip(CircleShape)
-                                .background(ImageScrim)
-                                .indication(favoriteInteraction, ripple(bounded = true, color = Color.White)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (bookmark.checked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = resources.bookmark(bookmark.checked),
-                                tint = if (bookmark.checked) MaterialTheme.extendedColors.favoriteOnScrim else Color.White,
-                                modifier = Modifier.size(Sizes.s18),
-                            )
-                        }
-                    }
+                    CardBookmarkButton(bookmark, resources, onCover = true, modifier = Modifier.align(Alignment.TopEnd))
                 }
                 if (bookmarkCount != null) {
                     Row(
@@ -312,7 +224,7 @@ fun IllustCardLayout(
                             modifier = Modifier
                                 .padding(top = Spacing.xsPlus)
                                 .clip(AppShapes.small)
-                                .clickable(onClick = onOpenAuthor)
+                                .then(if (selectionMode) Modifier else Modifier.clickable(onClick = onOpenAuthor))
                                 .padding(end = Spacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
@@ -332,19 +244,8 @@ fun IllustCardLayout(
                             )
                         }
                     }
-                    if (onTagClick != null && tags.isNotEmpty()) {
-                        FlowRow(
-                            modifier = Modifier.padding(top = Spacing.xs),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-                        ) {
-                            tags.take(3).forEach { tag ->
-                                TagChip(text = "#$tag", onClick = { onTagClick(tag) }, compact = true)
-                            }
-                            if (tags.size > 3) {
-                                TagChip(text = "+${tags.size - 3}", onClick = null, compact = true)
-                            }
-                        }
+                    if (onTagClick != null) {
+                        WorkCardTags(tags, 3, Spacing.xs, if (selectionMode) null else onTagClick)
                     }
                 }
             }
@@ -354,10 +255,121 @@ fun IllustCardLayout(
             BlockedOverlay(
                 resources = resources,
                 modifier = Modifier.matchParentSize(),
-                onClick = if (selectionMode) ({ onToggleSelect?.invoke(); Unit }) else block.onClick,
+                onClick = if (selectionMode) onToggleSelect ?: {} else block.onClick,
                 onLongClick = if (selectionMode) null else block.onLongClick,
             )
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.workCardClicks(
+    block: CardBlockGesture,
+    resources: CardResources,
+    interaction: MutableInteractionSource,
+    indication: Indication?,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onToggleSelect: (() -> Unit)?,
+): Modifier = if (selectionMode) {
+    selectable(selected, interactionSource = interaction, indication = indication, onClick = onToggleSelect ?: {})
+} else {
+    combinedClickable(
+        interactionSource = interaction,
+        indication = indication,
+        onClick = block.onClick,
+        onLongClick = block.onLongClick,
+        onLongClickLabel = block.onLongClick?.let { resources.menu() },
+    )
+}
+
+@Composable
+internal fun CardRankBadge(rank: Int, style: TextStyle, modifier: Modifier = Modifier) {
+    Box(modifier.clip(rankBadgeShape(rank)).background(ImageScrim).padding(horizontal = Spacing.sm, vertical = 3.dp)) {
+        Text(
+            text = "$rank",
+            style = style,
+            fontWeight = FontWeight.Bold,
+            fontStyle = FontStyle.Italic,
+            color = rankColor(rank) ?: Color.White,
+        )
+    }
+}
+
+@Composable
+private fun CoverLabel(text: String) {
+    Box(Modifier.clip(AppShapes.small).background(ImageScrim).padding(horizontal = Spacing.sm, vertical = 3.dp)) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun CardBookmarkButton(
+    bookmark: CardBookmark,
+    resources: CardResources,
+    onCover: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val haptic = rememberHapticCue()
+    val target = modifier.size(Sizes.s48)
+    // 插画封面的反馈只画在 32dp 圆底内，点击热区和小说卡保持一致。
+    Box(
+        modifier = (if (onCover) target else target.clip(CircleShape)).combinedClickable(
+            interactionSource = interaction,
+            indication = if (onCover) null else ripple(bounded = true),
+            role = Role.Button,
+            enabled = bookmark.enabled,
+            onClick = bookmark.toggle,
+            onLongClick = bookmark.edit?.let { edit ->
+                {
+                    haptic(PixivHaptics.HapticCue.SELECT)
+                    edit()
+                }
+            },
+            onLongClickLabel = bookmark.edit?.let { resources.editBookmark() },
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val heart = @Composable {
+            Icon(
+                imageVector = if (bookmark.checked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = resources.bookmark(bookmark.checked),
+                tint = when {
+                    onCover && bookmark.checked -> MaterialTheme.extendedColors.favoriteOnScrim
+                    onCover -> Color.White
+                    bookmark.checked -> MaterialTheme.extendedColors.favorite
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(if (onCover) Sizes.s18 else Sizes.s24),
+            )
+        }
+        if (onCover) {
+            Box(
+                Modifier.size(Sizes.s32).clip(CircleShape).background(ImageScrim)
+                    .indication(interaction, ripple(bounded = true, color = Color.White)),
+                contentAlignment = Alignment.Center,
+            ) { heart() }
+        } else heart()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WorkCardTags(tags: List<String>, limit: Int, top: Dp, onClick: ((String) -> Unit)?) {
+    if (tags.isEmpty()) return
+    FlowRow(
+        modifier = Modifier.padding(top = top),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+    ) {
+        repeat(minOf(limit, tags.size)) { index ->
+            val tag = tags[index]
+            TagChip(text = "#$tag", onClick = onClick?.let { { it(tag) } }, compact = true)
+        }
+        if (tags.size > limit) TagChip(text = "+${tags.size - limit}", onClick = null, compact = true)
     }
 }
 

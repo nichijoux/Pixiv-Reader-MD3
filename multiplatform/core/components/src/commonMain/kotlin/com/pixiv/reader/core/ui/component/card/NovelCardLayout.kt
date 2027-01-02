@@ -1,18 +1,14 @@
 package com.pixiv.reader.core.ui.component.card
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,19 +17,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -42,8 +35,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -52,8 +43,6 @@ import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.ui.component.actions.BlockedOverlay
 import com.pixiv.reader.core.ui.component.actions.BlockedRevealBadge
 import com.pixiv.reader.core.ui.component.actions.CardBlockGesture
-import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
-import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.ImageScrim
@@ -61,7 +50,6 @@ import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.extendedColors
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun NovelCardLayout(
     novel: NovelCardData,
@@ -97,21 +85,7 @@ fun NovelCardLayout(
             .fillMaxWidth()
             .pressScale(cardInteraction)
             .then(detailSelection)
-            .combinedClickable(
-                interactionSource = cardInteraction,
-                indication = null,
-                onClick = if (selectionMode) {
-                    { onToggleSelect?.invoke(); Unit }
-                } else {
-                    block.onClick
-                },
-                onLongClick = if (selectionMode) null else block.onLongClick,
-                onLongClickLabel = if (selectionMode) {
-                    null
-                } else {
-                    block.onLongClick?.let { resources.menu() }
-                },
-            ),
+            .workCardClicks(block, resources, cardInteraction, null, selectionMode, selected, onToggleSelect),
         border = if (selectionMode && selected) {
             BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
         } else {
@@ -146,21 +120,7 @@ fun NovelCardLayout(
                             verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
                         ) {
                             if (rank != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(Spacing.xsPlus)
-                                        .clip(rankBadgeShape(rank))
-                                        .background(ImageScrim)
-                                        .padding(horizontal = Spacing.sm, vertical = 3.dp),
-                                ) {
-                                    Text(
-                                        text = "$rank",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        fontStyle = FontStyle.Italic,
-                                        color = rankColor(rank) ?: Color.White,
-                                    )
-                                }
+                                CardRankBadge(rank, MaterialTheme.typography.titleMedium, Modifier.padding(Spacing.xsPlus))
                             }
                             if (block.state.isRevealed) {
                                 Box(modifier = Modifier.padding(horizontal = Spacing.xsPlus)) {
@@ -247,38 +207,10 @@ fun NovelCardLayout(
                                     )
                                 }
                             } else if (bookmark != null) {
-                                val favoriteInteraction = remember { MutableInteractionSource() }
-                                val haptic = rememberHapticCue()
-                                Box(
-                                    modifier = Modifier
-                                        .size(Sizes.s48)
-                                        .clip(CircleShape)
-                                        .combinedClickable(
-                                            interactionSource = favoriteInteraction,
-                                            indication = ripple(bounded = true),
-                                            role = Role.Button,
-                                            enabled = bookmark.enabled,
-                                            onClick = bookmark.toggle,
-                                            onLongClick = bookmark.edit?.let { edit ->
-                                                {
-                                                    haptic(PixivHaptics.HapticCue.SELECT)
-                                                    edit()
-                                                }
-                                            },
-                                            onLongClickLabel = bookmark.edit?.let { resources.editBookmark() },
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = if (bookmark.checked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                        contentDescription = resources.bookmark(bookmark.checked),
-                                        tint = if (bookmark.checked) MaterialTheme.extendedColors.favorite else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(Sizes.s24),
-                                    )
-                                }
+                                CardBookmarkButton(bookmark, resources, onCover = false)
                             }
                         }
-                        val seriesId = novel.seriesId
+                        val seriesId = novel.seriesId?.takeIf { it > 0 }
                         if (!novel.seriesTitle.isNullOrBlank()) {
                             Row(
                                 modifier = Modifier
@@ -336,35 +268,14 @@ fun NovelCardLayout(
                     }
                 }
 
-                if (novel.tags.isNotEmpty()) {
-                    FlowRow(
-                        modifier = Modifier.padding(top = Spacing.smPlus),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-                    ) {
-                        novel.tags.take(5).forEach { tag ->
-                            TagChip(
-                                text = "#$tag",
-                                onClick = if (selectionMode) null else ({ onTagClick(tag) }),
-                                compact = true,
-                            )
-                        }
-                        if (novel.tags.size > 5) {
-                            TagChip(text = "+${novel.tags.size - 5}", onClick = null, compact = true)
-                        }
-                    }
-                }
+                WorkCardTags(novel.tags, 5, Spacing.smPlus, if (selectionMode) null else onTagClick)
             }
             // 遮罩置于最上层接管手势，屏蔽期间拦截下层标签/作者/收藏点击；多选态透传勾选
             if (block.state.isMasked) {
                 BlockedOverlay(
                     resources = resources,
                     modifier = Modifier.matchParentSize(),
-                    onClick = if (selectionMode) {
-                        { onToggleSelect?.invoke(); Unit }
-                    } else {
-                        block.onClick
-                    },
+                    onClick = if (selectionMode) onToggleSelect ?: {} else block.onClick,
                     onLongClick = if (selectionMode) null else block.onLongClick,
                 )
             }

@@ -2,6 +2,7 @@ package com.pixiv.reader.desktop
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -18,6 +19,7 @@ import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.ui.component.actions.CardBlockGesture
 import com.pixiv.reader.core.ui.component.actions.CardMaskState
 import com.pixiv.reader.core.ui.component.card.*
+import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.app.AuthorComment
 import com.pixiv.reader.app.AuthorHeaders
@@ -69,6 +71,40 @@ class TabletCardRenderTest {
             }
         }
         assertEquals("$label 移出后仍有悬停反馈", idle[x, y], moveMouse(exit)[x, y])
+    }
+
+    @Test fun selectionActionsStayReachableInOneAndTwoRows() = runBlocking(Dispatchers.Swing) {
+        for (actions in listOf(listOf("edit"), listOf("remove"), listOf("add"), listOf("download"),
+            listOf("add", "download"), listOf("edit", "remove", "download"))) {
+            val clicks = mutableListOf<String>()
+            fun action(name: String): (() -> Unit)? = if (name in actions) ({ clicks += name }) else null
+            val scene = ImageComposeScene(360, 160, Density(1f)) {
+                PixivReaderTheme {
+                    SelectionBatchBar(
+                        2, false, onToggleSelectAll = { clicks += "all" }, onExit = { clicks += "exit" },
+                        onAddBookmarks = action("add"), onDownload = action("download"),
+                        onEditBookmarks = action("edit"), onRemoveBookmarks = action("remove"),
+                    )
+                }
+            }
+            try {
+                repeat(3) { scene.render().close() }
+                val buttons = scene.nodes().filter { SemanticsActions.OnClick in it.config }.map { it.boundsInRoot }
+                assertEquals(actions.size + 2, buttons.size)
+                val top = buttons.first().center.y
+                for (bounds in buttons.drop(2)) {
+                    if (actions.size == 1) assertEquals(top, bounds.center.y, 1f)
+                    else assertTrue(bounds.top >= buttons.first().bottom)
+                }
+                for (bounds in buttons) {
+                    scene.sendPointerEvent(PointerEventType.Press, bounds.center, type = PointerType.Mouse)
+                    scene.sendPointerEvent(PointerEventType.Release, bounds.center, type = PointerType.Mouse)
+                }
+                assertEquals(listOf("exit", "all") + actions, clicks)
+            } finally {
+                scene.close()
+            }
+        }
     }
 
     @Test fun commentLinksAndSortHaveIndependentFeedback() = runBlocking(Dispatchers.Swing) {
@@ -233,6 +269,7 @@ class TabletCardRenderTest {
             favoriteCount = 235, wordCount = 1234, tags = tags,
         )
         val title = "Long illustration title on two lines"
+        val selecting = mutableStateOf(false)
         var event = ""
         val initial = Locale.getDefault()
         Locale.setDefault(Locale.US)
@@ -248,6 +285,7 @@ class TabletCardRenderTest {
                                 block = CardBlockGesture(CardMaskState.NONE, { event = "illust" }, { event = "menu" }),
                                 bookmark = CardBookmark(true, { event = "heart" }, { event = "options" }),
                                 onOpenAuthor = { event = "author" }, onTagClick = { event = "illust:$it" },
+                                selectionMode = selecting.value, onToggleSelect = { event = "illustSelected" },
                                 modifier = Modifier.width(196.dp),
                             )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -320,6 +358,20 @@ class TabletCardRenderTest {
             tap(title, "menu", long = true)
             tap("Unfavorite", "heart")
             tap("Unfavorite", "options", long = true)
+            selecting.value = true
+            repeat(4) { scene.render().close() }
+            val changed = scene.nodes()
+            for (label in listOf("Alice", "#sky", "Selected")) {
+                val target = changed.first { item ->
+                    item.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+                }
+                val action = generateSequence(target) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                event = ""
+                assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke())
+                assertEquals(label, if (label == "Selected") "select" else "illustSelected", event)
+                assertEquals(label, label == "Selected", action.config.getOrNull(SemanticsProperties.Selected))
+                assertTrue(label, SemanticsActions.OnLongClick !in action.config)
+            }
         } finally {
             scene.close()
             Locale.setDefault(initial)

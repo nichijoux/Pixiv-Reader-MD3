@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -45,11 +47,7 @@ import com.pixiv.reader.core.ui.theme.extendedColors
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
-/**
- * 收藏夹 / 搜索结果多选批量操作条：
- * - 单一动作时单行紧凑展示；
- * - 含两个及以上批量动作（批量收藏 / 编辑标签 / 取消收藏 / 下载）时拆分为「选择状态栏 + 等宽胶囊动作行」，避免窄屏挤压截断。
- */
+/** 单个操作与计数同行，多个操作另起一行等宽展示，避免窄屏截断。 */
 @Composable
 fun SelectionBatchBar(
     selectedCount: Int,
@@ -64,11 +62,64 @@ fun SelectionBatchBar(
 ) {
     val haptic = rememberHapticCue()
     val colorScheme = MaterialTheme.colorScheme
-    val dark = colorScheme.surface.luminance() < 0.5f
     val actionCount = listOf(onAddBookmarks, onEditBookmarks, onRemoveBookmarks, onDownload).count { it != null }
-    val useTwoTier = actionCount >= 2
-    val hasSelection = selectedCount > 0
+    val stacked = actionCount >= 2
+    val actions: @Composable RowScope.() -> Unit = {
+        val dark = colorScheme.surface.luminance() < 0.5f
+        @Composable
+        fun Action(
+            onClick: (() -> Unit)?,
+            icon: ImageVector,
+            label: UiStringId,
+            container: Color,
+            content: Color,
+            cue: PixivHaptics.HapticCue,
+            description: UiStringId? = null,
+        ) {
+            if (onClick == null) return
+            SelectionActionPill(
+                icon = icon,
+                label = stringResource(label),
+                accessibilityLabel = description?.let { stringResource(it) },
+                enabled = selectedCount > 0,
+                containerColor = container,
+                contentColor = content,
+                horizontalPadding = if (stacked) Spacing.sm else Spacing.md,
+                modifier = if (stacked) Modifier.weight(1f) else Modifier,
+                onClick = {
+                    haptic(cue)
+                    onClick()
+                },
+            )
+        }
 
+        val tint = MaterialTheme.extendedColors.favorite
+        val alpha = when {
+            stacked && dark -> 0.2f
+            stacked -> 0.14f
+            dark -> 0.22f
+            else -> 0.15f
+        }
+        Action(
+            onAddBookmarks, Icons.Filled.Favorite, Res.string.action_bookmark,
+            tint.copy(alpha = alpha), tint, PixivHaptics.HapticCue.SUCCESS,
+            Res.string.select_mode_add_bookmarks,
+        )
+        Action(
+            onEditBookmarks, Icons.AutoMirrored.Filled.Label, Res.string.select_mode_action_edit_tags,
+            colorScheme.surfaceContainerHighest, colorScheme.onSurface, PixivHaptics.HapticCue.SELECT,
+            Res.string.select_mode_edit_bookmarks,
+        )
+        Action(
+            onRemoveBookmarks, Icons.Filled.BookmarkRemove, Res.string.select_mode_action_remove,
+            colorScheme.errorContainer.copy(alpha = if (dark) 0.55f else 0.72f),
+            colorScheme.error, PixivHaptics.HapticCue.SELECT, Res.string.select_mode_remove_bookmarks,
+        )
+        Action(
+            onDownload, Icons.Filled.Download, Res.string.action_download,
+            colorScheme.primary, colorScheme.onPrimary, PixivHaptics.HapticCue.SUCCESS,
+        )
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -77,137 +128,11 @@ fun SelectionBatchBar(
         color = colorScheme.surfaceContainerHigh,
         border = BorderStroke(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
-        if (useTwoTier) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = Spacing.xs,
-                            end = Spacing.sm,
-                            top = Spacing.xs,
-                            bottom = Spacing.xs,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    IconButton(
-                        onClick = {
-                            haptic(PixivHaptics.HapticCue.SELECT)
-                            onExit()
-                        },
-                        modifier = Modifier.size(Sizes.s36),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(Res.string.select_mode_exit),
-                            tint = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(Sizes.s18),
-                        )
-                    }
-                    Text(
-                        text = stringResource(Res.string.select_mode_count, selectedCount),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SelectAllToggleButton(
-                        allSelected = allSelected,
-                        onClick = {
-                            haptic(PixivHaptics.HapticCue.SELECT)
-                            onToggleSelectAll()
-                        },
-                    )
-                }
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = Spacing.md),
-                    thickness = 0.5.dp,
-                    color = colorScheme.outlineVariant.copy(alpha = 0.4f),
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    if (onAddBookmarks != null) {
-                        val favoriteTint = MaterialTheme.extendedColors.favorite
-                        SelectionActionPill(
-                            icon = Icons.Filled.Favorite,
-                            label = stringResource(Res.string.action_bookmark),
-                            accessibilityLabel = stringResource(Res.string.select_mode_add_bookmarks),
-                            enabled = hasSelection,
-                            containerColor = favoriteTint.copy(alpha = if (dark) 0.2f else 0.14f),
-                            contentColor = favoriteTint,
-                            onClick = {
-                                haptic(PixivHaptics.HapticCue.SUCCESS)
-                                onAddBookmarks()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (onEditBookmarks != null) {
-                        SelectionActionPill(
-                            icon = Icons.AutoMirrored.Filled.Label,
-                            label = stringResource(Res.string.select_mode_action_edit_tags),
-                            accessibilityLabel = stringResource(Res.string.select_mode_edit_bookmarks),
-                            enabled = hasSelection,
-                            containerColor = colorScheme.surfaceContainerHighest,
-                            contentColor = colorScheme.onSurface,
-                            onClick = {
-                                haptic(PixivHaptics.HapticCue.SELECT)
-                                onEditBookmarks()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (onRemoveBookmarks != null) {
-                        SelectionActionPill(
-                            icon = Icons.Filled.BookmarkRemove,
-                            label = stringResource(Res.string.select_mode_action_remove),
-                            accessibilityLabel = stringResource(Res.string.select_mode_remove_bookmarks),
-                            enabled = hasSelection,
-                            containerColor = colorScheme.errorContainer.copy(alpha = if (dark) 0.55f else 0.72f),
-                            contentColor = colorScheme.error,
-                            onClick = {
-                                haptic(PixivHaptics.HapticCue.SELECT)
-                                onRemoveBookmarks()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (onDownload != null) {
-                        SelectionActionPill(
-                            icon = Icons.Filled.Download,
-                            label = stringResource(Res.string.action_download),
-                            enabled = hasSelection,
-                            containerColor = colorScheme.primary,
-                            contentColor = colorScheme.onPrimary,
-                            onClick = {
-                                haptic(PixivHaptics.HapticCue.SUCCESS)
-                                onDownload()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        } else {
+        Column(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        start = Spacing.xs,
-                        end = Spacing.sm,
-                        top = Spacing.xs,
-                        bottom = Spacing.xs,
-                    ),
+                    .padding(start = Spacing.xs, end = Spacing.sm, top = Spacing.xs, bottom = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
@@ -241,36 +166,20 @@ fun SelectionBatchBar(
                         onToggleSelectAll()
                     },
                 )
-                when {
-                    onDownload != null -> SelectionActionPill(
-                        icon = Icons.Filled.Download,
-                        label = stringResource(Res.string.action_download),
-                        enabled = hasSelection,
-                        containerColor = colorScheme.primary,
-                        contentColor = colorScheme.onPrimary,
-                        horizontalPadding = Spacing.md,
-                        onClick = {
-                            haptic(PixivHaptics.HapticCue.SUCCESS)
-                            onDownload()
-                        },
-                    )
-                    onAddBookmarks != null -> {
-                        val favoriteTint = MaterialTheme.extendedColors.favorite
-                        SelectionActionPill(
-                            icon = Icons.Filled.Favorite,
-                            label = stringResource(Res.string.action_bookmark),
-                            accessibilityLabel = stringResource(Res.string.select_mode_add_bookmarks),
-                            enabled = hasSelection,
-                            containerColor = favoriteTint.copy(alpha = if (dark) 0.22f else 0.15f),
-                            contentColor = favoriteTint,
-                            horizontalPadding = Spacing.md,
-                            onClick = {
-                                haptic(PixivHaptics.HapticCue.SUCCESS)
-                                onAddBookmarks()
-                            },
-                        )
-                    }
-                }
+                if (!stacked) actions()
+            }
+            if (stacked) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = Spacing.md),
+                    thickness = 0.5.dp,
+                    color = colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    content = actions,
+                )
             }
         }
     }
@@ -306,9 +215,9 @@ private fun SelectionActionPill(
     containerColor: Color,
     contentColor: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    accessibilityLabel: String? = null,
-    horizontalPadding: Dp = Spacing.sm,
+    modifier: Modifier,
+    accessibilityLabel: String?,
+    horizontalPadding: Dp,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
