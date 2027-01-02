@@ -100,6 +100,19 @@ def check(root=ROOT, release=False):
     for host in ("illust", "novel", "reader", "user", "series"):
         if not any(s == "pixiv" and h == host for s, h, _ in entries):
             errors.append(f"Missing pixiv://{host} route")
+    # 下载页没有作品 ID，不能继承其他 host 所在过滤器的路径限制。
+    for intent in application.findall("activity/intent-filter"):
+        data = intent.findall("data")
+        if not any(e.get(ANDROID + "scheme") == "pixiv" and e.get(ANDROID + "host") == "downloads" for e in data):
+            continue
+        actions = {e.get(ANDROID + "name") for e in intent.findall("action")}
+        categories = {e.get(ANDROID + "name") for e in intent.findall("category")}
+        if ("android.intent.action.VIEW" in actions and
+                {"android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"} <= categories and
+                not any(key.startswith(ANDROID + "path") for e in data for key in e.attrib)):
+            break
+    else:
+        errors.append("Missing pixiv://downloads route without a path")
     sources = {}
     for module in re.findall(r'^include\(":(.*?)"\)', (root / "settings.gradle.kts").read_text("utf8"), re.M):
         for path in (root / module.replace(":", "/") / "src/main").rglob("*.kt"):

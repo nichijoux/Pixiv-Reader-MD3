@@ -99,6 +99,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="pixiv" android:host="account" android:path="/login" />
             </intent-filter>
+            <!-- 下载页使用无路径的 pixiv://downloads。其他内容链接需要非空路径，不能共用过滤器。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pixiv" android:host="downloads" />
+            </intent-filter>
             <!-- 内容深链：各 host 的路径 ID 由 NavGraph 按路由参数校验。 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
