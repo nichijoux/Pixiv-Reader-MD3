@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Surface
@@ -53,6 +55,8 @@ import com.pixiv.reader.core.ui.component.layout.KeepAliveTabContainer
 import com.pixiv.reader.core.ui.component.layout.AdaptiveNavScaffold
 import com.pixiv.reader.core.ui.component.layout.PagerTabs
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
+import com.pixiv.reader.core.ui.component.list.LoadMoreItem
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
@@ -84,6 +88,46 @@ class TabletRenderTest {
             node.children.forEach(::collect)
         }
         semanticsOwners.forEach { collect(it.unmergedRootSemanticsNode) }
+    }
+
+    @Test fun manualRetryDoesNotAutomaticallyRequestTheSameFooterAgain() = runBlocking(Dispatchers.Swing) {
+        val failure = mutableStateOf<String?>("offline")
+        var calls = 0
+        val scene = ImageComposeScene(360, 90, Density(1f)) {
+            PixivReaderTheme {
+                LoadMoreItem(false, { calls++; failure.value = null }, error = failure.value)
+            }
+        }
+        try {
+            repeat(3) { scene.render().close() }
+            assertEquals(0, calls)
+            val button = scene.nodesWithRole(Role.Button).single()
+            assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
+            repeat(4) { scene.render().close() }
+            assertEquals(1, calls)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun replacingTheListRestartsPrefetchAtEqualCounts() = runBlocking(Dispatchers.Swing) {
+        val state = mutableStateOf(LazyListState())
+        val seen = mutableListOf<LazyListState>()
+        val scene = ImageComposeScene(200, 100, Density(1f)) {
+            val list = state.value
+            LazyListPrefetchEffect(list, 1, true, false, null, { seen += list })
+            LazyColumn(state = list) { item { Text("1") } }
+        }
+        try {
+            repeat(4) { scene.render().close() }
+            assertEquals(listOf(state.value), seen)
+            val first = state.value
+            state.value = LazyListState()
+            repeat(4) { scene.render().close() }
+            assertEquals(listOf(first, state.value), seen)
+        } finally {
+            scene.close()
+        }
     }
 
     @Composable

@@ -2,11 +2,14 @@ package com.pixiv.reader.core.ui.state
 
 import com.pixiv.reader.core.common.config.ContentFilterConfig
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.common.model.FeedRequests
 import com.pixiv.reader.core.common.model.PageBatch
 import com.pixiv.reader.core.common.model.PageController
 import com.pixiv.reader.testing.FeedSamples
 import com.pixiv.reader.testing.FeedSamples.Row
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -178,6 +181,131 @@ class PagedStateTest {
         state.restoreSnapshot(PageBatch(listOf(7), null))
         old()
         assertEquals(listOf(7), state.items.value)
+    }
+
+    @Test
+    fun cancellingBeforeDispatchClearsOnlyItsOwnRefresh() = runTest {
+        val previous = Job()
+        val scope = CoroutineScope(coroutineContext + previous)
+        val feeds = FeedRequests<Int>()
+        val state = PageController<Int>()
+        feeds.submit(scope, 1, state, refresh = true, fetch = { error("cancelled") })
+        feeds.submit(this, 2, PageController<Int>(), refresh = true, fetch = { awaitCancellation() })
+        assertEquals(setOf(1, 2), feeds.refreshing.value)
+        previous.cancel()
+        runCurrent()
+        assertEquals(setOf(2), feeds.refreshing.value)
+        var requestedRefresh: Boolean? = null
+        feeds.submit(this, 1, state, fetch = { fakePage(listOf(1)) }, onSuccess = { requestedRefresh = it })
+        runCurrent()
+        assertEquals(false, requestedRefresh)
+        feeds.cancel(2)
+        assertTrue(feeds.refreshing.value.isEmpty())
+    }
+
+    @Test
+    fun undoPreservesOriginalOrderAcrossDeletesAndAppends() = runTest {
+        for (ranked in listOf(true, false)) {
+            val state = PageController<Int>(ranked = ranked, keyOf = { it })
+            state.first({ fakePage(listOf(1, 2, 3, 4, 5), "tail") }, { fakePage(listOf(6, 7)) })
+            val restore3 = checkNotNull(state.removeByKey(3))
+            val restore1 = checkNotNull(state.removeByKey(1))
+            val restore4 = checkNotNull(state.removeByKey(4))
+            state.removeByKeys(setOf(2))
+            state.more()
+            val restore6 = checkNotNull(state.removeByKey(6))
+            restore3()
+            restore1()
+            restore6()
+            restore4()
+            val expected = listOf(1, 3, 4, 5, 6, 7)
+            assertEquals(expected, state.items.value)
+            assertEquals(if (ranked) expected else emptyList<Int>(), state.state.value.ranks)
+        }
+    }
+
+    @Test
+    fun cachedRowsStayVisibleWithoutLettingTheOldCursorRaceTheFirstNetworkPage() = runTest {
+        val state = PageController<Int>(keyOf = { it })
+        val network = CompletableDeferred<PageBatch<Int>>()
+        val more = mutableListOf<String>()
+        val initial = launch {
+            state.first(
+                fetch = { network.await() },
+                fetchNext = { more += it; fakePage(listOf(4)) },
+                restoreSnapshot = { fakePage(listOf(1, 2), "old") },
+            )
+        }
+        runCurrent()
+        assertEquals(listOf(1, 2), state.items.value)
+        assertFalse(state.state.value.loading)
+        state.more()
+        assertTrue(more.isEmpty())
+        network.complete(fakePage(listOf(3), "new"))
+        initial.join()
+        state.more()
+        assertEquals(listOf("new"), more)
+        assertEquals(listOf(3, 4), state.items.value)
+    }
+
+    @Test
+    fun restoredHeadersUseTheSameFilterAsLiveResults() {
+        val state = PageController<Int>(accepts = { it > 0 })
+        state.restoreSnapshot(PageBatch(listOf(-2, 3), null, header = -1))
+        assertEquals(listOf(3), state.items.value)
+        assertNull(state.state.value.header)
+    }
+
+    @Test
+    fun removingABatchKeepsUnkeyedRowsRanksAndCursorWithOneScan() = runTest {
+        var reads = 0
+        val state = PageController<Int>(ranked = true, keyOf = { id -> reads++; id.takeIf { it > 0 } })
+        state.first({ fakePage(listOf(0, 1, 2, 3, 4, 0, 5), "next") }, { fakePage(listOf(2, 3, 6)) })
+        val previous = state.state.value
+        reads = 0
+        state.removeByKeys(setOf(1, 2, 4, 99))
+        assertEquals(7, reads)
+        assertEquals(listOf(0, 3, 0, 5), state.items.value)
+        assertEquals(listOf(1, 4, 6, 7), state.state.value.ranks)
+        assertEquals(listOf(0, 1, 2, 3, 4, 0, 5), previous.items)
+        state.removeByKeys(setOf(1, 4))
+        assertEquals(7, reads)
+        state.more()
+        assertEquals(listOf(0, 3, 0, 5, 2, 6), state.items.value)
+        assertEquals(listOf(1, 4, 6, 7, 8, 10), state.state.value.ranks)
+        assertFalse(state.hasMore.value)
+    }
+
+    @Test
+    fun oldUndoCannotRestoreAKeyThatReturnedOnAnotherPageAndWasRemovedAgain() = runTest {
+        for (ranked in listOf(false, true)) {
+            val state = PageController<Int>(ranked = ranked, keyOf = { it })
+            state.first({ fakePage(listOf(1, 2, 3), "next") }, { fakePage(listOf(4, 2, 3, 5)) })
+            val old2 = checkNotNull(state.removeByKey(2))
+            val old3 = checkNotNull(state.removeByKey(3))
+            state.more()
+            val newer = checkNotNull(state.removeByKey(2))
+            state.removeByKeys(setOf(3))
+            old2()
+            old3()
+            assertEquals(listOf(1, 4, 5), state.items.value)
+            newer()
+            assertEquals(listOf(1, 4, 2, 5), state.items.value)
+            if (ranked) assertEquals(listOf(1, 4, 5, 7), state.state.value.ranks)
+        }
+    }
+
+    @Test
+    fun undoCannotRestoreAnItemRemovedAgainAfterAnEarlierUndo() {
+        val state = PageController<Int>(keyOf = { it })
+        state.restoreSnapshot(PageBatch(listOf(1, 2, 3), null))
+        val first = checkNotNull(state.removeByKey(2))
+        first()
+        val second = checkNotNull(state.removeByKey(2))
+        first()
+        assertEquals(listOf(1, 3), state.items.value)
+        second()
+        assertEquals(listOf(1, 2, 3), state.items.value)
     }
 
     @Test

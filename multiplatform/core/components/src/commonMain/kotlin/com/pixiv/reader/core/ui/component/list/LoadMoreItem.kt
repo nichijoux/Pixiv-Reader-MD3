@@ -56,7 +56,7 @@ fun LoadMoreItem(
 ) {
     val loadMore by rememberUpdatedState(onLoadMore)
     var requested by remember { mutableStateOf(false) }
-    var autoPages by remember(autoContinueWhenEmpty) { mutableStateOf(0) }
+    var autoPages by remember(autoContinueWhenEmpty) { mutableIntStateOf(0) }
     var lastAutoItemCount by remember(autoContinueWhenEmpty) { mutableStateOf<Int?>(null) }
     LaunchedEffect(hasMore, isLoadingMore, error, itemCount, autoContinueWhenEmpty, autoLoad) {
         if (!autoLoad || !hasMore || isLoadingMore || error != null) return@LaunchedEffect
@@ -78,27 +78,17 @@ fun LoadMoreItem(
     ) {
         when {
             isLoadingMore -> LoadingIndicator()
-            hasMore && error != null -> {
+            hasMore && (error != null || !autoLoad || requested || autoContinueWhenEmpty) -> {
                 TextButton(
                     onClick = {
-                        autoPages = 0
-                        // 将当前条目数记为已手动触发过，避免成功返回 0 条时立即再次自动触发
-                        lastAutoItemCount = itemCount
-                        onLoadMore()
-                    },
-                ) {
-                    Text(stringResource(Res.string.load_more_failed_retry))
-                }
-            }
-            hasMore && (!autoLoad || requested || autoContinueWhenEmpty) -> {
-                TextButton(
-                    onClick = {
+                        // 预取失败时页脚可能刚出现，手动重试也要占用本次自动请求。
+                        requested = true
                         autoPages = 0
                         lastAutoItemCount = itemCount
                         onLoadMore()
                     },
                 ) {
-                    Text(stringResource(Res.string.load_more))
+                    Text(stringResource(if (error != null) Res.string.load_more_failed_retry else Res.string.load_more))
                 }
             }
         }
@@ -244,8 +234,8 @@ private fun PrefetchNextPageEffect(
     val shouldLoadMore by remember(stateKey, itemCount, headerCount, prefetchDistance) {
         derivedStateOf { shouldPrefetchNextPage(lastVisibleIndex(), itemCount, prefetchDistance, headerCount) }
     }
-    var lastTriggeredCount by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(shouldLoadMore, hasMore, isLoadingMore, error, itemCount) {
+    var lastTriggeredCount by remember(stateKey) { mutableIntStateOf(-1) }
+    LaunchedEffect(stateKey, shouldLoadMore, hasMore, isLoadingMore, error, itemCount) {
         if (itemCount < lastTriggeredCount) lastTriggeredCount = -1
         if (shouldLoadMore && hasMore && !isLoadingMore && error == null && itemCount > lastTriggeredCount) {
             lastTriggeredCount = itemCount

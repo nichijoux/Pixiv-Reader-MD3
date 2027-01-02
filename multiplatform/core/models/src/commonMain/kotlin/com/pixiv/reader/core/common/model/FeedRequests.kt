@@ -33,31 +33,34 @@ class FeedRequests<K> {
         onFailure: suspend (Throwable) -> Unit = {},
         onSuccess: (Boolean) -> Unit = {},
     ) {
-        if (pending[key]?.isActive == true) {
-            if (refresh) pulling.value += key
-            return
+        pending[key]?.let {
+            if (it.isActive) {
+                if (refresh) pulling.value += key
+                return
+            }
+            cancel(key)
         }
         if (!page.needsInitialLoad(refresh || force) && !(force && page.state.value.appending)) return
         if (refresh) pulling.value += key
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                val result = page.first(
-                    { fetch(null) }, { fetch(it) }, preserve = true, showRefreshError = showRefreshError,
-                    restoreSnapshot = restore, saveSnapshot = save,
-                )
-                ensureActive()
-                if (pending[key] !== coroutineContext.job) return@launch
-                val userRefresh = key in pulling.value
-                result.onSuccess { onSuccess(userRefresh) }.onFailure { if (userRefresh) onFailure(it) }
-            } finally {
-                if (pending[key] === coroutineContext.job) {
-                    pending.remove(key)
-                    pulling.value -= key
-                }
-            }
+            val result = page.first(
+                { fetch(null) }, { fetch(it) }, preserve = true, showRefreshError = showRefreshError,
+                restoreSnapshot = restore, saveSnapshot = save,
+            )
+            ensureActive()
+            if (pending[key] !== coroutineContext.job) return@launch
+            val userRefresh = key in pulling.value
+            result.onSuccess { onSuccess(userRefresh) }.onFailure { if (userRefresh) onFailure(it) }
         }
         pending[key] = job
         job.start()
+        // 首次调度前取消时不会进入协程体。旧请求结束不能清除替代它的新请求。
+        job.invokeOnCompletion {
+            if (pending[key] === job) {
+                pending.remove(key)
+                pulling.value -= key
+            }
+        }
     }
 }
 

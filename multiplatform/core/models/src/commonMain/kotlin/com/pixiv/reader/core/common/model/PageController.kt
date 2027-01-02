@@ -61,7 +61,10 @@ class PageController<T>(
     val isStale = state.selectState { it.stale }
     private var page by mutable::value
     private var generation = 0L
-    private var contentGeneration = 0L
+    // 下一页可能再次带回同一个键。每次单项删除只允许本次的撤销回调恢复它。
+    private var removals: MutableMap<Any, Any>? = null
+    // 连续删除后下标会移动。榜单已有原始名次，普通列表仅在首次可撤销删除时记录顺序。
+    private var order: MutableList<Int>? = null
     private var known = mutableSetOf<Any>()
     private var visited = mutableSetOf<String>()
     private var next: (suspend (String) -> PageBatch<T>)? = null
@@ -77,8 +80,9 @@ class PageController<T>(
 
     fun reset() {
         generation++
-        contentGeneration++
+        removals = null
         pendingSave?.cancel()
+        order = null
         known.clear()
         visited.clear()
         next = null
@@ -99,8 +103,10 @@ class PageController<T>(
     private fun restore(batch: PageBatch<T>, fetchNext: (suspend (String) -> PageBatch<T>)?) {
         val window = PageWindow(keyOf = keyOf, accepts = accepts, rankOffset = if (ranked) 0 else null)
         window.append(batch.rows, batch.cursor)
-        replace(window, fetchNext, batch.header, stale = window.items.isNotEmpty(), restoring = true)
+        replace(window, fetchNext, batch.visibleHeader(), stale = window.items.isNotEmpty(), restoring = true)
     }
+
+    private fun PageBatch<T>.visibleHeader() = header?.takeIf { accepts?.invoke(it) != false }
 
     suspend fun first(
         fetch: suspend () -> PageBatch<T>,
@@ -160,7 +166,9 @@ class PageController<T>(
         try {
             val (window, header) = read(request, { fetch(url) }, fetch, url) ?: return
             visited.addAll(window.consumed)
+            removals?.keys?.removeAll(window.keys)
             known.addAll(window.keys)
+            order?.let { slots -> for (i in window.items.indices) slots.add(page.rawCount + i) }
             page = page.copy(
                 items = if (window.items.isEmpty()) page.items else page.items + window.items,
                 ranks = if (ranked) page.ranks + window.ranks else emptyList(),
@@ -191,7 +199,7 @@ class PageController<T>(
         while (true) {
             currentCoroutineContext().ensureActive()
             if (request != generation) return null
-            if (header == null) header = response.header?.takeIf { accepts?.invoke(it) != false }
+            if (header == null) header = response.visibleHeader()
             if (!window.append(response.rows, response.cursor)) return window to header
             response = fetchNext(requireNotNull(window.cursor))
         }
@@ -204,13 +212,15 @@ class PageController<T>(
         stale: Boolean = false,
         restoring: Boolean = false,
     ) {
-        contentGeneration++
+        removals = null
+        order = null
         visited = window.consumed
         known = window.keys
         next = fetchNext
         page = PageSnapshot(
             window.items, window.cursor, header, window.ranks, window.rawCount,
-            hasPage = true, stale = stale, refreshing = restoring && page.refreshing,
+            hasPage = true, stale = stale,
+            refreshing = restoring && (page.refreshing || page.loading && window.items.isNotEmpty()),
             loading = restoring && page.loading && window.items.isEmpty(),
         )
     }
@@ -222,25 +232,51 @@ class PageController<T>(
         if (index >= 0) page = page.copy(items = page.items.toMutableList().apply { set(index, item) })
     }
 
+    private fun positions() = if (ranked) page.ranks.toMutableList() else order ?: MutableList(page.items.size) { it }
+
+    private fun publish(items: List<T>, positions: MutableList<Int>?) {
+        if (!ranked) order = positions
+        page = page.copy(items = items, ranks = if (ranked) positions.orEmpty() else emptyList())
+    }
+
+    /** 批次只发布一次，后续页仍按原始行数计算名次。 */
+    fun removeByKeys(keys: Set<Any>) {
+        val select = keyOf ?: return
+        if (keys.none(known::contains)) return
+        val items = ArrayList<T>(page.items.size)
+        val retained = if (ranked || order != null) ArrayList<Int>(page.items.size) else null
+        page.items.forEachIndexed { index, item ->
+            val key = select(item)
+            if (key == null || key !in keys) {
+                items.add(item)
+                retained?.add((order ?: page.ranks)[index])
+            }
+        }
+        known.removeAll(keys)
+        publish(items, retained)
+    }
+
     /** 撤销跟随内容代次。追加和失败的静默刷新不作废撤销，整表替换和换查询才作废。 */
     fun removeByKey(key: Any): (() -> Unit)? {
         val select = keyOf ?: return null
         val index = page.items.indexOfFirst { select(it) == key }
         if (index < 0) return null
         val removed = page.items[index]
-        val rank = page.ranks.getOrNull(index)
-        val version = contentGeneration
+        val slots = positions()
+        val position = slots.removeAt(index)
+        val token = Any()
+        val pending = removals ?: mutableMapOf<Any, Any>().also { removals = it }
+        pending[key] = token
         known.remove(key)
-        page = page.copy(
-            items = page.items.toMutableList().apply { removeAt(index) },
-            ranks = if (rank == null) page.ranks else page.ranks.toMutableList().apply { removeAt(index) },
-        )
+        publish(page.items.toMutableList().apply { removeAt(index) }, slots)
         return restore@{
-            if (version != contentGeneration || !known.add(key)) return@restore
-            page = page.copy(
-                items = page.items.toMutableList().apply { add(index.coerceAtMost(size), removed) },
-                ranks = if (rank == null) page.ranks else page.ranks.toMutableList().apply { add(index.coerceAtMost(size), rank) },
-            )
+            if (removals?.get(key) !== token) return@restore
+            removals?.remove(key)
+            if (!known.add(key)) return@restore
+            val current = positions()
+            val insertAt = current.binarySearch(position).inv()
+            current.add(insertAt, position)
+            publish(page.items.toMutableList().apply { add(insertAt, removed) }, current)
         }
     }
 }
