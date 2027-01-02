@@ -1,5 +1,9 @@
 package com.pixiv.reader.core.common.download
 
+import com.pixiv.reader.core.common.format.renderIllustAuthorFolder
+import com.pixiv.reader.core.common.format.renderIllustFileBaseName
+import com.pixiv.reader.core.common.format.renderNovelFileName
+import com.pixiv.reader.core.common.format.sanitizeFileName
 import com.pixiv.reader.core.database.entity.DownloadStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,6 +48,92 @@ class DownloadTargetTest {
         for (name in listOf(".", "..", "../image", "a\\b", "c:photo", " ", "/")) {
             assertFailsWith<IllegalArgumentException> { publicationName(name) }
         }
+    }
+
+    @Test fun templateFieldsInsideTitlesAndAuthorsStayLiteral() {
+        val pattern = "{title}-{author}-{id}-{date}-{favcount}-{unknown}"
+        val expected = "{author}-{id}-{date}-41-2026-01-31-30-{unknown}"
+        assertEquals(expected, renderNovelFileName(
+            pattern, "{author}-{id}", "{date}", 41, null, "2026-01-31T14:00:00", 30,
+        ))
+        assertEquals("${expected}_p2", renderIllustFileBaseName(
+            pattern, "{author}-{id}", "{date}", 88, 41, 1, 2, "2026-01-31T14:00:00", 30,
+        ))
+        assertEquals("{page}_41_p2", renderIllustFileBaseName("", "{page}", null, null, 41, 1, 2))
+        assertEquals("}{41}{露{favcount}", renderNovelFileName("}{{id}}{露{title}", "{favcount}", null, 41, null))
+        assertEquals("{series}_{author_id}_{page}", renderIllustFileBaseName(
+            "{series}_{title}_{author}", "{author_id}", "{page}", 88, 41, 0, 1,
+        ))
+        assertEquals("{favcount}_41", renderNovelFileName(
+            "{author}", "", null, 41, "{favcount}", favoriteCount = 9, fallbackTemplate = "{series}_{id}",
+        ))
+    }
+
+    @Test fun templatesAndFoldersReplaceControlCharactersButRejectUnsafePublicationPaths() {
+        assertEquals("甲_乙_丙_7", renderIllustAuthorFolder("甲\u0000乙\u0080丙", 7))
+        assertEquals("甲_乙_丙", sanitizeFileName("甲\u001f乙\u007f丙"))
+        for (separator in "\\/:*?\"<>|") {
+            assertEquals("甲_乙", sanitizeFileName("甲${separator}乙"))
+            assertFailsWith<IllegalArgumentException> { publicationName("甲${separator}乙") }
+        }
+    }
+
+    @Test fun aNameLimitDoesNotCutAnExtensionHanCharacterInHalf() {
+        val prefix = "文".repeat(79)
+        assertEquals(prefix, sanitizeFileName(prefix + "𠮷"))
+        assertEquals(prefix.take(47) + "_11", renderIllustAuthorFolder(prefix.take(47) + "𠮷", 11))
+        assertEquals(prefix.take(73) + "_41_p1", renderIllustFileBaseName(
+            "{title}", prefix.take(73) + "𠮷" + prefix, null, null, 41, 0, 3,
+        ))
+        assertEquals(prefix.take(76) + "_p1", renderIllustFileBaseName(
+            "{title}", prefix.take(76) + "𠮷", null, null, 41, 0, 3,
+        ))
+        assertEquals(prefix.take(78) + "𠮷", sanitizeFileName(prefix.take(78) + "𠮷尾"))
+    }
+
+    @Test fun animationIdAndSuffixFitOnTheVeryFirstAttemptAndAfterCollisions() {
+        val title = "聚".repeat(75) + "𠮷" + "集".repeat(3)
+        val name = "${title}_${Long.MAX_VALUE}.gif"
+        val retries = mutableListOf<String>()
+        publishAvailable(name) { retries += it; it.takeIf { retries.size == 3 } }
+        for ((index, candidate) in retries.withIndex()) {
+            val suffix = if (index == 0) "" else " ($index)"
+            assertEquals(publicationName(name, index), candidate)
+            assertTrue(candidate.encodeToByteArray().size <= 255)
+            assertTrue(candidate.endsWith("_${Long.MAX_VALUE}$suffix.gif"))
+            assertTrue(title.startsWith(candidate.substringBefore('_')))
+        }
+        assertEquals(3, retries.size)
+        assertEquals("_COM1  .zip", publicationName("COM1  .zip"))
+        assertEquals("COM10.gif", publicationName("COM10.gif"))
+    }
+
+    @Test fun collisionSuffixFitsAlongsideUtf8StemAndPreservesTheExtension() {
+        val id = Long.MAX_VALUE
+        val end = "_${id}_9998.epub"
+        val ascii = "a".repeat(80)
+        assertEquals(ascii + end, publicationName("$ascii.epub", 9999, id))
+        for (title in listOf("文".repeat(80), "字".repeat(74) + "𠮷" + "文".repeat(4))) {
+            val name = publicationName("$title.epub", 9999, id)
+            assertTrue(name.endsWith(end))
+            assertTrue(name.encodeToByteArray().size <= 255)
+            val stem = name.removeSuffix(end)
+            assertTrue(stem.isNotEmpty() && title.startsWith(stem))
+            assertFalse(stem.last().isHighSurrogate())
+        }
+        assertEquals("unknown", renderIllustAuthorFolder(" . . ", null))
+        assertEquals("田".repeat(47), renderIllustAuthorFolder("田".repeat(47) + ".尾", null))
+    }
+
+    @Test fun eachCollisionKeepsTheSameBaseAndOnlyChangesTheLastSuffix() {
+        val attempts = mutableListOf<String>()
+        val selected = publishAvailable("nUL.集\u0000中.txt. ", 41) {
+            attempts += it
+            it.takeIf { attempts.size == 3 }
+        }
+        assertEquals(listOf("_nUL.集_中.txt", "_nUL.集_中_41.txt", "_nUL.集_中_41_1.txt"), attempts)
+        assertEquals(attempts.last(), selected)
+        assertFailsWith<IllegalArgumentException> { publishAvailable("../x") { error("非法路径不能尝试写入") } }
     }
 
     @Test fun hostStatesShareDecisionsButUnknownStatesNeverGrantRights() {

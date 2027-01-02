@@ -48,7 +48,7 @@ internal class NovelExportStorage(
         if (!cleanupReplacedMediaStoreEntry(existingOwnPath, localPath) { oldPath ->
                 context.contentResolver.delete(oldPath.toUri(), null, null)
             }) {
-            Log.w(TAG, "清理旧 MediaStore 导出失败 oldPath=$existingOwnPath newPath=$localPath")
+            Log.w(TAG, "清理旧 MediaStore 导出失败")
         }
         runCatching {
             if (existingOwnPath != null && existingOwnPath != localPath) {
@@ -62,7 +62,7 @@ internal class NovelExportStorage(
                     if (old.parentFile == exportDir.canonicalFile && old != File(localPath).canonicalFile) old.delete()
                 }
             }
-        }.onFailure { Log.w(TAG, "清理旧小说导出失败", it) }
+        }.onFailure { Log.w(TAG, "清理旧小说导出失败 ${it.javaClass.simpleName}") }
     }
 
     suspend fun writeExportFile(
@@ -124,7 +124,6 @@ internal class NovelExportStorage(
                 writePrivateExport(exportDir, fileName, novelId, { record(it.path) }, active = active, write = write).path
             }
         }
-        Log.d(TAG, "writeExportFile 目标=SAF树 dirUri=$dirUri")
         val tree = try {
             DocumentFile.fromTreeUri(context, dirUri.toUri())
         } catch (e: SecurityException) {
@@ -159,7 +158,6 @@ internal class NovelExportStorage(
             runCatching { doc.delete() }
             throw e
         }
-        Log.d(TAG, "writeExportFile SAF写入完成 uri=${doc.uri}")
         return doc.uri.toString()
     }
 

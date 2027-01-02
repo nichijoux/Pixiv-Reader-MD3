@@ -2,12 +2,62 @@ package com.pixiv.reader.core.common.format
 
 import com.pixiv.reader.core.datastore.SettingsSnapshot
 
-private val invalidFileNameChars = Regex("""[\\/:*?"<>|\r\n]""")
+// 模板可以清洗，发布时遇到路径字符必须直接拒绝，避免悄悄改变目的地。
+internal fun String.cleanFileCharacters(rejectInvalid: Boolean = false): String {
+    var cleaned: StringBuilder? = null
+    for (index in indices) {
+        when (val char = this[index]) {
+            '\\', '/', ':', '*', '?', '"', '<', '>', '|' -> require(!rejectInvalid)
+            else -> if (!char.isISOControl()) continue
+        }
+        if (cleaned == null) cleaned = StringBuilder(this)
+        cleaned[index] = '_'
+    }
+    return cleaned?.toString() ?: this
+}
+
+internal fun String.filePrefix(limit: Int): String =
+    take(if (length > limit && getOrNull(limit - 1)?.isHighSurrogate() == true) limit - 1 else limit)
+
+// 只展开模板本身的字段，作者、标题等值可能包含同名花括号。
+internal fun String.expandFileName(
+    title: String, author: String?, id: Long, date: String?, favorites: Int?,
+    series: String? = null, page: String? = null, authorId: Long? = null,
+): String {
+    if ('{' !in this) return this
+    val template = this
+    var start = -1
+    var copied = 0
+    return buildString(minOf(80, template.length) + minOf(80, title.length)) {
+        for (index in template.indices) {
+            val char = template[index]
+            if (char == '{') start = index
+            if (char != '}' || start < 0) continue
+            val from = start
+            append(template, copied, from)
+            fun field(key: String) = key.length == index + 1 - from && template.startsWith(key, from)
+            when {
+                field(NovelFileNameTemplate.TITLE) -> append(title)
+                field(NovelFileNameTemplate.AUTHOR) -> append(author.orEmpty())
+                field(NovelFileNameTemplate.ID) -> append(id)
+                field(NovelFileNameTemplate.DATE) -> if (date != null) append(date, 0, minOf(10, date.length))
+                field(NovelFileNameTemplate.FAV_COUNT) -> if (favorites != null) append(favorites)
+                page == null && field(NovelFileNameTemplate.SERIES) -> append(series.orEmpty())
+                page != null && field(IllustFileNameTemplate.PAGE) -> append(page)
+                page != null && field(IllustFileNameTemplate.AUTHOR_ID) -> if (authorId != null && authorId > 0) append(authorId)
+                else -> append(template, from, index + 1)
+            }
+            copied = index + 1
+            start = -1
+        }
+        append(template, copied, template.length)
+    }
+}
 
 fun sanitizeFileName(name: String): String =
-    name.replace(invalidFileNameChars, "_")
+    name.cleanFileCharacters()
         .trim { it.isWhitespace() || it == '.' }
-        .take(80)
+        .filePrefix(80)
         .trimEnd { it.isWhitespace() || it == '.' }
         .ifBlank { "novel" }
 
@@ -25,21 +75,8 @@ fun renderNovelFileName(
     favoriteCount: Int? = null,
     fallbackTemplate: String = NovelFileNameTemplate.DEFAULT_SINGLE,
 ): String {
-    val series = seriesTitle.orEmpty()
-    fun render(tpl: String): String = tpl
-        .replace(NovelFileNameTemplate.TITLE, title)
-        .replace(NovelFileNameTemplate.AUTHOR, author.orEmpty())
-        .replace(NovelFileNameTemplate.ID, id.toString())
-        .replace(NovelFileNameTemplate.SERIES, series)
-        .replace(NovelFileNameTemplate.DATE, publishDate?.take(10).orEmpty())
-        .replace(NovelFileNameTemplate.FAV_COUNT, favoriteCount?.toString().orEmpty())
-
-    val rendered = render(template)
-    return if (rendered.isBlank()) {
-        sanitizeFileName(render(fallbackTemplate))
-    } else {
-        sanitizeFileName(rendered)
-    }
+    fun render(tpl: String) = tpl.expandFileName(title, author, id, publishDate, favoriteCount, series = seriesTitle)
+    return sanitizeFileName(render(template).ifBlank { render(fallbackTemplate) })
 }
 
 fun SettingsSnapshot.renderNovelExportName(

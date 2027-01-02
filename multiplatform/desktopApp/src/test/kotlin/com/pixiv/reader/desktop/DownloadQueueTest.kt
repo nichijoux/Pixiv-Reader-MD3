@@ -1149,6 +1149,33 @@ class DownloadQueueTest {
         }
     }
 
+    @Test fun existingAuthorDirectoryIsRecheckedAfterEachPublication() = withSavedFiles { store, jobs ->
+        val output = folder.newFolder("output").toPath().toRealPath()
+        store.save(Preferences(outputFolder = output.toString(), authorFolders = true))
+        val author = Files.createDirectory(output.resolve("artist_37"))
+        val first = jobs.saved()
+        assertEquals(author, Path.of(first.files.single()).parent)
+        val original = Files.move(author, output.resolve("renamed"))
+        Files.writeString(author, "keep")
+        val next = work.copy(id = 42)
+        jobs.enqueue(next, "original")
+        val failed = withTimeout(5000) {
+            jobs.entries.first { rows -> rows.any { it.key.id == next.id && it.state == "failed" } }
+                .single { it.key.id == next.id }
+        }
+        assertEquals("keep", Files.readString(author))
+        assertTrue(failed.files.isEmpty())
+        Files.delete(author)
+        Files.move(original, author)
+        jobs.retry(failed.key, failed)
+        val done = withTimeout(5000) {
+            jobs.entries.first { rows -> rows.any { it.key.id == next.id && it.state == "done" } }
+        }
+        assertEquals(listOf(next.id, work.id), done.map { it.key.id })
+        assertEquals(author, Path.of(done.first().files.single()).parent)
+        assertEquals("12345678", Files.readString(Path.of(first.files.single())))
+    }
+
     @Test fun checkedDeletionSurvivesRestartAndProtectsBothAccounts() {
         withSavedFiles { store, jobs ->
             val row = jobs.saved(work.copy(pageCount = 3, originals = listOf("a.jpg", "b.jpg", "c.jpg")))

@@ -32,14 +32,12 @@ fun imageMimeTypeForExtension(extension: String): String = when (extension.lower
     else -> "image/jpeg"
 }
 
-private val ILLEGAL_FILENAME_CHARS = Regex("""[\\/:*?"<>|\r\n]""")
-
 private fun String.sanitizeFileSegment(): String =
-    replace(ILLEGAL_FILENAME_CHARS, "_").replace("..", "_").trim().trim('.')
+    cleanFileCharacters().replace("..", "_").trim { it.isWhitespace() || it == '.' }
 
 /** 清洗插画按画师分目录的子目录名，防止重名冲突与路径穿越。 */
 fun renderIllustAuthorFolder(authorName: String?, authorId: Long?): String {
-    val safeName = authorName?.sanitizeFileSegment()?.take(48).orEmpty()
+    val safeName = authorName?.sanitizeFileSegment()?.filePrefix(48).orEmpty().trimEnd { it.isWhitespace() || it == '.' }
     val validId = authorId?.takeIf { it > 0L }
     return when {
         safeName.isNotEmpty() && validId != null -> "${safeName}_$validId"
@@ -66,29 +64,21 @@ fun renderIllustFileBaseName(
     fallbackTemplate: String = IllustFileNameTemplate.DEFAULT,
 ): String {
     val pageLabel = (pageIndex + 1).toString()
-    val authorIdLabel = authorId?.takeIf { it > 0L }?.toString().orEmpty()
-    fun render(tpl: String): String = tpl
-        .replace(IllustFileNameTemplate.TITLE, title)
-        .replace(IllustFileNameTemplate.AUTHOR, author.orEmpty())
-        .replace(IllustFileNameTemplate.AUTHOR_ID, authorIdLabel)
-        .replace(IllustFileNameTemplate.ID, id.toString())
-        .replace(IllustFileNameTemplate.PAGE, pageLabel)
-        .replace(IllustFileNameTemplate.DATE, publishDate?.take(10).orEmpty())
-        .replace(IllustFileNameTemplate.FAV_COUNT, favoriteCount?.toString().orEmpty())
+    fun render(tpl: String) = tpl.expandFileName(
+        title, author, id, publishDate, favoriteCount, page = pageLabel, authorId = authorId,
+    )
 
-    val raw = render(template)
-    val usedTemplate = if (raw.isBlank()) fallbackTemplate else template
-    val base = if (raw.isBlank()) render(fallbackTemplate) else raw
+    val raw = render(template).takeUnless { it.isBlank() }
+    val usedTemplate = if (raw == null) fallbackTemplate else template
+    val base = raw ?: render(fallbackTemplate)
     val needsPageSuffix = pageCount > 1 && !usedTemplate.contains(IllustFileNameTemplate.PAGE)
     val sanitized = base.sanitizeFileSegment().ifBlank { "pixiv_$id" }
     return if (sanitized.length > 80) {
         val uniqueSuffix = "_$id" + if (pageCount > 1) "_p$pageLabel" else ""
-        sanitized.removeSuffix(uniqueSuffix)
-            .take((80 - uniqueSuffix.length).coerceAtLeast(0))
-            .trimEnd('_', '.', ' ') + uniqueSuffix
+        sanitized.filePrefix(80 - uniqueSuffix.length).trimEnd('_', '.', ' ') + uniqueSuffix
     } else if (needsPageSuffix) {
         val suffix = "_p$pageLabel"
-        sanitized.take((80 - suffix.length).coerceAtLeast(1)) + suffix
+        sanitized.filePrefix(80 - suffix.length) + suffix
     } else {
         sanitized
     }
@@ -107,15 +97,7 @@ fun renderIllustFileName(
     extension: String = "jpg",
 ): String {
     val base = renderIllustFileBaseName(
-        template = template,
-        title = title,
-        author = author,
-        authorId = authorId,
-        id = id,
-        pageIndex = pageIndex,
-        pageCount = pageCount,
-        publishDate = publishDate,
-        favoriteCount = favoriteCount,
+        template, title, author, authorId, id, pageIndex, pageCount, publishDate, favoriteCount,
     )
     val safeExt = extension.lowercase().ifBlank { "jpg" }
     return "$base.$safeExt"

@@ -37,6 +37,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 
@@ -335,8 +336,8 @@ class DesktopQueue(
     private fun present(row: Download) {
         syncProgress(row)
         rows.update { others ->
-            if (others.none { it.key == row.key }) listOf(row) + others
-            else others.map { if (it.key == row.key) row else it }
+            val index = others.indexOfFirst { it.key == row.key }
+            if (index < 0) listOf(row) + others else others.toMutableList().apply { set(index, row) }
         }
     }
 
@@ -414,16 +415,22 @@ class DesktopQueue(
         }
     }
 
+    // 重复下载到同一目录时避免为已存在的目录触发异常，仍逐次核对真实路径。
+    private fun Path.ensureDirectory(): Path {
+        if (!Files.isDirectory(this, NOFOLLOW_LINKS)) Files.createDirectories(this)
+        return toRealPath()
+    }
+
     private fun outputDirectory(work: Work): Path {
         val prefs = library.preferences.value
         val folder = if (prefs.outputFolder.isBlank()) defaultOutput else Path.of(prefs.outputFolder)
-        val root = Files.createDirectories(folder).toRealPath()
+        val root = folder.ensureDirectory()
         if (work.isNovel) return root
         val directory = prefs.settings.imageDownload
             .authorFolder(work.creator.name, work.creator.id) ?: return root
         val target = root.resolve(publicationName(directory))
         require(!Files.isSymbolicLink(target) && target.normalize().parent == root)
-        return Files.createDirectories(target).toRealPath().also { require(it.parent == root) }
+        return target.ensureDirectory().also { require(it.parent == root) }
     }
 
     private suspend fun export(
