@@ -569,6 +569,41 @@ p { text-indent: 2em; }"""
     }
 
     @Test
+    fun formattingLargeChaptersChecksCancellationDuringMerge() {
+        val paragraphs = List(1_000) { NovelBlock.Paragraph("文字") }
+        val cancelled = kotlinx.coroutines.CancellationException("cancel")
+        var checks = 0
+        val error = runCatching {
+            formatChapters(listOf(sampleNovel() to NovelDocument(paragraphs, ""))) {
+                if (++checks == 3) throw cancelled
+            }
+        }.exceptionOrNull()
+        assertSame(cancelled, error)
+        assertEquals(3, checks)
+    }
+
+    @Test
+    fun fullWidthExclamationEndsAHardWrappedParagraph() {
+        val text = "前文".repeat(512)
+        val blocks = List(512) { NovelBlock.Paragraph("前文") } + listOf(
+            NovelBlock.Paragraph("！"),
+            NovelBlock.Paragraph("　　下一段。"),
+            NovelBlock.Heading("第五卷 远方", 3),
+            NovelBlock.Paragraph("第六章 归途"),
+            NovelBlock.Image("cover"),
+            NovelBlock.Quote("尾声"),
+        )
+        val raw = NovelDocument(blocks, "")
+        val formatted = formatChapters(listOf(sampleNovel() to raw)).single().second
+        assertEquals("　　$text！\n　　下一段。\n第1卷 远方\n第1章 归途\n尾声", formatted.fullText)
+        assertEquals(3, (formatted.blocks[2] as NovelBlock.Heading).level)
+        assertEquals(2, (formatted.blocks[3] as NovelBlock.Heading).level)
+        assertEquals(NovelBlock.Image("cover"), formatted.blocks[4])
+        assertEquals(formatted.textLength - 2, formatted.blocks.last().startChar)
+        assertEquals(formatted.textLength, formatted.blocks.last().endChar)
+    }
+
+    @Test
     fun `formatChapters 卷章连续重排`() {
         val chapters = listOf(
             sampleNovel(1L, "第一章") to document(

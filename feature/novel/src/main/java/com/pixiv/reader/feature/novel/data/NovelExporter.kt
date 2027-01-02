@@ -115,8 +115,9 @@ class NovelExporter @Inject constructor(
                 val ext = format.extension
                 val mime = exportMime(format)
                 val fileName = fileName(coverNovel, seriesTitle, scopeKey, ext)
-                val book = formatChapters(chapters).exportBook(seriesTitle)
                 val job = currentCoroutineContext()
+                val active = { ensureDownloadActive(job) }
+                val book = formatChapters(chapters, active).exportBook(seriesTitle)
                 val resources = ExportResources(
                     pixivRepository.media,
                     css = {
@@ -127,7 +128,6 @@ class NovelExporter @Inject constructor(
                     scratch = File(cache, ".epub-image.part"),
                     cover = coverNovel.image_urls?.medium ?: coverNovel.image_urls?.square_medium,
                 )
-                val active = { ensureDownloadActive(job) }
                 stageExport(File(cache, ".$ext.part"), active, write = { output ->
                     book.writeDocument(ext, output, resources, active) { images, target, check ->
                         val prefs = userPreferences.readerSettings.first()

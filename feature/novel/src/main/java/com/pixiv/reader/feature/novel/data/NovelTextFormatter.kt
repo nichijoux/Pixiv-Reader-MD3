@@ -3,63 +3,46 @@ package com.pixiv.reader.feature.novel.data
 import com.pixiv.reader.core.novel.export.CHAPTER_NUM_REGEX
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
-import com.pixiv.reader.core.novel.model.buildFullText
-import com.pixiv.reader.core.novel.model.assignCharRanges
 import com.pixiv.reader.core.novel.parser.NovelParser
 import com.pixiv.reader.core.novel.util.ChineseScriptConverter
 
 /** 段末不在本集合内时视为硬换行，与下一行合并。 */
-private val PARAGRAPH_ENDS = """’－。.!!?？"”～~）)…】」—』=-·．※》""".toSet()
+private const val PARAGRAPH_ENDS = """’－。.!！?？"”～~）)…】」—』=-·．※》"""
 
 /** 按系列连续重排卷章号、合并硬换行并统一为简体中文标点和正文。 */
 internal fun formatChapters(
     chapters: List<Pair<com.pixiv.api.model.Novel, NovelDocument>>,
+    checkActive: () -> Unit = {},
 ): List<Pair<com.pixiv.api.model.Novel, NovelDocument>> {
     var volumeNum = 1
     var chapterNum = 1
-    return chapters.map { (novel, document) ->
-        val (formatted, newVol, newCh) = formatNovelDocument(document, volumeNum, chapterNum)
-        volumeNum = newVol
-        chapterNum = newCh
-        novel to formatted
+    val title = CHAPTER_NUM_REGEX.toPattern().matcher("")
+    fun renumber(text: String): String? {
+        if (!title.reset(text).matches()) return null
+        val prefix = if (title.group(1).orEmpty().endsWith("卷")) {
+            chapterNum = 1
+            "第${volumeNum++}卷"
+        } else "第${chapterNum++}章"
+        return "$prefix ${title.group(2).orEmpty().trim()}".trimEnd()
     }
+    return chapters.map { (novel, document) -> novel to formatNovelDocument(document, checkActive, ::renumber) }
 }
 
 private fun formatNovelDocument(
-    document: NovelDocument,
-    volumeNum: Int,
-    chapterNum: Int,
-): Triple<NovelDocument, Int, Int> {
-    var vol = volumeNum
-    var ch = chapterNum
+    document: NovelDocument, checkActive: () -> Unit, renumber: (String) -> String?,
+): NovelDocument {
     val newBlocks = mutableListOf<NovelBlock>()
-    var line = ""
+    val line = StringBuilder()
 
-    fun flush() {
-        if (line.isNotBlank()) {
-            newBlocks.add(
-                NovelBlock.Paragraph(NovelParser.PARAGRAPH_INDENT + formatText(line))
-            )
-            line = ""
-        }
+    fun flush(tail: String = "") {
+        val text = if (line.isEmpty()) tail else line.append(tail).toString()
+        if (text.isEmpty()) return
+        newBlocks.add(NovelBlock.Paragraph(NovelParser.PARAGRAPH_INDENT + formatText(text)))
+        line.clear()
     }
 
-    fun renumberTitle(prefix: String, rest: String): String? = when {
-        prefix.endsWith("卷") -> {
-            val t = "第${vol}卷 $rest".trim()
-            vol++
-            ch = 1
-            t
-        }
-
-        else -> {
-            val t = "第${ch}章 $rest".trim()
-            ch++
-            t
-        }
-    }
-
-    for (block in document.blocks) {
+    for ((index, block) in document.blocks.withIndex()) {
+        if (index % 128 == 0) checkActive()
         when (block) {
             is NovelBlock.Image, is NovelBlock.Separator -> {
                 flush()
@@ -71,59 +54,43 @@ private fun formatNovelDocument(
                 newBlocks.add(NovelBlock.Quote(formatText(block.text)))
             }
 
-            is NovelBlock.Heading -> {
-                flush()
-                val text = block.text.trim()
-                val m = CHAPTER_NUM_REGEX.matchEntire(text)
-                val formatted = if (m != null) {
-                    renumberTitle(m.groupValues[1], m.groupValues[2].trim()) ?: text
-                } else {
-                    text
-                }
-                newBlocks.add(NovelBlock.Heading(formatText(formatted), block.level))
-            }
-
-            is NovelBlock.Paragraph -> {
-                val text = stripIndent(block.text).trim()
-                val m = CHAPTER_NUM_REGEX.matchEntire(text)
-                if (m != null) {
+            is NovelBlock.Heading, is NovelBlock.Paragraph -> {
+                val text = block.text.orEmpty().trim()
+                val title = renumber(text)
+                if (block is NovelBlock.Heading || title != null) {
                     flush()
-                    val renumbered = renumberTitle(m.groupValues[1], m.groupValues[2].trim()) ?: text
-                    newBlocks.add(NovelBlock.Heading(formatText(renumbered), 2))
-                } else if (text.isNotBlank()) {
-                    line += text
-                    if (line.lastOrNull() in PARAGRAPH_ENDS) flush()
+                    newBlocks.add(NovelBlock.Heading(formatText(title ?: text), (block as? NovelBlock.Heading)?.level ?: 2))
+                } else if (text.isNotEmpty()) {
+                    if (text.last() in PARAGRAPH_ENDS) flush(text) else line.append(text)
                 }
-                // 空段落不输出且不中断跨行合并
             }
         }
     }
+    checkActive()
     flush()
 
-    return Triple(NovelDocument(assignCharRanges(newBlocks), buildFullText(newBlocks)), vol, ch)
+    return NovelDocument.fromBlocks(newBlocks)
 }
-
-private fun stripIndent(text: String): String = text.removePrefix(NovelParser.PARAGRAPH_INDENT)
 
 private val ellipsis = Regex("""\.{2,}|·{2,}|。{3,}""")
 
 private fun formatText(s: String): String {
     var t = ChineseScriptConverter.toSimplified(s)
-        .replace(",", "，")
-        .replace(":", "：")
-        .replace("(", "（")
-        .replace(")", "）")
-        .replace("!", "！")
+        .replace(',', '，')
+        .replace(':', '：')
+        .replace('(', '（')
+        .replace(')', '）')
+        .replace('!', '！')
         .replace("：　　", "：")
         .replace("：  ", "：")
-        .replace("♥", "❤️")
-        .replace("♡", "❤️")
-        .replace("~", "～")
+        .replace('♥', '❤')
+        .replace('♡', '❤')
+        .replace('~', '～')
         .replace("屁穴", "菊穴")
         .replace("后穴", "菊穴")
         .replace("前穴", "蜜穴")
-        .replace("?", "？")
+        .replace('?', '？')
         .trim()
-    t = t.replace(ellipsis, "……")
+    if (".." in t || "··" in t || "。。。" in t) t = t.replace(ellipsis, "……")
     return t.replace("……。", "……").replace("\uFE0F", "")
 }
