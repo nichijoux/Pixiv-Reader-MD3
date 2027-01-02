@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -42,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import com.pixiv.reader.core.common.config.ViewerOrientation
@@ -51,11 +48,11 @@ import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.PillSelectSectionHeader
+import com.pixiv.reader.core.ui.component.input.SelectableMenuItem
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.ImageActionBar
 import com.pixiv.reader.core.ui.component.layout.OfflineImageActions
 import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
@@ -126,7 +123,6 @@ fun BoxScope.ViewerChrome(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { onDismissMenu() },
-                    // 全 App 统一浮层：高圆角 + 抬高一层容器色
                     shape = AppShapes.large,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
@@ -141,7 +137,6 @@ fun BoxScope.ViewerChrome(
                             },
                             onClick = { onDismissMenu(); onBookmark() },
                         )
-                        // 收藏设置：公开/私密 + 标签（弹层保存）
                         DropdownMenuItem(
                             text = { Text(stringResource(Res.string.bookmark_edit_title)) },
                             leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null) },
@@ -164,130 +159,34 @@ fun BoxScope.ViewerChrome(
                         )
                         PillSelectSectionHeader(stringResource(Res.string.viewer_menu_orientation_section))
                         VIEWER_ORIENTATION_OPTIONS.forEach { opt ->
-                            val selected = orientation == opt.mode
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = opt.icon,
-                                        contentDescription = null,
-                                        tint = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(Sizes.s18),
-                                    )
-                                },
-                                text = {
-                                    Text(
-                                        text = stringResource(opt.labelRes),
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                },
-                                trailingIcon = if (selected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(Sizes.s18),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    onDismissMenu()
-                                    onOrientation(opt.mode)
-                                },
-                            )
+                            SelectableMenuItem(stringResource(opt.labelRes), orientation == opt.mode, opt.icon) {
+                                onDismissMenu()
+                                onOrientation(opt.mode)
+                            }
                         }
-                        if (pageCount > 1) {
+                        val tapSupported = orientation != ViewerOrientation.SEAMLESS
+                        if (pageCount > 1 && (onVolumeKeyPaging != null || tapSupported)) {
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                 modifier = Modifier.padding(vertical = Spacing.xs),
                             )
-                            if (onVolumeKeyPaging != null) DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = null,
-                                        tint = if (volumeKeyPaging) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(Sizes.s18),
-                                    )
-                                },
-                                text = {
-                                    Text(
-                                        text = stringResource(Res.string.viewer_menu_volume_key_paging),
-                                        fontWeight = if (volumeKeyPaging) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (volumeKeyPaging) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                },
-                                trailingIcon = if (volumeKeyPaging) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(Sizes.s18),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
+                            if (onVolumeKeyPaging != null) {
+                                SelectableMenuItem(
+                                    stringResource(Res.string.viewer_menu_volume_key_paging),
+                                    volumeKeyPaging, Icons.AutoMirrored.Filled.VolumeUp,
+                                ) {
                                     onDismissMenu()
                                     onVolumeKeyPaging(!volumeKeyPaging)
-                                },
-                            )
-                            if (orientation != ViewerOrientation.SEAMLESS) {
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Filled.TouchApp,
-                                            contentDescription = null,
-                                            tint = if (tapPaging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(Sizes.s18),
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = stringResource(Res.string.viewer_menu_tap_paging),
-                                            fontWeight = if (tapPaging) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (tapPaging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    },
-                                    trailingIcon = if (tapPaging) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(Sizes.s18),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        haptic(PixivHaptics.HapticCue.TOGGLE)
-                                        onDismissMenu()
-                                        onTapPaging(!tapPaging)
-                                    },
-                                )
+                                }
+                            }
+                            if (tapSupported) {
+                                SelectableMenuItem(
+                                    stringResource(Res.string.viewer_menu_tap_paging), tapPaging, Icons.Filled.TouchApp,
+                                ) {
+                                    haptic(PixivHaptics.HapticCue.TOGGLE)
+                                    onDismissMenu()
+                                    onTapPaging(!tapPaging)
+                                }
                             }
                         }
                     }

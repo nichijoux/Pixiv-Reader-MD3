@@ -18,15 +18,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +48,7 @@ import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.PillSegmentedRow
+import com.pixiv.reader.core.ui.component.input.SelectableMenuItem
 import com.pixiv.reader.core.ui.component.input.SettingsCardItem
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -305,18 +303,34 @@ fun <T> MeSegmentedRow(
     )
 }
 
-/**
- * 菜单必须包在行尾值区的 Box 内：DropdownMenu 锚定最近父布局的 top-start，
- * 包在整行 Box 里会从左缘弹出而不是右对齐。
- */
 @Composable
 internal fun <T> MeDropdownRow(
     icon: ImageVector,
     title: String,
-    currentValue: String,
+    currentValue: T,
     options: List<Pair<T, UiStringId>>,
     accent: Color = Color.Unspecified,
     subtitle: String? = null,
+    onSelect: (T) -> Unit,
+) {
+    val current = options.firstOrNull { it.first == currentValue } ?: options.firstOrNull() ?: return
+    MeChoiceRow(
+        icon, title, current, options, accent, subtitle,
+        label = { stringResource(it.second) },
+        onSelect = { onSelect(it.first) },
+    )
+}
+
+// 菜单锚定行尾值区，选择状态按选项值判断，避免不同选项翻译相同时同时打勾。
+@Composable
+internal fun <T> MeChoiceRow(
+    icon: ImageVector,
+    title: String,
+    currentValue: T,
+    options: List<T>,
+    accent: Color,
+    subtitle: String? = null,
+    label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -328,47 +342,19 @@ internal fun <T> MeDropdownRow(
         accent = accent,
         trailing = {
             Box {
-                MeValueTrailing(currentValue)
+                MeValueTrailing(label(currentValue))
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
-                    // 全 App 浮层统一口径：高圆角 + 抬高一层容器色
                     shape = AppShapes.large,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    options.forEach { (value, labelRes) ->
-                        val label = stringResource(labelRes)
-                        val isSelected = label == currentValue
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = label,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                            },
-                            trailingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(Sizes.s18),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                haptic(PixivHaptics.HapticCue.SELECT)
-                                onSelect(value)
-                                expanded = false
-                            },
-                        )
+                    options.forEach { value ->
+                        SelectableMenuItem(label(value), value == currentValue) {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onSelect(value)
+                            expanded = false
+                        }
                     }
                 }
             }

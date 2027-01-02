@@ -48,11 +48,7 @@ internal fun MeBrowseSection(settings: SettingsSnapshot, editor: SettingsEditor,
                 icon = Icons.Filled.ScreenRotation,
                 title = stringResource(Res.string.me_viewer_orientation),
                 selected = settings.orientation,
-                options = listOf(
-                    ViewerOrientation.HORIZONTAL to Res.string.me_viewer_orientation_horizontal,
-                    ViewerOrientation.VERTICAL to Res.string.me_viewer_orientation_vertical,
-                    ViewerOrientation.SEAMLESS to Res.string.me_viewer_orientation_seamless,
-                ),
+                options = ORIENTATIONS,
                 accent = SettingAccentBlue,
                 onSelect = { editor.save(SettingsChange(viewerOrientation = it.value)) },
             )
@@ -148,17 +144,11 @@ internal fun MeBrowseSection(settings: SettingsSnapshot, editor: SettingsEditor,
             accent = SettingAccentGreen,
         )
         MeGroupCard {
-            val sortOptions = listOf(
-                FollowSortMode.FOLLOW_TIME to Res.string.me_follow_sort_follow_time,
-                FollowSortMode.NAME_ASC to Res.string.me_follow_sort_name_asc,
-                FollowSortMode.NAME_DESC to Res.string.me_follow_sort_name_desc,
-                FollowSortMode.LATEST_WORK to Res.string.me_follow_sort_latest_work,
-            )
             MeDropdownRow(
                 icon = Icons.AutoMirrored.Filled.Sort,
                 title = stringResource(Res.string.me_follow_sort),
-                currentValue = stringResource(sortOptions.first { it.first == settings.followSort }.second),
-                options = sortOptions,
+                currentValue = settings.followSort,
+                options = SORT_OPTIONS,
                 accent = SettingAccentTeal,
                 onSelect = { editor.save(SettingsChange(followSortMode = it.value)) },
             )
@@ -190,21 +180,25 @@ internal fun MeBrowseSection(settings: SettingsSnapshot, editor: SettingsEditor,
     }
 }
 
-@Composable
-fun viewerOrientationLabel(orientation: ViewerOrientation): String = stringResource(
-    when (orientation) {
+private val ORIENTATIONS = ViewerOrientation.entries.map { orientation ->
+    orientation to when (orientation) {
         ViewerOrientation.HORIZONTAL -> Res.string.me_viewer_orientation_horizontal
         ViewerOrientation.VERTICAL -> Res.string.me_viewer_orientation_vertical
         ViewerOrientation.SEAMLESS -> Res.string.me_viewer_orientation_seamless
-    },
-)
+    }
+}
 
 @Composable
-fun followSortModeLabel(mode: FollowSortMode): String = stringResource(
-    when (mode) {
+fun viewerOrientationLabel(orientation: ViewerOrientation): String = stringResource(ORIENTATIONS[orientation.ordinal].second)
+
+private val SORT_OPTIONS = FollowSortMode.entries.map { mode ->
+    mode to when (mode) {
         FollowSortMode.FOLLOW_TIME -> Res.string.me_follow_sort_follow_time
         FollowSortMode.NAME_ASC -> Res.string.me_follow_sort_name_asc
         FollowSortMode.NAME_DESC -> Res.string.me_follow_sort_name_desc
         FollowSortMode.LATEST_WORK -> Res.string.me_follow_sort_latest_work
-    },
-)
+    }
+}
+
+@Composable
+fun followSortModeLabel(mode: FollowSortMode): String = stringResource(SORT_OPTIONS[mode.ordinal].second)

@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -160,15 +162,30 @@ fun PillSelectMenuItem(
     accent: Color = SettingAccentBlue,
 ) {
     val haptic = rememberHapticCue()
+    SelectableMenuItem(text, selected, leadingIcon, resolveAccent(accent), singleLine = true) {
+        haptic(PixivHaptics.HapticCue.SELECT)
+        onClick()
+    }
+}
+
+@Composable
+fun SelectableMenuItem(
+    text: String,
+    selected: Boolean,
+    leadingIcon: ImageVector? = null,
+    selectedColor: Color = MaterialTheme.colorScheme.primary,
+    singleLine: Boolean = false,
+    onClick: () -> Unit,
+) {
     val colorScheme = MaterialTheme.colorScheme
-    val resolvedAccent = resolveAccent(accent)
     DropdownMenuItem(
+        modifier = Modifier.semantics { this.selected = selected },
         leadingIcon = leadingIcon?.let { icon ->
             {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) resolvedAccent else colorScheme.onSurfaceVariant,
+                    tint = if (selected) selectedColor else colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(Sizes.s18),
                 )
             }
@@ -177,9 +194,9 @@ fun PillSelectMenuItem(
             Text(
                 text = text,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) resolvedAccent else colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                color = if (selected) selectedColor else colorScheme.onSurface,
+                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
             )
         },
         trailingIcon = if (selected) {
@@ -187,16 +204,13 @@ fun PillSelectMenuItem(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    tint = resolvedAccent,
+                    tint = selectedColor,
                     modifier = Modifier.size(Sizes.s18),
                 )
             }
         } else {
             null
         },
-        onClick = {
-            haptic(PixivHaptics.HapticCue.SELECT)
-            onClick()
-        },
+        onClick = onClick,
     )
 }

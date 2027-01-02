@@ -46,17 +46,11 @@ fun MeDesktopWallpaperSection(
                 accent = SettingAccentBlue,
             )
             MeGroupCard {
-                val widgetSourceOptions = listOf(
-                    WidgetSource.DAILY_RANKING to Res.string.me_widget_source_daily,
-                    WidgetSource.RECOMMENDED to Res.string.me_widget_source_recommended,
-                    WidgetSource.FOLLOW_NEW to Res.string.me_widget_source_follow,
-                    WidgetSource.MY_BOOKMARKS to Res.string.me_bookmarks_title,
-                )
                 MeDropdownRow(
                     icon = Icons.Filled.Widgets,
                     title = stringResource(Res.string.me_widget_source),
-                    currentValue = stringResource(widgetSourceOptions.first { it.first == settings.widgetSource }.second),
-                    options = widgetSourceOptions,
+                    currentValue = settings.widgetSource,
+                    options = WIDGET_SOURCE_OPTIONS,
                     accent = SettingAccentBlue,
                     onSelect = { editor.save(SettingsChange(widgetSource = it.value)) },
                 )
@@ -99,7 +93,7 @@ fun MeDesktopWallpaperSection(
                 MeDropdownRow(
                     icon = Icons.Filled.Image,
                     title = stringResource(Res.string.me_auto_wallpaper_source),
-                    currentValue = stringResource(wallpaperSourceOptions.first { it.first == settings.wallpaperSource }.second),
+                    currentValue = settings.wallpaperSource,
                     options = wallpaperSourceOptions,
                     accent = SettingAccentGreen,
                     onSelect = { editor.save(SettingsChange(autoWallpaperSource = it.value)) },
@@ -122,11 +116,7 @@ fun MeDesktopWallpaperSection(
                     icon = Icons.Filled.Schedule,
                     title = stringResource(Res.string.me_auto_wallpaper_interval),
                     selected = settings.wallpaperInterval,
-                    options = listOf(
-                        AutoWallpaperInterval.HOURS_6 to Res.string.me_auto_wallpaper_interval_6h,
-                        AutoWallpaperInterval.HOURS_12 to Res.string.me_auto_wallpaper_interval_12h,
-                        AutoWallpaperInterval.HOURS_24 to Res.string.me_auto_wallpaper_interval_24h,
-                    ),
+                    options = WALLPAPER_INTERVALS,
                     accent = SettingAccentTeal,
                     onSelect = { editor.save(SettingsChange(autoWallpaperInterval = it.value)) },
                 )
@@ -151,21 +141,25 @@ fun MeDesktopWallpaperSection(
     }
 }
 
-@Composable
-fun widgetSourceLabel(source: WidgetSource): String = stringResource(
-    when (source) {
+private val WIDGET_SOURCE_OPTIONS = WidgetSource.entries.map { source ->
+    source to when (source) {
         WidgetSource.DAILY_RANKING -> Res.string.me_widget_source_daily
         WidgetSource.RECOMMENDED -> Res.string.me_widget_source_recommended
         WidgetSource.FOLLOW_NEW -> Res.string.me_widget_source_follow
         WidgetSource.MY_BOOKMARKS -> Res.string.me_bookmarks_title
-    },
-)
+    }
+}
 
 @Composable
-fun autoWallpaperIntervalLabel(interval: AutoWallpaperInterval): String = stringResource(
-    when (interval) {
+fun widgetSourceLabel(source: WidgetSource): String = stringResource(WIDGET_SOURCE_OPTIONS[source.ordinal].second)
+
+private val WALLPAPER_INTERVALS = AutoWallpaperInterval.entries.map { interval ->
+    interval to when (interval) {
         AutoWallpaperInterval.HOURS_6 -> Res.string.me_auto_wallpaper_interval_6h
         AutoWallpaperInterval.HOURS_12 -> Res.string.me_auto_wallpaper_interval_12h
         AutoWallpaperInterval.HOURS_24 -> Res.string.me_auto_wallpaper_interval_24h
-    },
-)
+    }
+}
+
+@Composable
+fun autoWallpaperIntervalLabel(interval: AutoWallpaperInterval): String = stringResource(WALLPAPER_INTERVALS[interval.ordinal].second)

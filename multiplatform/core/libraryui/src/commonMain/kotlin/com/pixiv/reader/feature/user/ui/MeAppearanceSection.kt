@@ -81,16 +81,11 @@ fun MeAppearanceSection(
                 trailing = { MeArrowTrailing() },
                 onClick = onOpenAppearanceSetup,
             )
-            val themeModes = listOf(
-                ThemeMode.FOLLOW_SYSTEM to Res.string.me_follow_system,
-                ThemeMode.LIGHT to Res.string.me_theme_light,
-                ThemeMode.DARK to Res.string.me_theme_dark,
-            )
             MeSegmentedRow(
                 icon = Icons.Filled.Palette,
                 title = stringResource(Res.string.me_theme_mode),
                 selected = themeMode,
-                options = themeModes,
+                options = THEME_MODES,
                 accent = SettingAccentViolet,
                 onSelect = onSetThemeMode,
             )
@@ -211,7 +206,7 @@ fun MeAppearanceSection(
             MeDropdownRow(
                 icon = Icons.Filled.Translate,
                 title = stringResource(Res.string.me_language),
-                currentValue = appearanceLanguageLabel(appLanguage),
+                currentValue = appLanguage,
                 options = LANG_OPTIONS,
                 accent = SettingAccentTeal,
                 onSelect = { value ->
@@ -244,11 +239,13 @@ private val LANG_OPTIONS = listOf(
 fun appearanceLanguageLabel(value: String): String =
     stringResource(LANG_OPTIONS.firstOrNull { it.first == value }?.second ?: Res.string.me_follow_system)
 
-@Composable
-fun themeModeLabel(mode: ThemeMode): String = stringResource(
-    when (mode) {
+private val THEME_MODES = ThemeMode.entries.map { mode ->
+    mode to when (mode) {
         ThemeMode.FOLLOW_SYSTEM -> Res.string.me_follow_system
         ThemeMode.LIGHT -> Res.string.me_theme_light
         ThemeMode.DARK -> Res.string.me_theme_dark
-    },
-)
+    }
+}
+
+@Composable
+fun themeModeLabel(mode: ThemeMode): String = stringResource(THEME_MODES[mode.ordinal].second)

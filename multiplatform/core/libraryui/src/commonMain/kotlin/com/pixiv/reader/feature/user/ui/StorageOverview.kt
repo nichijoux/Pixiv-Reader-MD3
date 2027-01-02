@@ -162,7 +162,7 @@ fun StorageOverview(
             icon = Icons.Filled.Storage,
             title = stringResource(Res.string.me_cache_limit),
             subtitle = stringResource(Res.string.me_cache_limit_desc),
-            currentValue = stringResource(cacheLimitOptions.first { it.first == imageCacheLimit }.second),
+            currentValue = imageCacheLimit,
             options = cacheLimitOptions,
             accent = SettingAccentBlue,
             onSelect = onSetImageCacheLimit,

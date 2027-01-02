@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
+import com.pixiv.reader.core.common.config.ViewerOrientation
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
 import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.ui.component.card.seriesInfo
@@ -69,6 +70,7 @@ import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.feature.novel.ui.NovelDetailLayout
 import com.pixiv.reader.feature.novel.ui.NovelDetailSkeleton
+import com.pixiv.reader.feature.viewer.ViewerChrome
 import com.pixiv.reader.feature.viewer.ViewerFrame
 import com.pixiv.reader.feature.viewer.rememberViewerPull
 import com.pixiv.reader.shared.Preferences
@@ -309,6 +311,49 @@ class TabletRenderTest {
             repeat(50) { sample() }
             assertTrue(List(15) { sample() }.distinct().size > 2)
             assertEquals(1, mounts)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun viewerMenuExposesSelectionAndRunsEachActionOnce() = runBlocking(Dispatchers.Swing) {
+        val calls = mutableListOf<String>()
+        val orientation = mutableStateOf(ViewerOrientation.HORIZONTAL)
+        val volume = mutableStateOf(true)
+        val scene = ImageComposeScene(600, 700, Density(1f)) {
+            PixivReaderTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ViewerChrome(
+                        illustId = 1L, title = "1", currentIndex = 0, pageCount = 2,
+                        showBars = true, menuExpanded = true, scrubberExpanded = false,
+                        isBookmarked = false, isOriginal = false, isGif = false, orientation = orientation.value,
+                        tapPaging = false, volumeKeyPaging = true, remoteActions = false, canWallpaper = false,
+                        onBack = {}, onOpenMenu = {}, onDismissMenu = { calls += "close" },
+                        onToggleScrubber = {}, onBookmark = {}, onEditBookmark = {}, onDownloadCurrent = {},
+                        onWallpaper = {}, onOriginal = {}, onJumpToPage = {}, preview = {}, menuExtras = {},
+                        onOrientation = { orientation.value = it; calls += it.name },
+                        onTapPaging = { calls += "tap $it" },
+                        onVolumeKeyPaging = if (volume.value) ({ calls += "volume $it" }) else null,
+                    )
+                }
+            }
+        }
+        fun choices(): List<SemanticsNode> = buildList {
+            fun collect(node: SemanticsNode) {
+                if (node.config.getOrNull(SemanticsProperties.Selected) != null) add(node)
+                node.children.forEach(::collect)
+            }
+            scene.semanticsOwners.forEach { collect(it.unmergedRootSemanticsNode) }
+        }
+        try {
+            repeat(5) { scene.render().close() }
+            val items = choices()
+            assertEquals(listOf(true, false, false, true, false), items.map { it.config[SemanticsProperties.Selected] })
+            for (index in listOf(3, 4, 2)) assertTrue(items[index].config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(listOf("close", "volume false", "close", "tap true", "close", "SEAMLESS"), calls)
+            volume.value = false
+            repeat(4) { scene.render().close() }
+            assertEquals(listOf(false, false, true), choices().map { it.config[SemanticsProperties.Selected] })
         } finally {
             scene.close()
         }
