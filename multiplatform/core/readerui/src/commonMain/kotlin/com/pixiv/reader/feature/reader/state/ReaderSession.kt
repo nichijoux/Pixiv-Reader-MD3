@@ -7,6 +7,7 @@ import com.pixiv.reader.shared.Kind
 import com.pixiv.reader.shared.Creator
 import com.pixiv.reader.core.common.config.FeedFilter
 import com.pixiv.reader.core.common.config.ReaderEdit
+import com.pixiv.reader.core.common.model.selectState
 import com.pixiv.reader.core.network.novel.ChapterDirectory
 import com.pixiv.reader.core.network.translate.TranslationClient
 import com.pixiv.reader.core.novel.model.NovelDocument
@@ -81,8 +82,8 @@ class ReaderSession<T : Any>(
     private val _display = MutableStateFlow<NovelDocument?>(null)
     val display = _display.asStateFlow()
 
-    private val _toc = MutableStateFlow<List<ReaderTocItem>>(emptyList())
-    val toc = _toc.asStateFlow()
+    private val directoryState = MutableStateFlow(emptyList<ReaderTocItem>() to -1)
+    val toc = directoryState.selectState { it.first }
     private val _tocLoading = MutableStateFlow(false)
     val tocLoading = _tocLoading.asStateFlow()
     private val _watched = MutableStateFlow<Boolean?>(null)
@@ -98,9 +99,10 @@ class ReaderSession<T : Any>(
     private val _markerJump = MutableStateFlow<Int?>(null)
     val markerJump = _markerJump.asStateFlow()
     val progress = ReaderProgress()
-    val tocIndex = combine(toc, progress.visibleOffset) { entries, offset ->
-        if (entries.firstOrNull()?.novelId == -1L) entries.headingIndexAt(offset)
-        else entries.indexOfFirst { it.novelId == novelId }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val tocIndex = directoryState.flatMapLatest { (entries, index) ->
+        if (entries.firstOrNull()?.novelId == -1L) progress.visibleOffset.map { entries.headingIndexAt(it) }
+        else flowOf(index)
     }.stateIn(scope, SharingStarted.Eagerly, -1)
 
     val search = ReaderSearchSession(scope) { book?.document }
@@ -133,11 +135,14 @@ class ReaderSession<T : Any>(
             combine(state, prefs.map { it.chineseConvert }.distinctUntilChanged()) { value, mode ->
                 (value as? ReaderLoadState.Ready)?.book?.document to mode
             }.collectLatest { (document, mode) ->
-                _display.value = document ?: return@collectLatest
-                if (mode in 1..2) {
-                    _display.value = withContext(Dispatchers.Default) {
-                        converter.convert(document, mode) { ensureActive() }
+                _display.value = document
+                if (document != null && mode in 1..2) {
+                    // 转换失败仍显示原文，继续监听后续切换。取消则随旧模式一起结束。
+                    val converted = readerResult {
+                        withContext(Dispatchers.Default) { converter.convert(document, mode) { ensureActive() } }
                     }
+                    currentCoroutineContext().ensureActive()
+                    if (account()) converted.onSuccess { _display.value = it }.onFailure(onFailure)
                 }
             }
         }
@@ -219,13 +224,21 @@ class ReaderSession<T : Any>(
         }
     }
 
+    // 只有卷章列表变更才查找当前分册。目录高亮、预取和进度保存共用同一份索引。
+    private fun setDirectory(entries: List<ReaderTocItem>): Int {
+        val index = if (entries.firstOrNull()?.novelId == -1L) -1 else entries.indexOfFirst { it.novelId == novelId }
+        directoryState.value = entries to index
+        return index
+    }
+
     private suspend fun buildDirectory(content: Book) {
         if (!visible(content)) return
         val headings = content.document.documentHeadings()
         val series = content.seriesId?.takeIf { !offline && it > 0L }
         if (series == null) {
-            _toc.value = if (offline || headings.isNotEmpty() || singleChapter == null) headings else
-                listOf(ReaderTocItem(content.title.ifBlank { singleChapter }, novelId))
+            val entries = if (offline || headings.isNotEmpty() || singleChapter == null) headings
+                else listOf(ReaderTocItem(content.title.ifBlank { singleChapter }, novelId))
+            setDirectory(entries)
             return
         }
         _tocLoading.value = true
@@ -233,14 +246,19 @@ class ReaderSession<T : Any>(
             val chapters = directory(series)
             filters.map { it.withoutNovelLanguage() }.distinctUntilChanged().collectLatest { rules ->
                 if (!current()) return@collectLatest
-                val visible = chapters.load { rules }
+                _tocLoading.value = true
+                val result = readerResult { chapters.load { rules } }
                 currentCoroutineContext().ensureActive()
+                _tocLoading.value = false
                 if (!current()) return@collectLatest
+                val visible = result.getOrElse {
+                    setDirectory(headings)
+                    onFailure(it)
+                    return@collectLatest
+                }
                 visible.watched?.let { watched(series, it) }
                 val entries = visible.chapters.map(chapter)
-                _toc.value = entries.ifEmpty { headings }
-                _tocLoading.value = false
-                val index = entries.indexOfFirst { it.novelId == novelId }
+                val index = setDirectory(entries.ifEmpty { headings })
                 coroutineScope {
                     for (step in listOf(-1, 1)) {
                         val id = entries.adjacentChapter(index, step, pageEdge = true)?.novelId ?: continue
@@ -253,7 +271,7 @@ class ReaderSession<T : Any>(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (current()) _toc.value = headings
+            if (current()) setDirectory(headings)
             onFailure(e)
         } finally {
             _tocLoading.value = false
@@ -320,7 +338,7 @@ class ReaderSession<T : Any>(
     }
 
     private fun snapshot(content: Book): suspend () -> Unit {
-        val order = if (content.seriesId != null) toc.value.indexOfFirst { it.novelId == novelId } + 1 else 0
+        val order = if (content.seriesId != null) directoryState.value.second + 1 else 0
         return stage(
             ReadingPlace(novelId, content.sourceKey, progress.offset, content.title, progress.percentage.value,
                 content.cover, content.seriesId ?: 0, order),

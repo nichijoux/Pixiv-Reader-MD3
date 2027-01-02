@@ -6,6 +6,8 @@ import com.pixiv.reader.core.common.config.ReaderEdit
 import com.pixiv.reader.core.common.config.ReaderThemeMode
 import com.pixiv.reader.core.common.config.ReaderTypography
 import com.pixiv.reader.core.common.config.FeedFilter
+import com.pixiv.reader.core.network.novel.ChapterDirectory
+import com.pixiv.reader.core.network.novel.SeriesContents
 import com.pixiv.reader.core.network.translate.TranslationClient
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.feature.reader.ui.handleBoundaryKey
@@ -21,7 +23,11 @@ import kotlinx.coroutines.flow.flowOf
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -105,10 +111,64 @@ class ReadingSessionTest {
         }
     }
 
+    @Test fun failedSeriesLookupCanRecoverOnFilterChangeAndKeepChapterOrder() = runTest {
+        val rules = MutableStateFlow(FeedFilter())
+        val document = NovelDocument.fromBlocks(listOf(
+            NovelBlock.Heading("题"), NovelBlock.Heading("节"), NovelBlock.Paragraph("海".repeat(500)),
+        ))
+        val book = Book("潮", "Sora", document, seriesId = 9)
+        val orders = mutableListOf<Int>()
+        val errors = mutableListOf<String?>()
+        var requests = 0
+        val session = ReaderSession(
+            parent = this, novelId = 71, offline = false, current = { true }, read = { book },
+            directory = { id ->
+                ChapterDirectory<Long>({ it }, { filter, chapter -> chapter !in filter.blockedUsers }) {
+                    if (++requests == 1) error("offline")
+                    SeriesContents(listOf(60L, 70L, 71L, 72L), filtered = false)
+                }.apply { reset(id) }
+            },
+            chapter = { ReaderTocItem(it.toString(), it) }, filters = rules, restore = { null },
+            stage = { place, _ -> { orders += place.chapterOrder } }, writeScope = this,
+            marker = ReaderMarkerSync(this) { error("未标记") }, lookupMarker = { null }, markResult = {},
+            translator = translator, converter = ReaderDocumentConverter { original, _, _ -> original },
+            preferences = flowOf(ReaderPrefsState()), persist = {}, onFailure = { errors += it.message },
+        )
+        try {
+            session.load()
+            advanceUntilIdle()
+            assertEquals("offline", errors.single())
+            assertEquals(listOf("题", "节"), session.toc.value.map { it.title })
+            assertEquals(0, session.tocIndex.value)
+            session.reportPosition(2, false, true)
+            runCurrent()
+            assertEquals(1, session.tocIndex.value)
+            assertTrue(orders.isEmpty())
+            assertFalse(session.tocLoading.value)
+            rules.value = FeedFilter(blockedUsers = setOf(60L))
+            advanceUntilIdle()
+            assertEquals(listOf(70L, 71L, 72L), session.toc.value.map { it.novelId })
+            assertEquals(1, session.tocIndex.value)
+            session.reportPosition(100, false, false)
+            advanceUntilIdle()
+            rules.value = FeedFilter()
+            advanceUntilIdle()
+            assertEquals(2, session.tocIndex.value)
+            session.reportPosition(200, false, false)
+            advanceUntilIdle()
+            assertEquals(listOf(2, 3), orders)
+            assertEquals(2, requests)
+        } finally {
+            session.close()
+        }
+    }
+
     private fun TestScope.sessionWithDelayedMarker(
         writes: MutableList<Int?>,
         settings: MutableStateFlow<ReaderPrefsState> = MutableStateFlow(ReaderPrefsState()),
         persist: (ReaderEdit) -> Unit = {},
+        converter: ReaderDocumentConverter = ReaderDocumentConverter { original, _, _ -> original },
+        failure: (Throwable) -> Unit = {},
         connected: () -> Boolean,
     ): ReaderSession<Unit> {
         val work = Work(71, Kind.NOVEL, "潮", Creator(37, "Sora"), pageCount = 10)
@@ -121,9 +181,32 @@ class ReadingSessionTest {
             filters = flowOf(FeedFilter()), restore = { null }, stage = { _, _ -> {} }, writeScope = this,
             marker = ReaderMarkerSync(this) { writes.add(it) },
             lookupMarker = { delay(100); 4 }, markResult = { error("未编辑") },
-            translator = translator, converter = ReaderDocumentConverter { original, _, _ -> original },
+            translator = translator, converter = converter, onFailure = failure,
             preferences = settings, persist = persist,
         )
+    }
+
+    @Test fun aFailedConversionKeepsTheOriginalAndCanRetryWithoutReopening() = runTest {
+        val settings = MutableStateFlow(ReaderPrefsState(chineseConvert = 1))
+        val failed = CompletableDeferred<Throwable>()
+        val converted = "陆".repeat(1000)
+        val session = sessionWithDelayedMarker(mutableListOf(), settings, converter = ReaderDocumentConverter { source, mode, _ ->
+            if (mode == 1) error("dictionary")
+            source.copy(blocks = listOf(NovelBlock.Paragraph(converted, 0, converted.length)))
+        }, failure = { failed.complete(it) }) { true }
+        try {
+            session.load()
+            val problem = withContext(Dispatchers.Default) { withTimeout(5_000) { failed.await() } }
+            assertEquals("dictionary", problem.message)
+            assertEquals(session.book?.document, session.display.value)
+            settings.value = settings.value.copy(chineseConvert = 2)
+            val result = withContext(Dispatchers.Default) {
+                withTimeout(5_000) { session.display.first { it?.blocks?.single()?.text == converted } }
+            }
+            assertEquals("海".repeat(1000), result?.fullText)
+        } finally {
+            session.close()
+        }
     }
 
     @Test fun slidersPreviewEveryValueAndSaveOnceOnFinishOrExit() = runTest {
