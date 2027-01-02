@@ -12,8 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.pixiv.reader.core.common.config.localeFor
 import com.pixiv.reader.core.common.format.formatCount
 import com.pixiv.reader.core.ui.component.image.PixivImage
@@ -31,11 +33,9 @@ private fun Context.drawableUri(@DrawableRes resId: Int): String =
 object AndroidAppearance : AppearanceHost {
     @Composable
     override fun window(): AppearanceWindow {
-        val configuration = LocalConfiguration.current
+        val size = LocalWindowInfo.current.containerSize
         return AppearanceWindow.measure(
-            configuration.screenWidthDp,
-            configuration.screenHeightDp,
-            landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            size.width, size.height, LocalDensity.current.density,
             dynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
         )
     }

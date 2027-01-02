@@ -25,6 +25,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.app.TabletSceneData
@@ -1169,11 +1170,13 @@ class WindowFlowTest {
         }
         var declined = false
         val consent = DesktopConsent(root)
+        val saveGate = CompletableDeferred<Unit>()
         val failingOnce = object : FirstRunConsent by consent {
             var first = true
             override suspend fun accept() {
                 if (!first) consent.accept() else {
                     first = false
+                    saveGate.await()
                     throw java.io.IOException("fixture")
                 }
             }
@@ -1209,9 +1212,17 @@ class WindowFlowTest {
             assertTrue(back.back())
             assertTrue(declined)
             assertFalse(DesktopConsent(root).accepted.value)
+            assertEquals(ToggleableState.Off, scene.clickableCheckbox().config.getOrNull(SemanticsProperties.ToggleableState))
             scene.click("我已阅读并了解上述内容及相关风险")
             scene.preview()
+            assertEquals(ToggleableState.On, scene.clickableCheckbox().config.getOrNull(SemanticsProperties.ToggleableState))
             scene.click("同意并继续")
+            scene.preview()
+            assertFalse(failingOnce.first)
+            declined = false
+            assertTrue(back.back())
+            assertFalse(declined)
+            saveGate.complete(Unit)
             scene.preview()
             assertFalse(consent.accepted.value)
             scene.assertVisible("保存确认状态失败，请重试")
@@ -1723,6 +1734,13 @@ class WindowFlowTest {
         scene.preview()
     }
 
+    private fun ImageComposeScene.clickableCheckbox(): SemanticsNode {
+        fun checkbox(node: SemanticsNode): SemanticsNode? =
+            if (node.config.getOrNull(SemanticsProperties.Role) == Role.Checkbox && SemanticsActions.OnClick in node.config) node
+            else node.children.firstNotNullOfOrNull(::checkbox)
+        return semanticsOwners.firstNotNullOf { checkbox(it.unmergedRootSemanticsNode) }
+    }
+
     private suspend fun checkDownloadRemoval(
         scene: ImageComposeScene, entries: MutableStateFlow<List<Download>>, removals: List<Pair<Download, Boolean>>,
     ) {
@@ -1731,10 +1749,7 @@ class WindowFlowTest {
         scene.click("删除")
         scene.preview()
         scene.assertVisible(option)
-        fun checkbox(node: SemanticsNode): SemanticsNode? =
-            if (node.config.getOrNull(SemanticsProperties.Role) == Role.Checkbox && SemanticsActions.OnClick in node.config) node
-            else node.children.firstNotNullOfOrNull(::checkbox)
-        val bounds = scene.semanticsOwners.firstNotNullOf { checkbox(it.unmergedRootSemanticsNode) }.boundsInRoot
+        val bounds = scene.clickableCheckbox().boundsInRoot
         suspend fun hover(point: Offset) = with(scene) {
             sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
             preview()

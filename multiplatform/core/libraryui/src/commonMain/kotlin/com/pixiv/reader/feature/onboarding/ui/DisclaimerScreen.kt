@@ -2,8 +2,7 @@ package com.pixiv.reader.feature.onboarding.ui
 
 import com.pixiv.reader.shared.design.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,20 +24,14 @@ import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,12 +42,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
-import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -131,7 +120,6 @@ private val DISCLAIMER_SECTIONS = listOf(
  * - [DisclaimerMode.REQUIRED] 用于冷启动门控，勾选已知晓后方可同意继续，返回键等同拒绝；
  * - [DisclaimerMode.READ_ONLY] 用于「我的 → 关于与更新」随时查阅。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DisclaimerScreen(
     mode: DisclaimerMode,
@@ -146,9 +134,7 @@ fun DisclaimerScreen(
     var acknowledged by rememberSaveable { mutableStateOf(false) }
 
     if (mode == DisclaimerMode.REQUIRED) {
-        BackHandler(enabled = !saving) {
-            onDecline()
-        }
+        BackHandler { if (!saving) onDecline() }
     }
 
     Scaffold(
@@ -165,104 +151,47 @@ fun DisclaimerScreen(
         },
         bottomBar = {
             if (mode == DisclaimerMode.REQUIRED) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        )
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            ) {
-                                if (!errorMessage.isNullOrBlank()) {
-                                    Text(
-                                        text = errorMessage,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(AppShapes.card)
-                                        .clickable(
-                                            enabled = !saving,
-                                            role = Role.Checkbox,
-                                            onClick = {
-                                                haptic(PixivHaptics.HapticCue.TOGGLE)
-                                                acknowledged = !acknowledged
-                                            },
-                                        )
-                                        .padding(vertical = Spacing.xs),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Checkbox(
-                                        checked = acknowledged,
-                                        onCheckedChange = null,
-                                        enabled = !saving,
-                                    )
-                                    Spacer(Modifier.width(Spacing.sm))
-                                    Text(
-                                        text = stringResource(Res.string.disclaimer_acknowledge),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                val acceptInteraction = remember { MutableInteractionSource() }
-                                Button(
-                                    onClick = {
-                                        haptic(PixivHaptics.HapticCue.SELECT)
-                                        onAccept()
-                                    },
-                                    enabled = acknowledged && !saving,
-                                    interactionSource = acceptInteraction,
-                                    shape = AppShapes.pill,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .pressScale(acceptInteraction),
-                                ) {
-                                    if (saving) {
-                                        LoadingIndicator(
-                                            modifier = Modifier.size(Sizes.s20),
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                        )
-                                        Spacer(Modifier.width(Spacing.sm))
-                                    }
-                                    Text(
-                                        text = stringResource(Res.string.disclaimer_accept),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                                TextButton(
-                                    onClick = {
-                                        haptic(PixivHaptics.HapticCue.SELECT)
-                                        onDecline()
-                                    },
-                                    enabled = !saving,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = stringResource(Res.string.disclaimer_decline),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                SetupFooter(errorMessage) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(AppShapes.card)
+                            .toggleable(acknowledged, enabled = !saving, role = Role.Checkbox) {
+                                haptic(PixivHaptics.HapticCue.TOGGLE)
+                                acknowledged = it
                             }
-                        }
+                            .padding(vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = acknowledged, onCheckedChange = null, enabled = !saving)
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(
+                            text = stringResource(Res.string.disclaimer_acknowledge),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    SetupAction(
+                        label = stringResource(Res.string.disclaimer_accept),
+                        enabled = acknowledged && !saving,
+                        loading = saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onAccept()
+                    }
+                    TextButton(
+                        onClick = {
+                            haptic(PixivHaptics.HapticCue.SELECT)
+                            onDecline()
+                        },
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.disclaimer_decline),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

@@ -117,73 +117,15 @@ internal fun rememberCardSampleIllust(): AppearanceSample {
 }
 
 @Composable
-internal fun rememberWaterfallSampleIllusts(): List<AppearanceSample> {
-    val title1 = stringResource(Res.string.appearance_setup_sample_theme_title)
-    val author1 = stringResource(Res.string.appearance_setup_sample_theme_author)
-    val title2 = stringResource(Res.string.appearance_setup_sample_card_title)
-    val author2 = stringResource(Res.string.appearance_setup_sample_card_author)
-    return remember(title1, author1, title2, author2) {
+internal fun rememberWaterfallSampleIllusts(theme: AppearanceSample, card: AppearanceSample): List<AppearanceSample> =
+    remember(theme, card) {
+        val dawn = theme.copy(tags = emptyList())
         listOf(
-            AppearanceSample(
-                title = title2,
-                author = author2,
-                cover = AppearanceCover.STARLIGHT,
-                pages = 3,
-                width = 320,
-                height = 400,
-                bookmarks = 1280,
-                saved = true,
-            ),
-            AppearanceSample(
-                title = title1,
-                author = author1,
-                cover = AppearanceCover.DAWN,
-                pages = 1,
-                width = 400,
-                height = 280,
-                bookmarks = 860,
-                saved = false,
-            ),
-            AppearanceSample(
-                title = title1,
-                author = author1,
-                cover = AppearanceCover.DAWN,
-                pages = 2,
-                width = 360,
-                height = 320,
-                bookmarks = 640,
-                saved = false,
-            ),
-            AppearanceSample(
-                title = title2,
-                author = author2,
-                cover = AppearanceCover.STARLIGHT,
-                pages = 1,
-                width = 340,
-                height = 420,
-                bookmarks = 1520,
-                saved = true,
-            ),
-            AppearanceSample(
-                title = title2,
-                author = author2,
-                cover = AppearanceCover.STARLIGHT,
-                pages = 4,
-                width = 380,
-                height = 300,
-                bookmarks = 920,
-                saved = false,
-            ),
-            AppearanceSample(
-                title = title1,
-                author = author1,
-                cover = AppearanceCover.DAWN,
-                pages = 1,
-                width = 320,
-                height = 380,
-                bookmarks = 730,
-                saved = true,
-            ),
+            card.copy(width = 320, height = 400),
+            dawn,
+            dawn.copy(pages = 2, width = 360, height = 320, bookmarks = 640),
+            card.copy(pages = 1, width = 340, height = 420, bookmarks = 1520),
+            card.copy(pages = 4, width = 380, height = 300, bookmarks = 920, saved = false),
+            dawn.copy(width = 320, height = 380, bookmarks = 730, saved = true),
         )
     }
-}

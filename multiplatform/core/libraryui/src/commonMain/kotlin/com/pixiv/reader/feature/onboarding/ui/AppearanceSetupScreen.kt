@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,11 +55,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -83,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -304,7 +301,6 @@ private val AppearanceSetupDraftSaver = listSaver<AppearanceSetupDraft, Any>(
  * - 草稿通过局部 [AppearanceHost] 与 [LocalColorStyleEnabled] 实时生效、零副作用；
  * - 所有对比区直接复用应用内真实在用组件；点击应用/保存时一次性提交，跳过或返回完全保留原始偏好。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppearanceSetupScreen(
     mode: AppearanceSetupMode,
@@ -371,6 +367,17 @@ fun AppearanceSetupScreen(
     val isFirstPage = currentPage == 0
     val isLastPage = currentPage == steps.lastIndex
 
+    fun selectStep(target: Int) {
+        if (saving || target == currentPage) return
+        haptic(PixivHaptics.HapticCue.SELECT)
+        scope.launch { pagerState.animateScrollToPage(target) }
+    }
+
+    fun applyDraft() {
+        haptic(PixivHaptics.HapticCue.SUCCESS)
+        onApply(draft)
+    }
+
     // 保存期间吞掉系统返回，避免路由被 pop 中止正在挂起的 DataStore 写入
     BackHandler(enabled = true) {
         if (saving) return@BackHandler
@@ -394,7 +401,7 @@ fun AppearanceSetupScreen(
             ) {
                 val themeSampleIllust = rememberThemeSampleIllust()
                 val cardSampleIllust = rememberCardSampleIllust()
-                val waterfallSamples = rememberWaterfallSampleIllusts()
+                val waterfallSamples = rememberWaterfallSampleIllusts(themeSampleIllust, cardSampleIllust)
                 val previewNavItems = rememberMainNavigationItems()
 
                 Scaffold(
@@ -411,10 +418,7 @@ fun AppearanceSetupScreen(
                                     actions = {
                                         if (!isLastPage && draft.hasChangesComparedTo(baselineDraft)) {
                                             TextButton(
-                                                onClick = {
-                                                    haptic(PixivHaptics.HapticCue.SUCCESS)
-                                                    onApply(draft)
-                                                },
+                                                onClick = ::applyDraft,
                                                 enabled = !saving,
                                             ) {
                                                 Text(
@@ -467,109 +471,41 @@ fun AppearanceSetupScreen(
                             StepProgressBar(
                                 totalSteps = steps.size,
                                 currentStep = currentPage,
-                                onSelectStep = { target ->
-                                    if (!saving && target != currentPage) {
-                                        haptic(PixivHaptics.HapticCue.SELECT)
-                                        scope.launch { pagerState.animateScrollToPage(target) }
-                                    }
-                                },
+                                onSelectStep = ::selectStep,
                             )
                         }
                     },
                     bottomBar = {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            tonalElevation = 2.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                )
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .widthIn(max = MAX_CONTENT_WIDTH_DP.dp)
-                                            .fillMaxWidth()
-                                            .navigationBarsPadding()
-                                            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        SetupFooter(errorMessageRes?.let { stringResource(it) } ?: errorMessage) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (!isFirstPage) {
+                                    val interaction = remember { MutableInteractionSource() }
+                                    OutlinedButton(
+                                        onClick = { selectStep(currentPage - 1) },
+                                        enabled = !saving,
+                                        interactionSource = interaction,
+                                        shape = AppShapes.pill,
+                                        modifier = Modifier.height(48.dp).pressScale(interaction),
                                     ) {
-                                        val resolvedError = errorMessageRes?.let { stringResource(it) } ?: errorMessage
-                                        if (!resolvedError.isNullOrBlank()) {
-                                            Text(
-                                                text = resolvedError,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.error,
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            if (!isFirstPage) {
-                                                val prevInteraction = remember { MutableInteractionSource() }
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        haptic(PixivHaptics.HapticCue.SELECT)
-                                                        scope.launch { pagerState.animateScrollToPage(currentPage - 1) }
-                                                    },
-                                                    enabled = !saving,
-                                                    interactionSource = prevInteraction,
-                                                    shape = AppShapes.pill,
-                                                    modifier = Modifier
-                                                        .height(48.dp)
-                                                        .pressScale(prevInteraction),
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(Res.string.tour_prev),
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                    )
-                                                }
-                                            }
-                                            val primaryInteraction = remember { MutableInteractionSource() }
-                                            Button(
-                                                onClick = {
-                                                    if (isLastPage) {
-                                                        haptic(PixivHaptics.HapticCue.SUCCESS)
-                                                        onApply(draft)
-                                                    } else {
-                                                        haptic(PixivHaptics.HapticCue.SELECT)
-                                                        scope.launch { pagerState.animateScrollToPage(currentPage + 1) }
-                                                    }
-                                                },
-                                                enabled = !saving,
-                                                interactionSource = primaryInteraction,
-                                                shape = AppShapes.pill,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(48.dp)
-                                                    .pressScale(primaryInteraction),
-                                            ) {
-                                                if (saving && isLastPage) {
-                                                    LoadingIndicator(
-                                                        modifier = Modifier.size(Sizes.s20),
-                                                        color = MaterialTheme.colorScheme.onPrimary,
-                                                    )
-                                                    Spacer(Modifier.width(Spacing.sm))
-                                                }
-                                                Text(
-                                                    text = stringResource(
-                                                        when {
-                                                            !isLastPage -> Res.string.onboarding_next
-                                                            mode == AppearanceSetupMode.STARTUP -> Res.string.appearance_setup_apply_continue
-                                                            else -> Res.string.appearance_setup_save_changes
-                                                        },
-                                                    ),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                )
-                                            }
-                                        }
+                                        Text(stringResource(Res.string.tour_prev), style = MaterialTheme.typography.labelLarge)
                                     }
+                                }
+                                val label = when {
+                                    !isLastPage -> Res.string.onboarding_next
+                                    mode == AppearanceSetupMode.STARTUP -> Res.string.appearance_setup_apply_continue
+                                    else -> Res.string.appearance_setup_save_changes
+                                }
+                                SetupAction(
+                                    label = stringResource(label),
+                                    enabled = !saving,
+                                    loading = saving && isLastPage,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    if (isLastPage) applyDraft() else selectStep(currentPage + 1)
                                 }
                             }
                         }
@@ -932,30 +868,22 @@ private fun ThemeModeStepPage(
         modifier = Modifier.selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            StyleComparisonCard(
-                title = stringResource(Res.string.appearance_setup_theme_light),
-                subtitle = stringResource(Res.string.appearance_setup_theme_light_desc),
-                selected = selectedThemeMode == ThemeMode.LIGHT,
-                onSelect = { onSelectThemeMode(ThemeMode.LIGHT) },
-                modifier = Modifier.weight(1f),
-            ) {
-                LocalAppearanceHost.current.Theme(darkTheme = false, dynamicColor = dynamicColor) {
-                    RealThemeModePreview(illust = sampleIllust)
-                }
-            }
-            StyleComparisonCard(
-                title = stringResource(Res.string.appearance_setup_theme_dark),
-                subtitle = stringResource(Res.string.appearance_setup_theme_dark_desc),
-                selected = selectedThemeMode == ThemeMode.DARK,
-                onSelect = { onSelectThemeMode(ThemeMode.DARK) },
-                modifier = Modifier.weight(1f),
-            ) {
-                LocalAppearanceHost.current.Theme(darkTheme = true, dynamicColor = dynamicColor) {
-                    RealThemeModePreview(illust = sampleIllust)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            repeat(2) { index ->
+                val dark = index == 1
+                val mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT
+                StyleComparisonCard(
+                    title = stringResource(if (dark) Res.string.appearance_setup_theme_dark else Res.string.appearance_setup_theme_light),
+                    subtitle = stringResource(
+                        if (dark) Res.string.appearance_setup_theme_dark_desc else Res.string.appearance_setup_theme_light_desc,
+                    ),
+                    selected = selectedThemeMode == mode,
+                    onSelect = { onSelectThemeMode(mode) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    LocalAppearanceHost.current.Theme(darkTheme = dark, dynamicColor = dynamicColor) {
+                        RealThemeModePreview(illust = sampleIllust)
+                    }
                 }
             }
         }
@@ -971,6 +899,37 @@ private fun ThemeModeStepPage(
 }
 
 @Composable
+private fun StyleChoices(
+    selected: Boolean,
+    onSelect: (Boolean) -> Unit,
+    firstTitle: UiStringId,
+    firstDescription: UiStringId,
+    secondTitle: UiStringId,
+    secondDescription: UiStringId,
+    equalHeight: Boolean = false,
+    preview: @Composable (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .then(if (equalHeight) Modifier.height(IntrinsicSize.Max) else Modifier)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        repeat(2) { index ->
+            val enabled = index == 1
+            StyleComparisonCard(
+                title = stringResource(if (enabled) secondTitle else firstTitle),
+                subtitle = stringResource(if (enabled) secondDescription else firstDescription),
+                selected = selected == enabled,
+                onSelect = { onSelect(enabled) },
+                modifier = Modifier.weight(1f).then(if (equalHeight) Modifier.fillMaxHeight() else Modifier),
+                fillPreviewHeight = equalHeight,
+            ) { preview(enabled) }
+        }
+    }
+}
+
+@Composable
 private fun DynamicColorStepPage(
     selectedDynamicColor: Boolean,
     darkTheme: Boolean,
@@ -982,33 +941,13 @@ private fun DynamicColorStepPage(
         title = stringResource(Res.string.appearance_setup_dynamic_title),
         subtitle = stringResource(Res.string.appearance_setup_dynamic_subtitle),
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        StyleComparisonCard(
-            title = stringResource(Res.string.appearance_setup_dynamic_off),
-            subtitle = stringResource(Res.string.appearance_setup_dynamic_off_desc),
-            selected = !selectedDynamicColor,
-            onSelect = { onSelectDynamicColor(false) },
-            modifier = Modifier.weight(1f),
-        ) {
-            LocalAppearanceHost.current.Theme(darkTheme = darkTheme, dynamicColor = false) {
-                RealDynamicColorPreview()
-            }
-        }
-        StyleComparisonCard(
-            title = stringResource(Res.string.appearance_setup_dynamic_on),
-            subtitle = stringResource(Res.string.appearance_setup_dynamic_on_desc),
-            selected = selectedDynamicColor,
-            onSelect = { onSelectDynamicColor(true) },
-            modifier = Modifier.weight(1f),
-        ) {
-            LocalAppearanceHost.current.Theme(darkTheme = darkTheme, dynamicColor = true) {
-                RealDynamicColorPreview()
-            }
+    StyleChoices(
+        selectedDynamicColor, onSelectDynamicColor,
+        Res.string.appearance_setup_dynamic_off, Res.string.appearance_setup_dynamic_off_desc,
+        Res.string.appearance_setup_dynamic_on, Res.string.appearance_setup_dynamic_on_desc,
+    ) { enabled ->
+        LocalAppearanceHost.current.Theme(darkTheme = darkTheme, dynamicColor = enabled) {
+            RealDynamicColorPreview()
         }
     }
 }
@@ -1024,34 +963,12 @@ private fun ColorStyleStepPage(
         title = stringResource(Res.string.appearance_setup_color_style_title),
         subtitle = stringResource(Res.string.appearance_setup_color_style_subtitle),
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        StyleComparisonCard(
-            title = stringResource(Res.string.appearance_setup_color_mono),
-            subtitle = stringResource(Res.string.appearance_setup_color_mono_desc),
-            selected = !selectedColorStyle,
-            onSelect = { onSelectColorStyle(false) },
-            modifier = Modifier.weight(1f),
-        ) {
-            CompositionLocalProvider(LocalColorStyleEnabled provides false) {
-                RealColorStylePreview()
-            }
-        }
-        StyleComparisonCard(
-            title = stringResource(Res.string.appearance_setup_color_accent),
-            subtitle = stringResource(Res.string.appearance_setup_color_accent_desc),
-            selected = selectedColorStyle,
-            onSelect = { onSelectColorStyle(true) },
-            modifier = Modifier.weight(1f),
-        ) {
-            CompositionLocalProvider(LocalColorStyleEnabled provides true) {
-                RealColorStylePreview()
-            }
-        }
+    StyleChoices(
+        selectedColorStyle, onSelectColorStyle,
+        Res.string.appearance_setup_color_mono, Res.string.appearance_setup_color_mono_desc,
+        Res.string.appearance_setup_color_accent, Res.string.appearance_setup_color_accent_desc,
+    ) { enabled ->
+        CompositionLocalProvider(LocalColorStyleEnabled provides enabled) { RealColorStylePreview() }
     }
 }
 
@@ -1121,43 +1038,13 @@ private fun CardStyleStepPage(
         title = stringResource(Res.string.appearance_setup_card_title),
         subtitle = stringResource(Res.string.appearance_setup_card_subtitle),
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Max)
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        StyleComparisonCard(
-            title = stringResource(Res.string.appearance_setup_card_full),
-            subtitle = stringResource(Res.string.appearance_setup_card_full_desc),
-            selected = !compactCard,
-            onSelect = { onSelectCompactCard(false) },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            fillPreviewHeight = true,
-        ) {
-            RealIllustCardPreview(
-                illust = sampleIllust,
-                compact = false,
-            )
-        }
-        StyleComparisonCard(
-            title = stringResource(Res.string.appearance_setup_card_compact),
-            subtitle = stringResource(Res.string.appearance_setup_card_compact_desc),
-            selected = compactCard,
-            onSelect = { onSelectCompactCard(true) },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            fillPreviewHeight = true,
-        ) {
-            RealIllustCardPreview(
-                illust = sampleIllust,
-                compact = true,
-            )
-        }
+    StyleChoices(
+        compactCard, onSelectCompactCard,
+        Res.string.appearance_setup_card_full, Res.string.appearance_setup_card_full_desc,
+        Res.string.appearance_setup_card_compact, Res.string.appearance_setup_card_compact_desc,
+        equalHeight = true,
+    ) { enabled ->
+        RealIllustCardPreview(illust = sampleIllust, compact = enabled)
     }
 }
 
@@ -1299,6 +1186,25 @@ private fun WaterfallColumnsStepPage(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+private fun Modifier.choiceBackground(selected: Boolean, shape: Shape, selectedAlpha: Float): Modifier {
+    val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val effects = motion.fastEffectsSpec<Color>()
+    val borderColor by animateColorAsState(
+        if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.55f),
+        animationSpec = effects, label = "choice_border",
+    )
+    val containerColor by animateColorAsState(
+        if (selected) colors.primaryContainer.copy(alpha = selectedAlpha) else colors.surfaceContainer,
+        animationSpec = effects, label = "choice_background",
+    )
+    val borderWidth by animateDpAsState(
+        if (selected) 2.dp else 1.dp, animationSpec = motion.fastSpatialSpec(), label = "choice_width",
+    )
+    return clip(shape).border(borderWidth, borderColor, shape).background(containerColor)
+}
+
+@Composable
 private fun StyleComparisonCard(
     title: String,
     subtitle: String,
@@ -1312,37 +1218,7 @@ private fun StyleComparisonCard(
 ) {
     val haptic = rememberHapticCue()
     val interaction = remember { MutableInteractionSource() }
-    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        },
-        animationSpec = effectsSpec,
-        label = "style_card_border",
-    )
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        animationSpec = effectsSpec,
-        label = "style_card_bg",
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (selected) 2.dp else 1.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "style_card_border_w",
-    )
-    Box(
-        modifier = modifier
-            .pressScale(interaction)
-            .clip(AppShapes.large)
-            .border(width = borderWidth, color = borderColor, shape = AppShapes.large)
-            .background(containerColor),
-    ) {
+    Box(modifier = modifier.pressScale(interaction).choiceBackground(selected, AppShapes.large, 0.24f)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1416,7 +1292,6 @@ private fun StyleComparisonCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OptionRowCard(
     title: String,
@@ -1428,37 +1303,11 @@ private fun OptionRowCard(
 ) {
     val haptic = rememberHapticCue()
     val interaction = remember { MutableInteractionSource() }
-    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        },
-        animationSpec = effectsSpec,
-        label = "option_row_border",
-    )
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        animationSpec = effectsSpec,
-        label = "option_row_bg",
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (selected) 2.dp else 1.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "option_row_border_w",
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .pressScale(interaction)
-            .clip(AppShapes.cardLarge)
-            .border(width = borderWidth, color = borderColor, shape = AppShapes.cardLarge)
-            .background(containerColor)
+            .choiceBackground(selected, AppShapes.cardLarge, 0.28f)
             .selectable(
                 selected = selected,
                 interactionSource = interaction,

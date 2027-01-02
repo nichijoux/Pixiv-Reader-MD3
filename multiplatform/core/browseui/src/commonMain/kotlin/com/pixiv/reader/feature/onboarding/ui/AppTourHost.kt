@@ -219,88 +219,92 @@ private val BASE_NAV_STEPS = listOf(
     ),
 )
 
-private val ILLUST_DETAIL_STEPS = listOf(
-    AppTourStep(
-        target = AppTourTarget.ILLUST_ACTION_FULLSCREEN,
-        zone = TourAnchorZone.BOTTOM_BAR,
-        icon = Icons.Filled.Fullscreen,
-        accent = SettingAccentViolet,
-        titleRes = Res.string.tour_illust_viewer_title,
-        descRes = Res.string.tour_illust_viewer_desc,
-        highlightRes = listOf(
-            Res.string.tour_illust_viewer_tag_fullscreen,
-            Res.string.tour_illust_viewer_tag_swipe,
+private val ILLUST_DETAIL_STEPS by lazy {
+    listOf(
+        AppTourStep(
+            target = AppTourTarget.ILLUST_ACTION_FULLSCREEN,
+            zone = TourAnchorZone.BOTTOM_BAR,
+            icon = Icons.Filled.Fullscreen,
+            accent = SettingAccentViolet,
+            titleRes = Res.string.tour_illust_viewer_title,
+            descRes = Res.string.tour_illust_viewer_desc,
+            highlightRes = listOf(
+                Res.string.tour_illust_viewer_tag_fullscreen,
+                Res.string.tour_illust_viewer_tag_swipe,
+            ),
         ),
-    ),
-    AppTourStep(
-        target = AppTourTarget.ILLUST_ACTION_BOOKMARK,
-        zone = TourAnchorZone.BOTTOM_BAR,
-        icon = Icons.Filled.Favorite,
-        accent = SettingAccentPink,
-        titleRes = Res.string.tour_illust_bookmark_title,
-        descRes = Res.string.tour_illust_bookmark_desc,
-        highlightRes = listOf(
-            Res.string.tour_illust_bookmark_tag_double_tap,
-            Res.string.tour_illust_bookmark_tag_long,
-            Res.string.tour_illust_bookmark_tag_related,
+        AppTourStep(
+            target = AppTourTarget.ILLUST_ACTION_BOOKMARK,
+            zone = TourAnchorZone.BOTTOM_BAR,
+            icon = Icons.Filled.Favorite,
+            accent = SettingAccentPink,
+            titleRes = Res.string.tour_illust_bookmark_title,
+            descRes = Res.string.tour_illust_bookmark_desc,
+            highlightRes = listOf(
+                Res.string.tour_illust_bookmark_tag_double_tap,
+                Res.string.tour_illust_bookmark_tag_long,
+                Res.string.tour_illust_bookmark_tag_related,
+            ),
         ),
-    ),
-    AppTourStep(
-        target = AppTourTarget.ILLUST_ACTION_DOWNLOAD,
-        zone = TourAnchorZone.BOTTOM_BAR,
-        icon = Icons.Filled.Download,
-        accent = SettingAccentTeal,
-        titleRes = Res.string.tour_illust_download_title,
-        descRes = Res.string.tour_illust_download_desc,
-        highlightRes = listOf(
-            Res.string.tour_illust_download_tag_original,
-            Res.string.tour_illust_download_tag_gif,
-            Res.string.tour_illust_download_tag_pages,
+        AppTourStep(
+            target = AppTourTarget.ILLUST_ACTION_DOWNLOAD,
+            zone = TourAnchorZone.BOTTOM_BAR,
+            icon = Icons.Filled.Download,
+            accent = SettingAccentTeal,
+            titleRes = Res.string.tour_illust_download_title,
+            descRes = Res.string.tour_illust_download_desc,
+            highlightRes = listOf(
+                Res.string.tour_illust_download_tag_original,
+                Res.string.tour_illust_download_tag_gif,
+                Res.string.tour_illust_download_tag_pages,
+            ),
         ),
-    ),
-)
+    )
+}
 
-private val NOVEL_DETAIL_STEPS = listOf(
-    AppTourStep(
-        target = AppTourTarget.NOVEL_DETAIL_AUTHOR,
-        zone = TourAnchorZone.TOP_BAR,
-        icon = Icons.AutoMirrored.Filled.MenuBook,
-        accent = SettingAccentTeal,
-        titleRes = Res.string.tour_novel_detail_read_title,
-        descRes = Res.string.tour_novel_detail_read_desc,
-        highlightRes = listOf(
-            Res.string.tour_novel_detail_read_tag_follow,
-            Res.string.tour_novel_detail_read_tag_theme,
-            Res.string.tour_novel_detail_read_tag_convert,
+private val NOVEL_DETAIL_STEPS by lazy {
+    listOf(
+        AppTourStep(
+            target = AppTourTarget.NOVEL_DETAIL_AUTHOR,
+            zone = TourAnchorZone.TOP_BAR,
+            icon = Icons.AutoMirrored.Filled.MenuBook,
+            accent = SettingAccentTeal,
+            titleRes = Res.string.tour_novel_detail_read_title,
+            descRes = Res.string.tour_novel_detail_read_desc,
+            highlightRes = listOf(
+                Res.string.tour_novel_detail_read_tag_follow,
+                Res.string.tour_novel_detail_read_tag_theme,
+                Res.string.tour_novel_detail_read_tag_convert,
+            ),
         ),
-    ),
-    AppTourStep(
-        target = AppTourTarget.NOVEL_DETAIL_BOOKMARK,
-        zone = TourAnchorZone.BOTTOM_BAR,
-        icon = Icons.Filled.Favorite,
-        accent = SettingAccentPink,
-        titleRes = Res.string.tour_novel_detail_bookmark_title,
-        descRes = Res.string.tour_novel_detail_bookmark_desc,
-        highlightRes = listOf(
-            Res.string.tour_tag_private_bookmark,
-            Res.string.tour_novel_detail_bookmark_tag_tags,
-            Res.string.tour_novel_tag_watchlist,
+        AppTourStep(
+            target = AppTourTarget.NOVEL_DETAIL_BOOKMARK,
+            zone = TourAnchorZone.BOTTOM_BAR,
+            icon = Icons.Filled.Favorite,
+            accent = SettingAccentPink,
+            titleRes = Res.string.tour_novel_detail_bookmark_title,
+            descRes = Res.string.tour_novel_detail_bookmark_desc,
+            highlightRes = listOf(
+                Res.string.tour_tag_private_bookmark,
+                Res.string.tour_novel_detail_bookmark_tag_tags,
+                Res.string.tour_novel_tag_watchlist,
+            ),
         ),
-    ),
-    AppTourStep(
-        target = AppTourTarget.NOVEL_DETAIL_DOWNLOAD,
-        zone = TourAnchorZone.BOTTOM_BAR,
-        icon = Icons.Filled.Download,
-        accent = SettingAccentBlue,
-        titleRes = Res.string.tour_novel_detail_export_title,
-        descRes = Res.string.tour_novel_detail_export_desc,
-        highlightRes = listOf(
-            Res.string.tour_novel_detail_export_tag_formats,
-            Res.string.tour_novel_detail_export_tag_series,
-            Res.string.tour_novel_detail_export_tag_local,
+        AppTourStep(
+            target = AppTourTarget.NOVEL_DETAIL_DOWNLOAD,
+            zone = TourAnchorZone.BOTTOM_BAR,
+            icon = Icons.Filled.Download,
+            accent = SettingAccentBlue,
+            titleRes = Res.string.tour_novel_detail_export_title,
+            descRes = Res.string.tour_novel_detail_export_desc,
+            highlightRes = listOf(
+                Res.string.tour_novel_detail_export_tag_formats,
+                Res.string.tour_novel_detail_export_tag_series,
+                Res.string.tour_novel_detail_export_tag_local,
+            ),
         ),
-    ),
-)
+    )
+}
 
 fun tourStepsFor(useRail: Boolean, style: BottomNavBarStyle = BottomNavBarStyle.DOCKED): List<AppTourStep> = buildList {
     addAll(BASE_TOP_STEPS)
@@ -355,8 +359,6 @@ fun AppTourHost(
         useRail = useRail,
         onFinish = onFinish,
         onRequireTab = onRequireTab,
-        initialDelayMs = 240L,
-        finishWhenMissing = true,
         modifier = modifier,
         content = content,
     )
@@ -366,31 +368,13 @@ fun AppTourHost(
 fun WorkTour(novel: Boolean, allowed: Boolean = true, content: @Composable () -> Unit) {
     val tours = LocalReaderTours.current
     val tour = if (novel) Tour.NOVEL else Tour.ILLUST
-    DetailTourHost(
-        steps = remember(novel) { if (novel) novelDetailTourSteps() else illustDetailTourSteps() },
+    SpotlightTourHost(
+        steps = if (novel) novelDetailTourSteps() else illustDetailTourSteps(),
         active = allowed && tours.visible(tour),
         onFinish = { tours.finish(tour) },
-        modifier = Modifier,
-        content = content,
-    )
-}
-
-@Composable
-private fun DetailTourHost(
-    steps: List<AppTourStep>,
-    active: Boolean,
-    onFinish: () -> Unit,
-    modifier: Modifier,
-    content: @Composable () -> Unit,
-) {
-    SpotlightTourHost(
-        active = active,
-        steps = steps,
         useRail = currentWindowSizeClass().useRail(),
-        onFinish = onFinish,
         initialDelayMs = 380L,
         finishWhenMissing = false,
-        modifier = modifier,
         content = content,
     )
 }
