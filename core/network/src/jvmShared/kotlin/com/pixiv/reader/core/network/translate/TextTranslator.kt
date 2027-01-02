@@ -3,7 +3,9 @@ package com.pixiv.reader.core.network.translate
 import com.pixiv.reader.core.network.session.ConnectionOwner
 import com.pixiv.reader.shared.Translations
 import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.google.gson.JsonPrimitive
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.network.download.executeCancellable
 import java.net.Proxy
@@ -127,14 +129,14 @@ class TextTranslator internal constructor(
 
     suspend fun fetchLlmModels(baseUrl: String, apiKey: String): Result<List<String>> = request {
         try {
-            val url = TranslationSettings.resolveLlmModelsUrl(baseUrl) ?: error("Invalid LLM API URL")
+            val url = requireNotNull(TranslationSettings.resolveLlmModelsUrl(baseUrl))
             val trimmedKey = apiKey.trim()
             val req = Request.Builder().url(url)
                 .header("Accept", "application/json")
                 .apply { if (trimmedKey.isNotEmpty()) header("Authorization", "Bearer $trimmedKey") }
                 .build()
             val models = parseLlmModelsJson(executeChecked(req))
-            if (models.isEmpty()) error("No models found")
+            if (models.isEmpty()) throw TranslationException(TranslationFailure.EMPTY)
             Result.success(models)
         } catch (e: CancellationException) {
             throw e
@@ -148,17 +150,16 @@ class TextTranslator internal constructor(
         targetLang: String? = null,
         overrideSettings: TranslationSettings? = null,
     ): Result<String> = request { owner ->
-        val cleaned = text.trim()
-        if (cleaned.isEmpty()) return@request Result.success("")
+        val bounded = text.translationPrefix(MAX_TEXT_CHARS)
+        if (bounded.isEmpty()) return@request Result.success("")
         val active = overrideSettings ?: _settings.value
         val resolvedTarget = targetLang?.takeIf { it.isNotBlank() } ?: active.effectiveTargetLang()
-        val cacheKey = if (overrideSettings == null) "${active.cacheKeyPrefix(resolvedTarget)}::$cleaned" else null
+        val cacheKey = if (overrideSettings == null) "${active.cacheKeyPrefix(resolvedTarget)}::$bounded" else null
         if (cacheKey != null) {
             synchronized(cache) { cache[cacheKey] }?.let { return@request Result.success(it) }
         }
         try {
             val cfg = if (overrideSettings != null) active.validate().getOrThrow() else active
-            val bounded = cleaned.take(MAX_TEXT_CHARS)
             val translated = when (cfg.providerEnum) {
                 TranslationProvider.GOOGLE -> translateGoogle(bounded, resolvedTarget)
                 TranslationProvider.MICROSOFT -> translateMicrosoft(bounded, resolvedTarget)
@@ -185,7 +186,7 @@ class TextTranslator internal constructor(
             val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
             result.fold(
                 onSuccess = { TranslationTestResult(translatedText = it, latencyMs = elapsedMs) },
-                onFailure = { TranslationTestResult(latencyMs = elapsedMs, errorMessage = it.message ?: it::class.java.simpleName) },
+                onFailure = { it.translationTestFailure(elapsedMs) },
             )
         }
 
@@ -217,13 +218,15 @@ class TextTranslator internal constructor(
             body
         }
 
+    private fun String?.orTranslationFailure() = this ?: throw TranslationException(TranslationFailure.EMPTY)
+
     private suspend fun translateGoogle(text: String, targetLang: String): String {
         val req = Request.Builder()
             .url("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t")
             .header("User-Agent", BROWSER_UA)
             .post(FormBody.Builder().add("q", text).build())
             .build()
-        return parseGoogleTranslateJson(executeChecked(req)) ?: error("Empty translation result")
+        return parseGoogleTranslateJson(executeChecked(req)).orTranslationFailure()
     }
 
     private suspend fun translateMicrosoft(text: String, targetLang: String): String {
@@ -250,11 +253,8 @@ class TextTranslator internal constructor(
             code = retry.first
             body = retry.second
         }
-        if (code !in 200..299) {
-            val detail = extractErrorMessage(body)
-            error(if (detail != null) "HTTP $code: $detail" else "HTTP $code")
-        }
-        return parseMicrosoftTranslateJson(body) ?: error("Empty translation result")
+        if (code !in 200..299) error("HTTP $code")
+        return parseMicrosoftTranslateJson(body).orTranslationFailure()
     }
 
     private val tokenLock = Mutex()
@@ -266,7 +266,7 @@ class TextTranslator internal constructor(
             msToken?.takeIf { nowMs() < msTokenExpireAtMs }?.let { return it }
             val req = Request.Builder().url("https://edge.microsoft.com/translate/auth").header("User-Agent", BROWSER_UA).build()
             val token = client.newCall(req).executeCancellable {
-                if (!it.isSuccessful) error("Microsoft auth HTTP ${it.code}")
+                if (!it.isSuccessful) error("HTTP ${it.code}")
                 it.body.string().trim()
             }
             if (token.isBlank()) error("Empty Microsoft auth token")
@@ -279,13 +279,13 @@ class TextTranslator internal constructor(
     private suspend fun translateMyMemory(text: String, targetLang: String): String {
         val src = detectSourceLangForMyMemory(text, targetLang)
         val langPair = URLEncoder.encode("$src|$targetLang", Charsets.UTF_8.name())
-        return splitTextIntoChunks(text, 420).map { chunk ->
+        return splitTextIntoChunks(text, MY_MEMORY_CHARS).map { chunk ->
             val q = URLEncoder.encode(chunk, Charsets.UTF_8.name())
             val req = Request.Builder()
                 .url("https://api.mymemory.translated.net/get?q=$q&langpair=$langPair")
                 .header("User-Agent", BROWSER_UA)
                 .build()
-            parseMyMemoryJson(executeChecked(req)) ?: error("Empty translation result")
+            parseMyMemoryJson(executeChecked(req)).orTranslationFailure()
         }.joinToString("\n").trim()
     }
 
@@ -304,7 +304,7 @@ class TextTranslator internal constructor(
             if (cfg.libreApiKey.isNotBlank()) addProperty("api_key", cfg.libreApiKey)
         }.toString()
         val req = Request.Builder().url(url).header("Accept", "application/json").post(payload.toRequestBody(JSON_MEDIA_TYPE)).build()
-        return parseLibreTranslateJson(executeChecked(req)) ?: error("Empty translation result")
+        return parseLibreTranslateJson(executeChecked(req)).orTranslationFailure()
     }
 
     private suspend fun translateLlm(text: String, targetLang: String, cfg: TranslationSettings): String {
@@ -331,7 +331,7 @@ class TextTranslator internal constructor(
             .apply { if (cfg.llmApiKey.isNotBlank()) header("Authorization", "Bearer ${cfg.llmApiKey}") }
             .post(payload.toRequestBody(JSON_MEDIA_TYPE))
             .build()
-        return parseLlmTranslateJson(executeChecked(req, isLlm = true)) ?: error("Empty translation result")
+        return parseLlmTranslateJson(executeChecked(req, isLlm = true)).orTranslationFailure()
     }
 
     companion object {
@@ -386,8 +386,13 @@ class TextTranslator internal constructor(
             return lang.ifBlank { "en" }
         }
 
+        private fun String.translationPrefix(limit: Int): String {
+            val clean = trim()
+            return clean.take(if (clean.length > limit && clean[limit - 1].isHighSurrogate()) limit - 1 else limit)
+        }
+
         fun webTranslateUrl(text: String, targetLang: String = targetLangForLocale()): String {
-            val encoded = URLEncoder.encode(text.trim().take(2_000), Charsets.UTF_8.name())
+            val encoded = URLEncoder.encode(text.translationPrefix(2_000), Charsets.UTF_8.name())
             return "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
         }
 
@@ -419,123 +424,69 @@ class TextTranslator internal constructor(
             }
         }
 
-        internal fun splitTextIntoChunks(text: String, maxChars: Int): List<String> {
-            if (text.length <= maxChars) return listOf(text)
-            val chunks = mutableListOf<String>()
-            val buf = StringBuilder()
-            fun flush() {
-                if (buf.isNotEmpty()) {
-                    chunks.add(buf.toString().trim())
-                    buf.clear()
-                }
+        internal fun splitTextIntoChunks(text: String, maxChars: Int): List<String> = buildList {
+            var start = 0
+            while (start < text.length) {
+                val end = text.translationSliceEnd(start, myMemory = true, maxChars = maxChars)
+                val part = text.substring(start, end).trim()
+                if (part.isNotEmpty()) add(part)
+                start = end
             }
-            for (line in text.split('\n')) {
-                if (line.length > maxChars) {
-                    flush()
-                    for (i in line.indices step maxChars) {
-                        chunks.add(line.substring(i, (i + maxChars).coerceAtMost(line.length)))
-                    }
-                } else if (buf.isNotEmpty() && buf.length + 1 + line.length > maxChars) {
-                    flush()
-                    buf.append(line)
-                } else {
-                    if (buf.isNotEmpty()) buf.append('\n')
-                    buf.append(line)
-                }
-            }
-            flush()
-            return chunks.filter { it.isNotBlank() }
         }
 
+        private fun json(body: String) = runCatching { JsonParser.parseString(body) }.getOrNull()
+        private fun JsonElement?.field(name: String) = (this as? JsonObject)?.get(name)
+        private fun JsonElement?.firstItem() = (this as? JsonArray)?.firstOrNull()
+        private fun JsonElement?.text() = (this as? JsonPrimitive)?.asString
+
         internal fun parseGoogleTranslateJson(body: String): String? {
-            val sentences = runCatching { JsonParser.parseString(body) }.getOrNull()
-                ?.takeIf { it.isJsonArray }?.asJsonArray?.takeIf { it.size() > 0 }
-                ?.get(0)?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+            val sentences = json(body).firstItem() as? JsonArray ?: return null
             return buildString {
-                for (el in sentences) {
-                    val seg = el?.takeIf { it.isJsonArray }?.asJsonArray ?: continue
-                    val piece = seg.takeIf { it.size() > 0 }?.get(0)?.takeIf { it.isJsonPrimitive }?.asString
-                    if (!piece.isNullOrEmpty()) append(piece)
-                }
-            }.trim().takeIf { it.isNotEmpty() }
+                for (segment in sentences) segment.firstItem().text()?.let { append(it) }
+            }.trim().ifEmpty { null }
         }
 
         internal fun parseMicrosoftTranslateJson(body: String): String? =
-            runCatching { JsonParser.parseString(body) }.getOrNull()
-                ?.takeIf { it.isJsonArray }?.asJsonArray?.takeIf { it.size() > 0 }
-                ?.get(0)?.takeIf { it.isJsonObject }?.asJsonObject
-                ?.getAsJsonArray("translations")?.takeIf { it.size() > 0 }
-                ?.get(0)?.takeIf { it.isJsonObject }?.asJsonObject
-                ?.get("text")?.takeIf { it.isJsonPrimitive }?.asString
-                ?.trim()?.takeIf { it.isNotEmpty() }
+            json(body).firstItem().field("translations").firstItem().field("text").text()?.trim()?.ifEmpty { null }
 
         internal fun parseMyMemoryJson(body: String): String? {
-            val root = runCatching { JsonParser.parseString(body) }.getOrNull()
-                ?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
-            val status = root.get("responseStatus")?.takeIf { it.isJsonPrimitive }?.asString?.toIntOrNull()
+            val root = json(body) ?: return null
+            val status = root.field("responseStatus").text()?.toIntOrNull()
             if (status != null && status != 200) {
-                error(root.get("responseDetails")?.takeIf { it.isJsonPrimitive }?.asString?.ifBlank { null } ?: "MyMemory status $status")
+                error(root.field("responseDetails").text()?.ifBlank { null } ?: "MyMemory status $status")
             }
-            val raw = root.getAsJsonObject("responseData")?.get("translatedText")?.takeIf { it.isJsonPrimitive }?.asString ?: return null
-            return Parser.unescapeEntities(raw, false).trim().takeIf { it.isNotEmpty() }
+            val raw = root.field("responseData").field("translatedText").text() ?: return null
+            return Parser.unescapeEntities(raw, false).trim().ifEmpty { null }
         }
 
         internal fun parseLibreTranslateJson(body: String): String? {
-            val root = runCatching { JsonParser.parseString(body) }.getOrNull()
-                ?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
-            root.get("error")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }?.let { error(it) }
-            return root.get("translatedText")?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
+            val root = json(body) ?: return null
+            if (!root.field("error").text().isNullOrBlank()) throw TranslationException(TranslationFailure.SERVICE)
+            return root.field("translatedText").text()?.trim()?.ifEmpty { null }
         }
 
         internal fun parseLlmTranslateJson(body: String): String? {
-            val content = runCatching { JsonParser.parseString(body) }.getOrNull()
-                ?.takeIf { it.isJsonObject }?.asJsonObject
-                ?.getAsJsonArray("choices")?.takeIf { it.size() > 0 }
-                ?.get(0)?.takeIf { it.isJsonObject }?.asJsonObject
-                ?.getAsJsonObject("message")?.get("content") ?: return null
-            val raw = when {
-                content.isJsonPrimitive -> content.asString
-                content.isJsonArray -> content.asJsonArray.mapNotNull {
-                    it?.takeIf { p -> p.isJsonObject }?.asJsonObject?.get("text")?.takeIf { t -> t.isJsonPrimitive }?.asString
-                }.joinToString("")
-                else -> return null
-            }
-            return THINK_TAG_REGEX.replace(raw, "").trim().takeIf { it.isNotEmpty() }
+            val content = json(body).field("choices").firstItem().field("message").field("content")
+            val raw = if (content is JsonArray) buildString {
+                for (piece in content) piece.field("text").text()?.let { append(it) }
+            } else content.text() ?: return null
+            return THINK_TAG_REGEX.replace(raw, "").trim().ifEmpty { null }
         }
 
         internal fun parseLlmModelsJson(body: String): List<String> {
-            val root = runCatching { JsonParser.parseString(body) }.getOrNull() ?: return emptyList()
-            val array = when {
-                root.isJsonArray -> root.asJsonArray
-                root.isJsonObject -> root.asJsonObject.getAsJsonArray("data")
-                    ?: root.asJsonObject.getAsJsonArray("models")
-                else -> null
-            } ?: return emptyList()
-            return array.mapNotNull { el ->
-                when {
-                    el.isJsonPrimitive -> el.asString
-                    el.isJsonObject -> {
-                        val obj = el.asJsonObject
-                        obj.get("id")?.takeIf { it.isJsonPrimitive }?.asString
-                            ?: obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString
-                    }
-                    else -> null
-                }?.trim()?.takeIf { it.isNotEmpty() }
+            val root = json(body)
+            val array = root as? JsonArray ?: root.field("data") as? JsonArray
+                ?: root.field("models") as? JsonArray ?: return emptyList()
+            return array.mapNotNull { item ->
+                (item.text() ?: item.field("id").text() ?: item.field("name").text())?.trim()?.ifEmpty { null }
             }.distinct().sorted()
         }
 
         internal fun extractErrorMessage(body: String): String? {
-            val root = runCatching { JsonParser.parseString(body) }.getOrNull()
-                ?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
-            val err = root.get("error")
-            val msg = when {
-                err == null -> null
-                err.isJsonPrimitive -> err.asString
-                err.isJsonObject -> err.asJsonObject.get("message")?.takeIf { it.isJsonPrimitive }?.asString
-                else -> null
-            } ?: root.get("message")?.takeIf { it.isJsonPrimitive }?.asString
-                ?: root.get("detail")?.takeIf { it.isJsonPrimitive }?.asString
-            return msg?.trim()?.takeIf { it.isNotEmpty() }
+            val root = json(body) ?: return null
+            val err = root.field("error")
+            return (err.text() ?: err.field("message").text() ?: root.field("message").text()
+                ?: root.field("detail").text())?.trim()?.ifEmpty { null }
         }
     }
 }

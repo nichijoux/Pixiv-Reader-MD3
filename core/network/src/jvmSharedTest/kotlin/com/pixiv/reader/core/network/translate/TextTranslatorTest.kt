@@ -2,6 +2,8 @@ package com.pixiv.reader.core.network.translate
 
 import java.util.Locale
 import kotlinx.coroutines.test.runTest
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -14,6 +16,77 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TextTranslatorTest {
+    @Test fun invalidResponseFieldsCannotHideValidAlternativesOrCrashParsing() {
+        assertNull(TextTranslator.parseMicrosoftTranslateJson("""[{"translations":null}]"""))
+        assertNull(TextTranslator.parseMyMemoryJson("""{"responseData":false}"""))
+        assertNull(TextTranslator.parseLlmTranslateJson("""{"choices":[{"message":[]}]}"""))
+        assertEquals(listOf("visible"), TextTranslator.parseLlmModelsJson(
+            """{"data":null,"models":[null,{"name":"visible"}]}""",
+        ))
+    }
+
+    @Test fun plainTextUsesTheSameByteLimitAsTheReaderAndPreservesWholeCharacters() = runTest {
+        val calls = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            calls += requireNotNull(request.url.queryParameter("q"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"responseData":{"translatedText":"ok"}}""".toResponseBody()).build()
+        }.build()
+        val translator = TextTranslator(TranslationSettings(provider = TranslationProvider.MYMEMORY.id), client)
+        val text = "字".repeat(419) + "𠮷" + "😊".repeat(255)
+        translator.translate(text, "en").getOrThrow()
+        assertEquals(text, calls.joinToString(""))
+        assertTrue(calls.all { it.length <= 420 && it.toByteArray().size <= 500 })
+    }
+
+    @Test fun cachedAndBrowserRequestsEndAtCompleteCharacters() = runTest {
+        val calls = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            calls += (request.body as FormBody).value(0)
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""[[["ok"]]]""".toResponseBody()).build()
+        }.build()
+        val translator = TextTranslator(client = client)
+        val prefix = "A".repeat(4_999)
+        translator.translate(prefix + "😊A", "ja").getOrThrow()
+        translator.translate(prefix + "😊B", "ja").getOrThrow()
+        assertEquals(listOf(prefix), calls)
+        val caption = "A".repeat(1_999)
+        assertEquals(caption, TextTranslator.webTranslateUrl(caption + "𠮷B").toHttpUrl().queryParameter("text"))
+    }
+
+    @Test fun credentialedErrorsDoNotExposeReplyDetailsDuringATest() = runTest {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val (code, data) = when {
+                request.url.encodedPath.endsWith("/auth") -> 200 to "token"
+                request.url.host.contains("microsoft") -> 429 to """{"error":{"message":"private text"}}"""
+                else -> 200 to """{"error":"private text"}"""
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("reply")
+                .body(data.toResponseBody()).build()
+        }.build()
+        val translator = TextTranslator(client = client)
+        assertEquals("HTTP 429", translator.testTranslation(TranslationSettings(provider = "microsoft"), "test").errorMessage)
+        val draft = TranslationSettings(provider = "libre_translate", libreApiKey = "fixture")
+        val failed = translator.testTranslation(draft, "test")
+        assertFalse(failed.isSuccess)
+        assertNull(failed.errorMessage)
+        assertEquals(TranslationFailure.SERVICE, failed.failure)
+    }
+
+    @Test fun exceptionsDoNotExposePrivateRequestDetailsDuringATest() = runTest {
+        val client = OkHttpClient.Builder().addInterceptor {
+            throw java.io.IOException("private endpoint and text")
+        }.build()
+        val failed = TextTranslator(client = client).testTranslation(TranslationSettings(), "test")
+        assertFalse(failed.isSuccess)
+        assertNull(failed.errorMessage)
+        assertEquals(TranslationFailure.SERVICE, failed.failure)
+    }
+
     @Test fun oldNullPresetsKeepOtherSettingsAndTheLastNamedPresetWins() {
         val saved = TranslationSettings.fromJson(
             """{"provider":"custom_llm","targetLanguage":"ja","llmPresets":[
@@ -164,7 +237,9 @@ class TextTranslatorTest {
         translator.applySettings(llmDraft)
         assertEquals(llmDraft, persisted)
         assertEquals("LLM 译文", translator.translate("テスト").getOrThrow())
-        assertFalse(translator.testTranslation(llmDraft.copy(llmModel = ""), "テスト").isSuccess)
+        val invalid = translator.testTranslation(llmDraft.copy(llmModel = ""), "テスト")
+        assertFalse(invalid.isSuccess)
+        assertEquals(TranslationFailure.SETTINGS, invalid.failure)
 
         // 预设保存、覆盖、删除与拉取模型
         val preset = LlmPreset("MyLLM", "https://api.example.com/v1", "sk-test", "m-1", "")

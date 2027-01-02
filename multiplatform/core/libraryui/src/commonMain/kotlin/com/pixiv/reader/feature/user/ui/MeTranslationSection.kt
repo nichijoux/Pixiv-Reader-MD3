@@ -11,7 +11,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -69,10 +67,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.network.translate.LlmPreset
+import com.pixiv.reader.core.network.translate.TranslationFailure
 import com.pixiv.reader.core.network.translate.TranslationProvider
 import com.pixiv.reader.core.network.translate.TranslationSettings
 import com.pixiv.reader.core.network.translate.TranslationTargetLanguage
 import com.pixiv.reader.core.network.translate.TranslationTestResult
+import com.pixiv.reader.core.network.translate.translationTestFailure
 import com.pixiv.reader.core.ui.UiStringId
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
@@ -88,6 +88,7 @@ import com.pixiv.reader.core.ui.component.input.PixivTextField
 import com.pixiv.reader.core.ui.component.input.pressScale
 import com.pixiv.reader.core.ui.component.layout.SectionSpacer
 import com.pixiv.reader.core.ui.component.layout.SectionTitle
+import com.pixiv.reader.core.ui.component.text.translationFailureLabel
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentAmber
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
@@ -113,6 +114,14 @@ private val BUILTIN_LLM_PRESETS = listOf(
     Triple("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
     Triple("OpenRouter", "https://openrouter.ai/api/v1", "google/gemini-2.5-flash"),
     Triple("Ollama", "http://127.0.0.1:11434/v1", "qwen2.5:7b"),
+)
+
+private val PROVIDERS = listOf(
+    Triple(TranslationProvider.GOOGLE, Icons.Filled.Translate, SettingAccentBlue),
+    Triple(TranslationProvider.MICROSOFT, Icons.Filled.Public, SettingAccentTeal),
+    Triple(TranslationProvider.MYMEMORY, Icons.Filled.Cloud, SettingAccentGreen),
+    Triple(TranslationProvider.LIBRE_TRANSLATE, Icons.Filled.Dns, SettingAccentOrange),
+    Triple(TranslationProvider.CUSTOM_LLM, Icons.Filled.AutoAwesome, SettingAccentViolet),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -145,7 +154,7 @@ fun MeTranslationSection(
     var modelRequest by remember { mutableStateOf<Any?>(null) }
     val fetchingModels = modelRequest != null
     var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
-    var modelsError by remember { mutableStateOf<String?>(null) }
+    var modelsError by remember { mutableStateOf<TranslationTestResult?>(null) }
     var showModelPicker by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
@@ -196,7 +205,7 @@ fun MeTranslationSection(
             throw e
         } catch (e: Exception) {
             if (testRequest === request) {
-                testResult = TranslationTestResult(errorMessage = e.message ?: e::class.simpleName.orEmpty())
+                testResult = e.translationTestFailure()
             }
         } finally {
             if (testRequest === request) testRequest = null
@@ -218,20 +227,12 @@ fun MeTranslationSection(
         } catch (e: Exception) {
             if (modelRequest === request) {
                 haptic(PixivHaptics.HapticCue.REJECT)
-                modelsError = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName.orEmpty()
+                modelsError = e.translationTestFailure()
             }
         } finally {
             if (modelRequest === request) modelRequest = null
         }
     }
-
-    val providers = listOf(
-        Triple(TranslationProvider.GOOGLE, Icons.Filled.Translate, SettingAccentBlue),
-        Triple(TranslationProvider.MICROSOFT, Icons.Filled.Public, SettingAccentTeal),
-        Triple(TranslationProvider.MYMEMORY, Icons.Filled.Cloud, SettingAccentGreen),
-        Triple(TranslationProvider.LIBRE_TRANSLATE, Icons.Filled.Dns, SettingAccentOrange),
-        Triple(TranslationProvider.CUSTOM_LLM, Icons.Filled.AutoAwesome, SettingAccentViolet),
-    )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(
@@ -240,7 +241,7 @@ fun MeTranslationSection(
             accent = SettingAccentAmber,
         )
         MeGroupCard {
-            providers.forEach { (provider, icon, accent) ->
+            PROVIDERS.forEach { (provider, icon, accent) ->
                 val selected = draft.providerEnum == provider
                 val onSelect = { updateDraft(draft.copy(provider = provider.id)) }
                 MeRow(
@@ -364,7 +365,6 @@ fun MeTranslationSection(
                                             selected = matchedSaved == null && matchedBuiltin?.first == label,
                                             accent = SettingAccentViolet,
                                             onClick = {
-                                                haptic(PixivHaptics.HapticCue.SELECT)
                                                 // 内置预设不包含密钥，切换服务时不要沿用原服务的凭据。
                                                 updateDraft(
                                                     draft.copy(
@@ -445,7 +445,9 @@ fun MeTranslationSection(
                             }
                             modelsError?.let { err ->
                                 Text(
-                                    text = err,
+                                    text = if (err.failure == TranslationFailure.EMPTY) {
+                                        stringResource(Res.string.translation_models_empty)
+                                    } else err.errorMessage ?: translationFailureLabel(err.failure),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
@@ -523,53 +525,14 @@ fun MeTranslationSection(
             accent = SettingAccentBlue,
         )
         MeGroupCard {
-            var expanded by remember { mutableStateOf(false) }
-            MeRow(
+            MeChoiceRow(
                 icon = Icons.Filled.Language,
                 title = stringResource(Res.string.translation_target_label),
+                currentValue = draft.targetLanguageEnum,
+                options = TranslationTargetLanguage.entries,
                 accent = SettingAccentBlue,
-                trailing = {
-                    Box {
-                        MeValueTrailing(translationTargetLanguageLabel(draft.targetLanguageEnum))
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = { expanded = false },
-                            shape = AppShapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            TranslationTargetLanguage.entries.forEach { lang ->
-                                val isCurrent = lang == draft.targetLanguageEnum
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = translationTargetLanguageLabel(lang),
-                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    },
-                                    trailingIcon = if (isCurrent) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(Sizes.s18),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        haptic(PixivHaptics.HapticCue.SELECT)
-                                        updateDraft(draft.copy(targetLanguage = lang.code))
-                                        expanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-                onClick = { expanded = true },
+                label = { translationTargetLanguageLabel(it) },
+                onSelect = { updateDraft(draft.copy(targetLanguage = it.code)) },
             )
         }
 
@@ -659,7 +622,7 @@ fun MeTranslationSection(
                                     )
                                 }
                                 Text(
-                                    text = res.translatedText ?: res.errorMessage.orEmpty(),
+                                    text = res.translatedText ?: res.errorMessage ?: translationFailureLabel(res.failure),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )

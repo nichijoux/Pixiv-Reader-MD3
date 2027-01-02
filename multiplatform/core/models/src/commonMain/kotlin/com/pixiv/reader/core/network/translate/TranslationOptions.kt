@@ -12,6 +12,46 @@ enum class TranslationProvider(val id: String) {
     }
 }
 
+// 正文与短文翻译共用请求限制，字节数按 UTF-8 计算，偏移保留 UTF-16 单位。
+const val MY_MEMORY_CHARS = 420
+private const val MY_MEMORY_BYTES = 500
+
+// 尽量在后半段的句末/空格处切。无断句时按码点切，避免截断代理对。
+fun String.translationSliceEnd(from: Int, myMemory: Boolean, maxChars: Int = 2_000): Int {
+    require(from in 0..length && maxChars > 0)
+    val limit = if (myMemory) minOf(maxChars, MY_MEMORY_CHARS) else maxChars
+    if (!myMemory && length - from <= limit) return length
+    var pos = from
+    var bytes = 0
+    var sentence = -1
+    var space = -1
+    while (pos < length) {
+        val ch = this[pos]
+        val pair = ch.isHighSurrogate() && getOrNull(pos + 1)?.isLowSurrogate() == true
+        val next = pos + if (pair) 2 else 1
+        if (next - from > limit && pos > from) break
+        if (myMemory) {
+            bytes += when {
+                pair -> 4
+                ch.code <= 0x7f -> 1
+                ch.code <= 0x7ff -> 2
+                else -> 3
+            }
+            if (bytes > MY_MEMORY_BYTES) break
+        }
+        if (ch in "。！？!?；;.\n") sentence = next
+        else if (ch.isWhitespace()) space = next
+        pos = next
+    }
+    if (pos == length) return length
+    val threshold = from + (pos - from) / 2
+    return when {
+        sentence > threshold -> sentence
+        space > threshold -> space
+        else -> pos
+    }
+}
+
 enum class TranslationTargetLanguage(
     val code: String,
     val nativeLabel: String,
@@ -33,8 +73,19 @@ data class TranslationTestResult(
     val translatedText: String? = null,
     val latencyMs: Long = 0L,
     val errorMessage: String? = null,
+    val failure: TranslationFailure? = null,
 ) {
-    val isSuccess: Boolean get() = translatedText != null && errorMessage == null
+    val isSuccess: Boolean get() = translatedText != null && errorMessage == null && failure == null
+}
+
+// 自定义端点可能在异常中回显请求内容。设置页只使用状态码和本地化的失败原因。
+fun Throwable.translationTestFailure(latencyMs: Long = 0L): TranslationTestResult {
+    val code = message?.takeIf { it.startsWith("HTTP ") }?.substringAfter(' ')?.substringBefore(':')?.toIntOrNull() ?: 0
+    return TranslationTestResult(
+        latencyMs = latencyMs,
+        errorMessage = if (code in 100..599) "HTTP $code" else null,
+        failure = (this as? Exception)?.translationFailure() ?: TranslationFailure.SERVICE,
+    )
 }
 
 data class LlmPreset(
