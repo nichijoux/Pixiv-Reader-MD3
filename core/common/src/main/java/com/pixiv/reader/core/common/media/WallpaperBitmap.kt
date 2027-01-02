@@ -25,15 +25,7 @@ suspend fun setWallpaperFromFile(
     val metrics = context.resources.displayMetrics
     val width = maxOf(metrics.widthPixels, manager.desiredMinimumWidth, 1)
     val height = maxOf(metrics.heightPixels, manager.desiredMinimumHeight, 1)
-    val maxPixels = maxOf(12_000_000L, width.toLong() * height)
-    var sample = 1
-    while (sample <= minOf(bounds.outWidth, bounds.outHeight) / 2) {
-        val next = sample * 2
-        val coversTarget = bounds.outWidth / next >= width && bounds.outHeight / next >= height
-        val exceedsBudget = (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > maxPixels
-        if (!coversTarget && !exceedsBudget) break
-        sample = next
-    }
+    val sample = wallpaperSample(bounds.outWidth, bounds.outHeight, width, height)
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
     val bitmap = checkNotNull(BitmapFactory.decodeFile(file.path, options))
     try {
@@ -43,5 +35,17 @@ suspend fun setWallpaperFromFile(
         return true
     } finally {
         bitmap.recycle()
+    }
+}
+
+internal fun wallpaperSample(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int {
+    require(width > 0 && height > 0 && targetWidth > 0 && targetHeight > 0)
+    val budget = maxOf(12_000_000L, targetWidth.toLong() * targetHeight)
+    var sample = 1
+    while (true) {
+        // 极窄的长图采样后短边至少有一个像素，不能因短边已到 1 就停止检查长边。
+        val pixels = ((width - 1) / sample + 1L) * ((height - 1) / sample + 1L)
+        if (pixels <= budget && (width / sample / 2 < targetWidth || height / sample / 2 < targetHeight)) return sample
+        sample *= 2
     }
 }

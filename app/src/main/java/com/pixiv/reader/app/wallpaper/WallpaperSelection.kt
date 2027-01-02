@@ -14,7 +14,7 @@ internal data class WallpaperCandidate(
  * 优先匹配设备方向（竖屏优先高图、横屏优先宽图），无同向图时平滑回退安全图池。
  */
 internal fun selectWallpaperCandidate(
-    illusts: List<Illust>,
+    illusts: List<Illust?>,
     preferPortrait: Boolean,
     hideAi: Boolean,
     blockedUsers: Set<Long>,
@@ -23,7 +23,7 @@ internal fun selectWallpaperCandidate(
     mutedTags: Set<String> = emptySet(),
 ): WallpaperCandidate? {
     val entries = illusts.mapNotNull { illust ->
-        if (illust.visible == false) return@mapNotNull null
+        if (illust == null || illust.visible == false) return@mapNotNull null
         val url = illust.meta_single_page?.original_image_url?.takeIf(String::isNotBlank)
             ?: illust.meta_pages?.firstOrNull()?.image_urls?.original?.takeIf(String::isNotBlank)
             ?: illust.image_urls?.large?.takeIf(String::isNotBlank)
@@ -31,7 +31,7 @@ internal fun selectWallpaperCandidate(
         WallpaperEntry(
             id = illust.id, imageUrl = url, width = illust.width, height = illust.height,
             author = illust.user?.id ?: 0L, adult = illust.isR18(), animated = illust.isGif(), ai = illust.isAi(),
-            muted = illust.is_muted == true, tags = illust.tags.orEmpty().filterNotNull().mapNotNull { it.name },
+            muted = illust.is_muted == true, tags = illust.tags.orEmpty().filterNotNull().mapNotNull { it.displayName },
         )
     }
     val fresh = chooseWallpaper(entries, preferPortrait, hideAi, blockedUsers, blockedWorks, lastAppliedId, mutedTags)

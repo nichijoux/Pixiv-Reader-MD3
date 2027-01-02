@@ -51,6 +51,11 @@ class WallpaperSelectionTest {
         assertEquals(5L, selectWallpaperCandidate(pool, false, false, emptySet(), emptySet())?.illustId)
     }
 
+    @Test fun missingTagNamesUseTheVisibleLabelForMuting() {
+        val item = sampleIllust(1, 1000, 800).copy(tags = listOf(Tag(null, " Moon ")))
+        assertNull(selectWallpaperCandidate(listOf(item), false, false, emptySet(), emptySet(), mutedTags = setOf("moon")))
+    }
+
     @Test fun filteredTagsAndBlockedWorksAreNotEligibleForFallback() {
         val list = listOf(sampleIllust(11, 800, 600).copy(tags = listOf(Tag(" Moon "))), sampleIllust(12, 800, 600))
         assertNull(selectWallpaperCandidate(list, false, false, emptySet(), setOf("illust:12"), mutedTags = setOf("moon")))
