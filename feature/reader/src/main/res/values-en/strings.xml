@@ -25,8 +25,8 @@
     <string name="reader_settings_font_weight_normal">Normal</string>
     <string name="reader_settings_font_weight_bold">Bold</string>
     <string name="reader_settings_font_weight_custom_desc">Value</string>
-    <string name="reader_settings_indent">Indent</string>
-    <string name="reader_settings_indent_value">%1$d chars</string>
+    <string name="reader_settings_indent">Indent (characters)</string>
+    <string name="reader_settings_indent_value">%1$d</string>
     <string name="reader_settings_paragraph_spacing">Paragraph spacing</string>
     <string name="reader_settings_line_spacing">Line spacing</string>
     <string name="reader_settings_letter_spacing">Letter spacing</string>
@@ -80,7 +80,7 @@
     <string name="reader_search_previous_match">Previous match</string>
     <string name="reader_search_next_match">Next match</string>
     <string name="reader_search_position">Match %1$d / %2$d</string>
-    <string name="reader_search_total">%1$d matches</string>
+    <string name="reader_search_total">Matches (%1$d)</string>
     <string name="reader_empty_content">No content</string>
 
     <!-- ViewModel messages / errors -->

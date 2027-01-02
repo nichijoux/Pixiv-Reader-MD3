@@ -334,7 +334,7 @@
     <string name="downloads_export_links_title">Export image URLs</string>
     <string name="downloads_export_links_copy">Copy URLs to clipboard</string>
     <string name="downloads_export_links_share">Share URLs to external app</string>
-    <string name="downloads_export_links_copied">Copied %1$d image URLs</string>
+    <string name="downloads_export_links_copied">Image URLs copied (%1$d)</string>
     <string name="downloads_export_links_empty">No artwork URLs to export</string>
     <string name="user_restrict_public">Public</string>
     <string name="user_restrict_private">Private</string>
@@ -357,10 +357,10 @@
     <string name="blocked_comment_rules_empty">No custom comment filter rules</string>
     <string name="blocked_comment_add_rule_title">Add comment filter rule</string>
     <string name="blocked_comment_rule_hint">Keyword or /regex/</string>
-    <string name="history_cleared_count">Cleared %1$d history items</string>
-    <string name="read_later_cleared_count">Cleared %1$d Read Later items</string>
+    <string name="history_cleared_count">History entries cleared (%1$d)</string>
+    <string name="read_later_cleared_count">Removed from Read Later (%1$d)</string>
     <string name="blocked_tag_removed_msg">Removed filter tag #%1$s</string>
-    <string name="blocked_tags_cleared_msg">Cleared %1$d filter tags</string>
+    <string name="blocked_tags_cleared_msg">Filter tags cleared (%1$d)</string>
     <string name="blocked_work_unblocked_msg">Work unhidden</string>
     <string name="blocked_rule_removed_msg">Removed filter rule “%1$s”</string>
     <string name="blocked_server_load_failed_inline">Failed to load server mute list</string>
@@ -396,9 +396,9 @@
     <string name="me_backup_import_confirm_title">Import local backup?</string>
     <string name="me_backup_import_confirm_message">This overwrites appearance, browsing, and reader preferences and merges mute rules, read later, history, and reading progress. Your login session is unaffected.</string>
     <string name="me_backup_import_confirm_action">Import</string>
-    <string name="me_backup_export_success">Backup exported (settings + %1$d local records)</string>
+    <string name="me_backup_export_success">Backup exported with settings and local records (%1$d)</string>
     <string name="me_backup_export_failed">Backup export failed: %1$s</string>
-    <string name="me_backup_import_success">Backup restored (settings + %1$d local records)</string>
+    <string name="me_backup_import_success">Backup restored with settings and local records (%1$d)</string>
     <string name="me_backup_import_failed">Backup import failed: %1$s</string>
     <string name="me_widget_source">Widget source</string>
     <string name="me_widget_source_daily">Daily ranking</string>

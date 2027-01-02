@@ -16,7 +16,7 @@
     <string name="manga_ranking_title">Manga ranking</string>
     <!-- Manga series detail (MangaSeriesRoute) -->
     <string name="manga_series_title">Manga series</string>
-    <string name="manga_series_chapters">%1$d chapters</string>
+    <string name="manga_series_chapters">Chapters (%1$d)</string>
     <string name="manga_series_watchlist">Watch</string>
     <string name="manga_series_watchlisted">Watching</string>
     <string name="manga_empty">No manga recommendations yet</string>

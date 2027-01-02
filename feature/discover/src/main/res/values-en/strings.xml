@@ -144,7 +144,7 @@
     <string name="search_saved_title">Saved searches</string>
     <string name="discover_entry_reverse_search">Reverse search</string>
     <string name="search_history_deleted_msg">Removed “%1$s”</string>
-    <string name="search_history_cleared_msg">Cleared %1$d search history items</string>
+    <string name="search_history_cleared_msg">Search history cleared (%1$d)</string>
     <string name="search_saved_removed_msg">Removed saved search “%1$s”</string>
     <string name="search_open_link_illust">Open illust #%1$d</string>
     <string name="search_open_link_novel">Open novel #%1$d</string>
@@ -157,7 +157,7 @@
     <string name="search_page_filtered_empty">This page was filtered out</string>
     <string name="search_popular_preview_banner">Popular preview shows top 10 for free accounts</string>
     <string name="search_switch_latest">View all by latest</string>
-    <string name="search_batch_bookmarked">Bookmarked %1$d works</string>
+    <string name="search_batch_bookmarked">Added to bookmarks (%1$d)</string>
     <string name="search_batch_bookmark_failed">Batch bookmark failed, please try again</string>
     <string name="reverse_search_title">Reverse image search</string>
     <string name="reverse_search_pick_title">Choose an image to find its source</string>
@@ -168,7 +168,7 @@
     <string name="reverse_search_retry">Search again</string>
     <string name="reverse_search_loading">Searching source…</string>
     <string name="reverse_search_quota_remaining">Daily quota remaining: %1$d</string>
-    <string name="reverse_search_results_count">Found %1$d matches</string>
+    <string name="reverse_search_results_count">Matches found (%1$d)</string>
     <string name="reverse_search_empty">No matching sources found</string>
     <string name="reverse_search_empty_hint">Try cropping borders or search on Ascii2D</string>
     <string name="reverse_search_untitled">Untitled work</string>

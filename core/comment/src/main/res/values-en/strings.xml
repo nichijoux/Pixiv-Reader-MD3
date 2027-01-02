@@ -14,7 +14,7 @@
     <string name="comment_stamp_empty">No stamps</string>
     <string name="comment_anonymous_user">Anonymous</string>
     <string name="comment_reply">Reply</string>
-    <string name="comment_reply_expand">Show %1$d replies</string>
+    <string name="comment_reply_expand">Show replies (%1$d)</string>
     <string name="comment_reply_prefix">Reply to @%1$s: </string>
     <!-- 顶层评论排序切换（客户端排序） -->
     <string name="comment_sort_newest_first">Newest first</string>
@@ -24,8 +24,8 @@
     <string name="comment_delete_message">Cannot be undone.</string>
     <string name="comment_emoji_cd">Comment emoji</string>
     <string name="comment_translate_failed">Translation failed, please check your connection</string>
-    <string name="comment_filtered_hidden">%1$d comments filtered</string>
-    <string name="comment_filtered_showing">Showing %1$d filtered comments</string>
+    <string name="comment_filtered_hidden">Filtered comments (%1$d)</string>
+    <string name="comment_filtered_showing">Showing filtered comments (%1$d)</string>
     <string name="comment_filtered_action_show">Show</string>
     <string name="comment_filtered_action_hide">Hide</string>
 </resources>

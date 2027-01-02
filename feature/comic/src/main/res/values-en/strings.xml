@@ -13,7 +13,7 @@
     <string name="comic_ranking_mode_weekly">Weekly</string>
     <string name="comic_ranking_mode_popularity">Popular</string>
     <string name="comic_section_recent">Recently updated</string>
-    <string name="comic_stories_count">%1$d episodes</string>
+    <string name="comic_stories_count">Episodes (%1$d)</string>
     <string name="comic_empty_recent">No updates yet</string>
     <string name="comic_empty_ranking">No works</string>
 

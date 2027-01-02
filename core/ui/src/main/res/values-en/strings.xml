@@ -37,7 +37,7 @@
     <string name="download_failed_short">Download failed</string>
     <string name="ugoira_cd">Animated</string>
     <!-- 系列卡片（SeriesCard） -->
-    <string name="series_parts">%1$d parts</string>
+    <string name="series_parts">Parts (%1$d)</string>
     <string name="series_chars">%1$s characters</string>
     <string name="series_ongoing">Ongoing</string>
     <string name="series_concluded">Completed</string>
@@ -122,7 +122,7 @@
     <string name="error_forbidden">Access denied or request restricted.</string>
     <string name="error_not_found">Content not found or deleted by the creator.</string>
     <string name="error_rate_limited">Too many requests. Please try again later.</string>
-    <string name="content_filtered_count_hint">%1$d items hidden by global content filters</string>
+    <string name="content_filtered_count_hint">Hidden by global content filters (%1$d)</string>
     <string name="nav_toggle_rail_cd">Expand or collapse navigation rail</string>
     <string name="nav_expand_action_panel">Show %1$s</string>
     <string name="nav_collapse_action_panel">Hide %1$s</string>

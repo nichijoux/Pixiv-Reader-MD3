@@ -38,7 +38,7 @@
 
     <!-- Novel series detail page -->
     <string name="novel_series_title">Series</string>
-    <string name="novel_series_parts">%1$d parts</string>
+    <string name="novel_series_parts">Parts (%1$d)</string>
     <string name="novel_series_ongoing">Ongoing</string>
     <string name="novel_series_concluded">Completed</string>
     <string name="novel_series_total_chars">Total characters %1$s</string>
