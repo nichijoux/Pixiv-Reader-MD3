@@ -2,7 +2,13 @@ package com.pixiv.reader.app.widget
 
 import com.pixiv.api.model.Illust
 import com.pixiv.api.model.ImageUrls
+import com.pixiv.api.model.Tag
 import com.pixiv.api.model.User
+import com.pixiv.reader.core.common.config.LocalFilters
+import com.pixiv.reader.core.common.config.WidgetSource
+import com.pixiv.reader.core.datastore.DeviceSettings
+import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot
+import com.pixiv.reader.core.datastore.SettingsSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,6 +20,32 @@ class DailyRankingSelectionTest {
         user = User(id = userId),
         image_urls = ImageUrls(large = "large:$id"),
     )
+
+    @Test fun selectionUsesNormalizedVisibleTagsAndIgnoresUnrelatedSettings() {
+        val state = DeviceSettings(local = LocalFilters(tags = listOf(" Moon ")))
+        val (source, filters) = state.widgetSelection()
+        val rows = listOf(null, illust(1).copy(tags = listOf(Tag("MOON"))),
+            illust(2).copy(tags = listOf(Tag(null, "moon"))), illust(3))
+        val items = selectWidgetRanking(rows, false, emptySet(), emptySet(), mutedTags = filters.mutedTags)
+        assertEquals(listOf(4), items.map { it.rank })
+        assertTrue(state.widgetSelection() != DeviceSettings().widgetSelection())
+        assertEquals(source to filters, state.copy(appLockEnabled = true).widgetSelection())
+    }
+
+    @Test fun lateCoversMustMatchTheLatestSelectionEvenOnTheSameAccount() {
+        val requested = DeviceSettings().widgetSelection()
+        fun current(fields: PreferencesBackupSnapshot) = DeviceSettings(SettingsSnapshot(fields)).widgetSelection()
+        assertTrue(current(PreferencesBackupSnapshot(hideAi = true)) != requested)
+        assertTrue(current(PreferencesBackupSnapshot(widgetSource = WidgetSource.RECOMMENDED.value)) != requested)
+        assertEquals(requested, current(PreferencesBackupSnapshot(widgetShowInfo = false)))
+    }
+
+    @Test
+    fun hiddenAndServerMutedEntriesNeverReachTheHomeScreen() {
+        val list = listOf(illust(1).copy(visible = false), illust(2).copy(is_muted = true), illust(3))
+        val selected = selectWidgetRanking(list, false, emptySet(), emptySet())
+        assertEquals(listOf(3), selected.map { it.rank })
+    }
 
     @Test
     fun `filtered candidates retain their original ranking positions`() {

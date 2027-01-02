@@ -13,28 +13,35 @@
         android:contentDescription="@string/widget_daily_ranking_name"
         android:scaleType="centerCrop" />
 
-    <TextView
-        android:id="@+id/widget_badge"
-        android:layout_width="wrap_content"
+    <FrameLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentStart="true"
         android:layout_alignParentTop="true"
+        android:layout_toStartOf="@+id/widget_refresh"
         android:layout_marginStart="10dp"
         android:layout_marginTop="10dp"
-        android:background="@drawable/widget_pill_scrim"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingStart="10dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="4dp"
-        android:text="@string/widget_daily_ranking_name"
-        android:textColor="#FFFFFFFF"
-        android:textSize="11sp"
-        android:textStyle="bold" />
+        android:layout_marginEnd="4dp">
+
+        <TextView
+            android:id="@+id/widget_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill_scrim"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
+            android:text="@string/widget_daily_ranking_name"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </FrameLayout>
 
     <ImageButton
-        android:id="@+id/widget_refresh"
+        android:id="@id/widget_refresh"
         android:layout_width="32dp"
         android:layout_height="32dp"
         android:layout_alignParentTop="true"

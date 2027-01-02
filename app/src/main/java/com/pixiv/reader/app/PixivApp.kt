@@ -9,8 +9,10 @@ import coil.memory.MemoryCache
 import com.pixiv.reader.app.actions.AppCardActions
 import com.pixiv.reader.app.wallpaper.AutoWallpaperScheduler
 import com.pixiv.reader.app.widget.DailyRankingWidgetProvider
+import com.pixiv.reader.app.widget.widgetSelection
 import com.pixiv.reader.core.common.config.StartupHost
 import com.pixiv.reader.core.common.config.disclaimerConfirmed
+import com.pixiv.reader.core.datastore.DeviceSettings
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.datastore.readStartupPrefsSync
 import com.pixiv.reader.core.download.BatchDownloadLauncher
@@ -25,8 +27,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -89,30 +89,29 @@ class PixivApp : Application(), Configuration.Provider, ImageLoaderFactory, Star
         }
         appScope.launch(Dispatchers.IO) {
             sessionRepository.get().activeUid.collect {
-                runCatching { DailyRankingWidgetProvider.syncAccount(this@PixivApp) }
+                runCatching { DailyRankingWidgetProvider.syncContent(this@PixivApp) }
             }
         }
-        // 监听小组件与自动壁纸偏好变动，自动刷新桌面小组件并同步周期性壁纸任务
         appScope.launch(Dispatchers.IO) {
-            val prefs = userPreferences.get()
-            launch {
-                prefs.settings.map { it.widgetSource }.distinctUntilChanged().drop(1).collect {
-                    runCatching { DailyRankingWidgetProvider.enqueueRefresh(this@PixivApp, advance = false) }
+            var previous: DeviceSettings? = null
+            userPreferences.get().deviceSettings.collect { current ->
+                val before = previous
+                previous = current
+                val old = before?.values
+                val next = current.values
+                if (before != null && before.widgetSelection() != current.widgetSelection()) {
+                    runCatching { DailyRankingWidgetProvider.syncContent(this@PixivApp, invalidate = true) }
                 }
-            }
-            launch {
-                prefs.settings.map { it.widgetShowInfo }.distinctUntilChanged().collect { show ->
-                    runCatching { DailyRankingWidgetProvider.updateShowInfo(this@PixivApp, show) }
+                if (old?.widgetShowInfo != next.widgetShowInfo) {
+                    runCatching { DailyRankingWidgetProvider.updateShowInfo(this@PixivApp, next.widgetShowInfo) }
                 }
-            }
-            launch {
-                prefs.settings.map { Triple(it.wallpaperEnabled, it.wallpaperInterval, it.wallpaperUnmetered) }
-                    .distinctUntilChanged()
-                    .collect { (enabled, interval, wifiOnly) ->
-                        runCatching {
-                            AutoWallpaperScheduler.syncSchedule(this@PixivApp, enabled, interval, wifiOnly)
-                        }
-                    }
+                if (old == null || old.wallpaperEnabled != next.wallpaperEnabled ||
+                    old.wallpaperInterval != next.wallpaperInterval || old.wallpaperUnmetered != next.wallpaperUnmetered
+                ) runCatching {
+                    AutoWallpaperScheduler.syncSchedule(
+                        this@PixivApp, next.wallpaperEnabled, next.wallpaperInterval, next.wallpaperUnmetered,
+                    )
+                }
             }
         }
     }

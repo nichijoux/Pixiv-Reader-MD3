@@ -7,9 +7,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -57,6 +58,9 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
         private const val LEGACY_COVER_NAME = "widget_daily_ranking_cover.jpg"
         private const val UNIQUE_WORK_NAME = "widget_daily_ranking_refresh"
         private val contentLock = Any()
+        @Volatile
+        internal var contentVersion = 0L
+            private set
 
         internal fun <T> withContentLock(action: () -> T): T = synchronized(contentLock, action)
 
@@ -71,36 +75,37 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
             return WidgetAccount.from(entryPoint.sessionManager())
         }
 
-        internal fun syncAccount(context: Context) {
+        internal fun syncContent(context: Context, invalidate: Boolean = false) {
             val manager = AppWidgetManager.getInstance(context)
             val widgetIds = manager.getAppWidgetIds(ComponentName(context, DailyRankingWidgetProvider::class.java))
-            if (widgetIds.isEmpty()) return
+            if (widgetIds.isEmpty() && !invalidate) return
             val changed = withContentLock {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val previousOwner = prefs.getLong(KEY_OWNER_UID, WidgetAccount.UNKNOWN_OWNER)
-                if (currentAccount(context).ownsCache(previousOwner)) return@withContentLock false
-                prefs.edit()
-                    .remove(KEY_OWNER_UID)
-                    .remove(KEY_ILLUST_ID)
-                    .remove(KEY_TITLE)
-                    .remove(KEY_AUTHOR)
-                    .remove(KEY_RANK)
-                    .remove(KEY_CURSOR)
-                    .remove(KEY_SOURCE)
-                    .apply()
+                if (!invalidate && currentAccount(context).ownsCache(previousOwner)) return@withContentLock false
+                contentVersion++
+                prefs.edit {
+                    remove(KEY_OWNER_UID)
+                    remove(KEY_ILLUST_ID)
+                    remove(KEY_TITLE)
+                    remove(KEY_AUTHOR)
+                    remove(KEY_RANK)
+                    remove(KEY_CURSOR)
+                    remove(KEY_SOURCE)
+                }
                 if (previousOwner >= 0L) coverFile(context, previousOwner).delete()
                 File(context.cacheDir, LEGACY_COVER_NAME).delete()
                 renderAll(context, manager, widgetIds)
                 true
             }
-            if (changed) enqueueRefresh(context, advance = false)
+            if (changed && widgetIds.isNotEmpty()) enqueueRefresh(context, advance = false)
         }
 
-        fun updateShowInfo(context: Context, showInfo: Boolean) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_SHOW_INFO, showInfo)
-                .apply()
+        fun updateShowInfo(context: Context, showInfo: Boolean) = withContentLock {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.contains(KEY_SHOW_INFO) || prefs.getBoolean(KEY_SHOW_INFO, true) != showInfo) {
+                prefs.edit { putBoolean(KEY_SHOW_INFO, showInfo) }
+            }
             renderAll(context)
         }
 
@@ -146,7 +151,7 @@ class DailyRankingWidgetProvider : AppWidgetProvider() {
             }
 
             val openIntent = if (illustId > 0L) {
-                Intent(Intent.ACTION_VIEW, Uri.parse("pixiv://illust/$illustId"), context, MainActivity::class.java)
+                Intent(Intent.ACTION_VIEW, "pixiv://illust/$illustId".toUri(), context, MainActivity::class.java)
             } else {
                 Intent(context, MainActivity::class.java)
             }.apply {

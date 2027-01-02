@@ -5,6 +5,8 @@ import com.pixiv.reader.core.common.config.canStartBackgroundWork
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import androidx.core.content.edit
+import androidx.core.graphics.scale
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.pixiv.api.PixivConstants
@@ -19,13 +21,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.io.File
-import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -59,12 +61,13 @@ class DailyRankingWidgetWorker(
         val advance = inputData.getBoolean(KEY_ADVANCE, false)
 
         val result = runCatching {
-            val (settings, local) = preferences.currentContent()
-            val widgetSource = settings.widgetSource
-            val showInfo = settings.widgetShowInfo
-
-            val rawIllusts: List<Illust> = fetchIllustsForSource(repository, widgetSource, account.uid)
-            val safePool = selectWidgetRanking(rawIllusts, settings.hideAi, local.users.keys, local.works)
+            val version = DailyRankingWidgetProvider.contentVersion
+            val selection = preferences.deviceSettings.first().widgetSelection()
+            val (widgetSource, filters) = selection
+            val rawIllusts = fetchIllustsForSource(repository, widgetSource, account.uid)
+            val safePool = selectWidgetRanking(
+                rawIllusts, filters.content.hideAi, filters.blockedUsers, filters.blockedWorks, mutedTags = filters.mutedTags,
+            )
 
             if (safePool.isEmpty()) return@runCatching false
 
@@ -80,7 +83,7 @@ class DailyRankingWidgetWorker(
                 0
             }
             val nextIndex = if (advance) {
-                (prevCursor + 1) % safePool.size
+                ((prevCursor.coerceAtLeast(0).toLong() + 1) % safePool.size).toInt()
             } else {
                 prevCursor.coerceIn(0, safePool.lastIndex)
             }
@@ -89,21 +92,28 @@ class DailyRankingWidgetWorker(
             val staging = File.createTempFile("widget_cover_", ".tmp", applicationContext.cacheDir)
             try {
                 downloadScaledCover(repository, picked.coverUrl, staging)
+                // 读取偏好后到落盘前还可能发生清空。锁内再比较代次，避免把旧封面放回桌面。
+                val latest = preferences.deviceSettings.first()
+                if (latest.widgetSelection() != selection) return@runCatching false
                 DailyRankingWidgetProvider.withContentLock {
                     workerContext.ensureActive()
-                    if (account != WidgetAccount.from(sessionManager)) return@withContentLock false
+                    if (version != DailyRankingWidgetProvider.contentVersion ||
+                        account != WidgetAccount.from(sessionManager)
+                    ) return@withContentLock false
                     val coverFile = DailyRankingWidgetProvider.coverFile(applicationContext, account.uid)
                     Files.move(staging.toPath(), coverFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                    prefs.edit()
-                        .putLong(DailyRankingWidgetProvider.KEY_OWNER_UID, account.uid)
-                        .putLong(DailyRankingWidgetProvider.KEY_ILLUST_ID, illust.id)
-                        .putString(DailyRankingWidgetProvider.KEY_TITLE, illust.title.orEmpty())
-                        .putString(DailyRankingWidgetProvider.KEY_AUTHOR, illust.user?.name.orEmpty())
-                        .putInt(DailyRankingWidgetProvider.KEY_RANK, if (widgetSource == WidgetSource.DAILY_RANKING) picked.rank else 0)
-                        .putInt(DailyRankingWidgetProvider.KEY_CURSOR, nextIndex)
-                        .putInt(DailyRankingWidgetProvider.KEY_SOURCE, widgetSource.value)
-                        .putBoolean(DailyRankingWidgetProvider.KEY_SHOW_INFO, showInfo)
-                        .apply()
+                    prefs.edit {
+                        putLong(DailyRankingWidgetProvider.KEY_OWNER_UID, account.uid)
+                        putLong(DailyRankingWidgetProvider.KEY_ILLUST_ID, illust.id)
+                        putString(DailyRankingWidgetProvider.KEY_TITLE, illust.title.orEmpty())
+                        putString(DailyRankingWidgetProvider.KEY_AUTHOR, illust.user?.name.orEmpty())
+                        putInt(DailyRankingWidgetProvider.KEY_RANK, if (widgetSource == WidgetSource.DAILY_RANKING) picked.rank else 0)
+                        putInt(DailyRankingWidgetProvider.KEY_CURSOR, nextIndex)
+                        putInt(DailyRankingWidgetProvider.KEY_SOURCE, widgetSource.value)
+                        if (!prefs.contains(DailyRankingWidgetProvider.KEY_SHOW_INFO)) {
+                            putBoolean(DailyRankingWidgetProvider.KEY_SHOW_INFO, latest.values.widgetShowInfo)
+                        }
+                    }
                     true
                 }
             } finally {
@@ -141,36 +151,35 @@ class DailyRankingWidgetWorker(
     /** 通过 imageClient 拉图并按最长边 600px 等比缩放后落盘，防止 RemoteViews 超过 Binder 大小上限。 */
     private suspend fun downloadScaledCover(repository: PixivRepository, url: String, staging: File) {
         val request = Request.Builder().url(url).build()
-        val bytes = repository.imageClient.newCall(request).executeCancellable { resp ->
-            if (!resp.isSuccessful) error("HTTP ${resp.code}")
-            resp.body.bytes()
+        // 原始封面直接写临时文件。完成采样解码后才截断并写入压缩封面。
+        repository.imageClient.newCall(request).executeCancellable { response ->
+            check(response.isSuccessful) { "HTTP ${response.code}" }
+            staging.outputStream().use { response.body.byteStream().copyTo(it) }
         }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        BitmapFactory.decodeFile(staging.path, bounds)
+        check(bounds.outWidth > 0 && bounds.outHeight > 0)
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
         while (longest / (sample * 2) >= MAX_COVER_EDGE) {
             sample *= 2
         }
-        val decoded = BitmapFactory.decodeByteArray(
-            bytes,
-            0,
-            bytes.size,
-            BitmapFactory.Options().apply { inSampleSize = sample },
-        ) ?: error("Failed to decode widget cover")
+        val decoded = checkNotNull(BitmapFactory.decodeFile(staging.path, BitmapFactory.Options().apply {
+            inSampleSize = sample
+        }))
 
         val finalBitmap = if (maxOf(decoded.width, decoded.height) > MAX_COVER_EDGE) {
             val scale = MAX_COVER_EDGE.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
             val w = (decoded.width * scale).toInt().coerceAtLeast(1)
             val h = (decoded.height * scale).toInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(decoded, w, h, true).also {
+            decoded.scale(w, h, filter = true).also {
                 if (it !== decoded) decoded.recycle()
             }
         } else {
             decoded
         }
         try {
-            FileOutputStream(staging).use { out ->
+            staging.outputStream().use { out ->
                 check(finalBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)) { "Failed to encode widget cover" }
             }
         } finally {
