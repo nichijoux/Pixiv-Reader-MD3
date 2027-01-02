@@ -47,6 +47,6 @@ internal suspend fun readSeries(
         maxBytes = 64L * 1024 * 1024,
     )
     return cache.read(chapters.map(Chapter::id), checkConnection, { done, count -> progress(.9f * done / count) }) { index, id ->
-        item(index) to source.read(id, "").document
+        item(index) to source.readForExport(id).document
     }
 }

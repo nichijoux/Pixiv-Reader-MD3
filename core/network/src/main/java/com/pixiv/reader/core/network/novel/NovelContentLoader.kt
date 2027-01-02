@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import com.pixiv.reader.core.network.BuildConfig
 import com.pixiv.reader.core.network.session.PixivRepository
-import com.pixiv.reader.core.novel.model.NovelDocument
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -17,38 +16,22 @@ class NovelContentLoader @Inject constructor(
     private val pixivRepository: PixivRepository,
 ) {
 
-    suspend fun load(novelId: Long): Result<LoadedNovel> = runCatching {
-        pixivRepository.web.readOnlineNovel(novelId) { body ->
-            body.string().also { if (BuildConfig.DEBUG) logNovelHtml(novelId, it) }
-        }.also { if (BuildConfig.DEBUG) logParseResult(novelId, it.document) }
+    suspend fun load(novelId: Long, forExport: Boolean = false): Result<LoadedNovel> = runCatching {
+        val result = pixivRepository.web.readOnlineNovel(novelId, forExport) { body ->
+            val html = body.string()
+            // 仅显式开启本标签的详细日志时保留诊断文件，正文和原始网页都不写入 logcat。
+            if (BuildConfig.DEBUG && Log.isLoggable(TAG, Log.VERBOSE)) runCatching {
+                val dir = File(context.cacheDir, "novel_debug").apply { mkdirs() }
+                File(dir, "$novelId.html").writeText(html)
+            }.onFailure { Log.w(TAG, "保存诊断网页失败 ${it.javaClass.simpleName}") }
+            html
+        }
+        if (BuildConfig.DEBUG) {
+            val document = result.document
+            Log.d(TAG, "正文块数=${document.blocks.size} 字符数=${document.textLength}")
+        }
+        result
     }.onFailure { if (it is CancellationException) throw it }
-
-    /** 调试：HTML 落盘 cacheDir/novel_debug/{id}.html，便于排查「没有正文内容」。 */
-    private fun logNovelHtml(novelId: Long, html: String) {
-        runCatching {
-            Log.d(TAG, "novel[$novelId] html length=${html.length}")
-            // 分段打印前 1200 字符（避免 logcat 单行截断）
-            val preview = html.take(1200)
-            Log.d(TAG, "novel[$novelId] html head:\n$preview")
-            val dir = File(context.cacheDir, "novel_debug").apply { mkdirs() }
-            val file = File(dir, "${novelId}.html")
-            file.writeText(html)
-            Log.d(TAG, "novel[$novelId] html saved to: ${file.absolutePath}")
-        }.onFailure { Log.w(TAG, "logNovelHtml failed", it) }
-    }
-
-    private fun logParseResult(novelId: Long, document: NovelDocument) {
-        runCatching {
-            Log.d(TAG, "parse result: blocks=${document.blocks.size}, textLength=${document.textLength}")
-            if (document.blocks.isEmpty()) {
-                Log.d(TAG, "parse produced NO blocks (fullText empty)")
-            } else {
-                val types = document.blocks.take(20).map { it::class.simpleName }
-                Log.d(TAG, "first 20 block types: $types")
-                Log.d(TAG, "fullText head: ${document.fullText.take(300)}")
-            }
-        }.onFailure { Log.w(TAG, "logParseResult failed", it) }
-    }
 
     private companion object {
         const val TAG = "NovelContentLoader"

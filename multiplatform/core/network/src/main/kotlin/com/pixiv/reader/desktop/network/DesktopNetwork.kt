@@ -248,6 +248,8 @@ class DesktopSources internal constructor(initial: DesktopConnection) {
         override suspend fun read(id: Long, source: String, conversion: Int): Book =
             connection.books.read(id, source, conversion)
 
+        override suspend fun readForExport(id: Long) = connection.books.readForExport(id)
+
         override fun convert(document: NovelDocument, mode: Int, checkActive: () -> Unit) =
             connection.books.convert(document, mode, checkActive)
     }

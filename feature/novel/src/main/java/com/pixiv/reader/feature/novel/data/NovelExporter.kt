@@ -202,7 +202,7 @@ class NovelExporter @Inject constructor(
                 }
             },
         ) { _, id ->
-            val (detail, document, current) = contentLoader.load(id).getOrThrow()
+            val (detail, document, current) = contentLoader.load(id, forExport = true).getOrThrow()
             check(current())
             (detail ?: error(context.getString(R.string.novel_not_found))) to document
         }

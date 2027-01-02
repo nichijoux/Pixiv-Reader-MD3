@@ -34,8 +34,12 @@ internal class DesktopBooks(private val connection: DesktopConnection) : BookSou
             convert(local(File(source)) { ensureActive() }, conversion).also { check(connection.currentAccount()) }
         }
         return connection.request {
-            requireNotNull(recent.readBook(id, { withContext(Dispatchers.IO) { convert(it, conversion) } }, ::online))
+            requireNotNull(recent.readBook(id, { withContext(Dispatchers.IO) { convert(it, conversion) } }) { online(it) })
         }
+    }
+
+    override suspend fun readForExport(id: Long): Book = connection.request {
+        requireNotNull(recent.readBook(id) { online(it, forExport = true) })
     }
 
     override fun convert(document: NovelDocument, mode: Int, checkActive: () -> Unit) =
@@ -75,9 +79,10 @@ internal class DesktopBooks(private val connection: DesktopConnection) : BookSou
         return Book(file.nameWithoutExtension, "", requireNotNull(document), sourceKey = file.path)
     }
 
-    private suspend fun online(novelId: Long): LoadedNovel = connection.web.readOnlineNovel(novelId) { body ->
-        val bytes = body.byteStream().readNBytes(TEXT_LIMIT + 1)
-        require(bytes.size <= TEXT_LIMIT)
-        bytes.decodeToString()
-    }
+    private suspend fun online(novelId: Long, forExport: Boolean = false): LoadedNovel =
+        connection.web.readOnlineNovel(novelId, forExport) { body ->
+            val bytes = body.byteStream().readNBytes(TEXT_LIMIT + 1)
+            require(bytes.size <= TEXT_LIMIT)
+            bytes.decodeToString()
+        }
 }

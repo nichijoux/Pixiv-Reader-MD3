@@ -17,12 +17,17 @@ class ChapterCache<T : Any>(private val limit: Int) {
     }
 
     // 网络与解析在锁外进行。取消后即使底层读取正常返回，也不能淘汰当前章节。
-    suspend fun load(id: Long, valid: (T) -> Boolean, read: suspend (Long) -> T?): T? {
+    suspend fun load(
+        id: Long,
+        valid: (T) -> Boolean,
+        cacheable: (T) -> Boolean = { true },
+        read: suspend (Long) -> T?,
+    ): T? {
         this[id]?.let { return it }
         val value = read(id) ?: return null
         currentCoroutineContext().ensureActive()
         check(valid(value))
-        put(id, value) { valid(value) }
+        if (cacheable(value)) put(id, value) { valid(value) }
         return value
     }
 

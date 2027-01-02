@@ -5,6 +5,7 @@ import com.pixiv.reader.core.novel.model.NovelDocument
 
 interface BookSource {
     suspend fun read(id: Long, source: String, conversion: Int = 0): Book
+    suspend fun readForExport(id: Long): Book = read(id, "")
 
     fun convert(document: NovelDocument, mode: Int, checkActive: () -> Unit): NovelDocument = document
 }

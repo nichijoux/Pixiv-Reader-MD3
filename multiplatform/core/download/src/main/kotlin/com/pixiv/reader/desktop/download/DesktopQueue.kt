@@ -442,7 +442,7 @@ class DesktopQueue(
             val chapters = row.exportChapters()
             val filename = prefs.bookName(work, format, chapters != null)
             staging.writeBook(checkConnection, write = { target ->
-                if (chapters == null) writeBook(work, books.read(work.id, ""), format, target, media)
+                if (chapters == null) writeBook(work, books.readForExport(work.id), format, target, media)
                 else {
                     val parts = readSeries(books, work, chapters, staging, checkConnection) { progress ->
                         checkConnection()
