@@ -3,7 +3,11 @@ package com.pixiv.reader.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,6 +26,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
@@ -47,6 +52,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.common.config.BottomNavBarStyle
 import com.pixiv.reader.core.common.model.SeriesDetailInfo
+import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.ui.component.card.seriesInfo
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
@@ -59,7 +65,10 @@ import com.pixiv.reader.core.ui.component.list.LazyListPrefetchEffect
 import com.pixiv.reader.core.ui.component.list.LoadMoreItem
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.layout.mainNavigationItems
+import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
+import com.pixiv.reader.feature.novel.ui.NovelDetailLayout
+import com.pixiv.reader.feature.novel.ui.NovelDetailSkeleton
 import com.pixiv.reader.feature.viewer.ViewerFrame
 import com.pixiv.reader.feature.viewer.rememberViewerPull
 import com.pixiv.reader.shared.Preferences
@@ -188,6 +197,87 @@ class TabletRenderTest {
             assertEquals(Color.Red, pixel(5))
         } finally {
             scene.close()
+        }
+    }
+
+    @Test fun skeletonOutlinesMatchClippedBlocksAndUpdateWithoutRecomposition() = runBlocking(Dispatchers.Swing) {
+        val shapes = listOf(AppShapes.tiny, AppShapes.cardLargeTop, AppShapes.card, AppShapes.pill, AppShapes.circle)
+        val pulse = mutableStateOf(Color.Red)
+        var commits = 0
+        val scene = ImageComposeScene(160, shapes.size * 32, Density(1f)) {
+            SideEffect { commits++ }
+            Column {
+                val block = Modifier.size(80.dp, 32.dp)
+                val color = { pulse.value }
+                shapes.forEach { shape ->
+                    Row {
+                        SkeletonBlock(block.clip(shape), color)
+                        SkeletonBlock(block, color, shape)
+                    }
+                }
+            }
+        }
+        try {
+            for (fill in listOf(Color.Red, Color.Blue.copy(alpha = 0.5f))) {
+                pulse.value = fill
+                val pixels = scene.render().use { it.toComposeImageBitmap().toPixelMap() }
+                for (row in shapes.indices) {
+                    val y = row * 32
+                    assertEquals(0f, pixels[80, y].alpha, 0f)
+                    assertEquals(fill, pixels[120, y + 16])
+                    assertEquals(row == 1, pixels[80, y + 31].alpha > 0f)
+                    for (j in y until y + 32) for (i in 0 until 80) {
+                        assertEquals(pixels[i, j], pixels[i + 80, j])
+                    }
+                }
+                assertEquals(1, commits)
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun novelDetailsLimitTheBodyWidthWhileTheCoverStaysFullWidth() = runBlocking(Dispatchers.Swing) {
+        for (width in listOf(390, 600, 760, 1280)) {
+            var cover = Rect.Zero
+            var body = Rect.Zero
+            val tablet = width >= 600
+            val scene = ImageComposeScene(width, 700, Density(1f), coroutineContext = Dispatchers.Swing) {
+                PixivReaderTheme {
+                    NovelDetailLayout(
+                        useTabletLayout = tablet, tocMaxHeight = 300.dp, seriesNovels = emptyList(),
+                        seriesId = null, currentNovelId = 31L, onOpenSeries = {}, onOpenNovel = {}, onBack = {},
+                        banner = { height ->
+                            Box(Modifier.fillMaxWidth().height(height).onGloballyPositioned { cover = it.boundsInRoot() })
+                        },
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(20.dp).onGloballyPositioned { body = it.boundsInRoot() })
+                    }
+                }
+            }
+            try {
+                repeat(3) { scene.render().close() }
+                val top = if (tablet) 360f else 280f
+                val inset = ((width - MAX_CONTENT_WIDTH_DP) / 2f).coerceAtLeast(0f)
+                assertEquals(Rect(0f, 0f, width.toFloat(), top), cover)
+                assertEquals(Rect(inset, top, width - inset, top + 20f), body)
+            } finally {
+                scene.close()
+            }
+            val loading = ImageComposeScene(width, 700, Density(1f)) {
+                PixivReaderTheme { NovelDetailSkeleton(useTabletLayout = tablet) }
+            }
+            try {
+                val pixels = loading.render().use { it.toComposeImageBitmap().toPixelMap() }
+                val start = body.top.toInt()
+                val x = body.left.toInt()
+                assertTrue(pixels[width / 2, start - 1].alpha > 0f)
+                assertEquals(0f, pixels[width / 2, start + 1].alpha, 0f)
+                assertEquals(0f, pixels[x + 2, start + 25].alpha, 0f)
+                assertTrue(pixels[x + 20, start + 25].alpha > 0f)
+            } finally {
+                loading.close()
+            }
         }
     }
 

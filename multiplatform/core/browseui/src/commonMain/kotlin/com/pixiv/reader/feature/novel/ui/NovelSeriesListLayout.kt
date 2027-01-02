@@ -24,12 +24,12 @@ import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.layout.DetailActionOverlay
 import com.pixiv.reader.core.ui.component.layout.DetailBottomAction
@@ -153,84 +153,31 @@ internal fun NovelSeriesSkeleton(modifier: Modifier = Modifier) {
             ) {
                 Row(verticalAlignment = Alignment.Top) {
                     // 与 SeriesHeader 同规格（110 × 3:4）
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .width(110.dp)
-                            .aspectRatio(3f / 4f)
-                            .clip(AppShapes.card),
-                        color = color,
-                    )
+                    SkeletonBlock(Modifier.width(110.dp).aspectRatio(3f / 4f), color, AppShapes.card)
                     Column(modifier = Modifier.padding(start = Spacing.lg).weight(1f)) {
-                        SkeletonBlock(
-                            modifier = Modifier.fillMaxWidth(0.9f).height(20.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .padding(top = Spacing.sm)
-                                .fillMaxWidth(0.55f)
-                                .height(20.dp)
-                                .clip(AppShapes.tiny),
-                            color = color,
-                        )
+                        SkeletonLine(Modifier.fillMaxWidth(0.9f), color, 20.dp)
+                        SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(0.55f), color, 20.dp)
                         Row(
                             modifier = Modifier.padding(top = Spacing.smPlus),
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         ) {
                             repeat(2) {
-                                SkeletonBlock(
-                                    modifier = Modifier.width(64.dp).height(24.dp).clip(AppShapes.pill),
-                                    color = color,
-                                )
+                                SkeletonBlock(Modifier.width(64.dp).height(24.dp), color, AppShapes.pill)
                             }
                         }
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .padding(top = Spacing.smPlus)
-                                .width(96.dp)
-                                .height(12.dp)
-                                .clip(AppShapes.tiny),
-                            color = color,
-                        )
+                        SkeletonLine(Modifier.padding(top = Spacing.smPlus).width(96.dp), color)
                     }
                 }
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.mdPlus)
-                        .fillMaxWidth()
-                        .height(12.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.sm)
-                        .fillMaxWidth(0.7f)
-                        .height(12.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
+                SkeletonLine(Modifier.padding(top = Spacing.mdPlus).fillMaxWidth(), color)
+                SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(0.7f), color)
                 Row(
                     modifier = Modifier.padding(top = Spacing.mdPlus),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SkeletonBlock(
-                        modifier = Modifier.size(Sizes.s44).clip(AppShapes.circle),
-                        color = color,
-                    )
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .padding(start = Spacing.md)
-                            .width(120.dp)
-                            .height(14.dp)
-                            .clip(AppShapes.tiny),
-                        color = color,
-                    )
+                    SkeletonBlock(Modifier.size(Sizes.s44), color, AppShapes.circle)
+                    SkeletonLine(Modifier.padding(start = Spacing.md).width(120.dp), color, 14.dp)
                     Box(Modifier.weight(1f))
-                    SkeletonBlock(
-                        modifier = Modifier.width(72.dp).height(28.dp).clip(AppShapes.pill),
-                        color = color,
-                    )
+                    SkeletonBlock(Modifier.width(72.dp).height(28.dp), color, AppShapes.pill)
                 }
                 Row(
                     modifier = Modifier
@@ -239,10 +186,7 @@ internal fun NovelSeriesSkeleton(modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
                     repeat(2) {
-                        SkeletonBlock(
-                            modifier = Modifier.weight(1f).height(40.dp).clip(AppShapes.pill),
-                            color = color,
-                        )
+                        SkeletonBlock(Modifier.weight(1f).height(40.dp), color, AppShapes.pill)
                     }
                 }
             }

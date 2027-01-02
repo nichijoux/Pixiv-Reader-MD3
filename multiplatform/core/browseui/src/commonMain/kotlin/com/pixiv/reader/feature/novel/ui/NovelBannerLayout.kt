@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -16,8 +15,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import com.pixiv.reader.core.common.ui.MAX_CONTENT_WIDTH_DP
 import com.pixiv.reader.core.ui.component.layout.BackIconButton
 import com.pixiv.reader.core.ui.component.layout.LocalDetailPaneColor
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -73,21 +70,4 @@ internal fun FloatingBackButton(onBack: () -> Unit, modifier: Modifier = Modifie
             .size(Sizes.s40),
         tint = Color.White,
     )
-}
-
-/** 正文限宽居中（banner 仍全宽沉浸）。 */
-@Composable
-internal fun NovelCenteredBox(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = MAX_CONTENT_WIDTH_DP.dp),
-        ) {
-            content()
-        }
-    }
 }

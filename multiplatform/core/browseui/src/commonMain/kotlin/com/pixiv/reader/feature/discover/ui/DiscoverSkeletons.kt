@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -47,34 +47,16 @@ fun NovelSearchSkeleton() {
                 shape = AppShapes.large,
             ) {
                 Row(modifier = Modifier.padding(Spacing.mdPlus)) {
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .width(104.dp)
-                            .aspectRatio(3f / 4f)
-                            .clip(AppShapes.card),
-                        color = color,
-                    )
+                    SkeletonBlock(Modifier.width(104.dp).aspectRatio(3f / 4f), color, AppShapes.card)
                     Column(modifier = Modifier.padding(start = Spacing.mdPlus).weight(1f)) {
-                        SkeletonBlock(
-                            modifier = Modifier.fillMaxWidth(0.75f).height(16.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
-                        SkeletonBlock(
-                            modifier = Modifier.padding(top = Spacing.smPlus).fillMaxWidth(0.4f).height(12.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
+                        SkeletonLine(Modifier.fillMaxWidth(0.75f), color, 16.dp)
+                        SkeletonLine(Modifier.padding(top = Spacing.smPlus).fillMaxWidth(0.4f), color)
                         Row(
                             modifier = Modifier.padding(top = Spacing.md),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SkeletonBlock(
-                                modifier = Modifier.size(Sizes.s28).clip(CircleShape),
-                                color = color,
-                            )
-                            SkeletonBlock(
-                                modifier = Modifier.padding(start = Spacing.sm).width(90.dp).height(10.dp).clip(AppShapes.tiny),
-                                color = color,
-                            )
+                            SkeletonBlock(Modifier.size(Sizes.s28), color, AppShapes.circle)
+                            SkeletonLine(Modifier.padding(start = Spacing.sm).width(90.dp), color, 10.dp)
                         }
                     }
                 }
@@ -111,21 +93,12 @@ fun UserSearchSkeleton() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(modifier = Modifier.offset(y = (-24).dp)) {
-                        SkeletonBlock(
-                            modifier = Modifier.size(Sizes.s64).clip(CircleShape),
-                            color = color,
-                        )
+                        SkeletonBlock(Modifier.size(Sizes.s64), color, AppShapes.circle)
                     }
                     Spacer(Modifier.width(12.dp))
-                    SkeletonBlock(
-                        modifier = Modifier.weight(1f).height(16.dp).clip(AppShapes.tiny),
-                        color = color,
-                    )
+                    SkeletonLine(Modifier.weight(1f), color, 16.dp)
                     Spacer(Modifier.width(10.dp))
-                    SkeletonBlock(
-                        modifier = Modifier.width(72.dp).height(40.dp).clip(MaterialTheme.shapes.large),
-                        color = color,
-                    )
+                    SkeletonBlock(Modifier.width(72.dp).height(40.dp), color, MaterialTheme.shapes.large)
                 }
             }
         }

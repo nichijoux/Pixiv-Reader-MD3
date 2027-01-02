@@ -13,15 +13,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -51,49 +51,33 @@ fun IllustWaterfallSkeleton(
             }
         }
         items(count = 8) { index ->
-            Column(
-                modifier = Modifier
-                    .clip(AppShapes.cardLarge)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(SkeletonCoverHeights[index % SkeletonCoverHeights.size])
-                        .clip(if (compactCard) AppShapes.cardLarge else AppShapes.cardLargeTop),
-                    color = color,
-                )
-                if (!compactCard) {
-                Column(modifier = Modifier.padding(Spacing.smPlus)) {
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .fillMaxWidth(0.7f)
-                            .height(14.dp)
-                            .clip(AppShapes.tiny),
-                        color = color,
-                    )
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .padding(top = Spacing.sm)
-                            .fillMaxWidth(0.5f)
-                            .height(12.dp)
-                            .clip(AppShapes.tiny),
-                        color = color,
-                    )
-                    Row(
-                        modifier = Modifier.padding(top = Spacing.smPlus),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SkeletonBlock(
-                            modifier = Modifier.size(Sizes.s20).clip(CircleShape),
-                            color = color,
-                        )
-                        SkeletonBlock(
-                            modifier = Modifier.padding(start = Spacing.xsPlus).width(80.dp).height(10.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
-                    }
-                }
+            IllustCardSkeleton(
+                color, SkeletonCoverHeights[index % SkeletonCoverHeights.size], compactCard,
+                titleWidth = 0.7f, subtitleWidth = 0.5f,
+            )
+        }
+    }
+}
+
+@Composable
+fun IllustCardSkeleton(
+    color: () -> Color, coverHeight: Dp, compact: Boolean, titleWidth: Float, subtitleWidth: Float,
+) {
+    Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer, AppShapes.cardLarge)) {
+        SkeletonBlock(
+            Modifier.fillMaxWidth().height(coverHeight), color,
+            if (compact) AppShapes.cardLarge else AppShapes.cardLargeTop,
+        )
+        if (!compact) {
+            Column(modifier = Modifier.padding(Spacing.smPlus)) {
+                SkeletonLine(Modifier.fillMaxWidth(titleWidth), color, 14.dp)
+                SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(subtitleWidth), color)
+                Row(
+                    modifier = Modifier.padding(top = Spacing.smPlus),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SkeletonBlock(Modifier.size(Sizes.s20), color, AppShapes.circle)
+                    SkeletonLine(Modifier.padding(start = Spacing.xsPlus).width(80.dp), color, 10.dp)
                 }
             }
         }

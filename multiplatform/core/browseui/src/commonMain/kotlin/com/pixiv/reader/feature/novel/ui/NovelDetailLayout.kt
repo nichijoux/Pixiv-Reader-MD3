@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.ui.component.layout.AdaptiveContentBox
 import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.resources.*
@@ -53,7 +54,7 @@ fun NovelDetailLayout(
 ) {
     val hasTabletToc = useTabletLayout && seriesNovels.isNotEmpty()
     // 高度与目录异步到达解耦，封面在数据补齐时保持原位。
-    val bannerHeight = if (useTabletLayout) NOVEL_BANNER_TABLET_HEIGHT else NOVEL_BANNER_HEIGHT
+    val bannerHeight = novelBannerHeight(useTabletLayout)
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -74,7 +75,7 @@ fun NovelDetailLayout(
                         Column(Modifier.fillMaxWidth()) { infoSection(false) }
                     }
                 } else {
-                    NovelCenteredBox {
+                    AdaptiveContentBox {
                         Column { infoSection(true) }
                     }
                 }
@@ -82,7 +83,7 @@ fun NovelDetailLayout(
             // 手机/单栏模式系列目录：限高内部滚动，不随分册数量增高
             if (!useTabletLayout && seriesNovels.isNotEmpty()) {
                 item(key = "series_toc") {
-                    NovelCenteredBox {
+                    AdaptiveContentBox {
                         NovelTocList(
                             seriesNovels = seriesNovels,
                             currentId = currentNovelId,

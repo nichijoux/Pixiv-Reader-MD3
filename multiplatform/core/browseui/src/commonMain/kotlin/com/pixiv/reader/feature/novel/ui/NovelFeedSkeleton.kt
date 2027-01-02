@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -24,10 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ranking.ui.RankingBannerSkeleton
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
+import com.pixiv.reader.core.ui.component.feedback.SkeletonTagRow
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.core.ui.theme.AppShapes
@@ -66,53 +66,25 @@ internal fun NovelCardSkeleton(color: () -> Color, modifier: Modifier = Modifier
     ) {
         Column(modifier = Modifier.padding(Spacing.mdPlus)) {
             Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .width(104.dp)
-                        .aspectRatio(3f / 4f)
-                        .clip(AppShapes.card),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.width(104.dp).aspectRatio(3f / 4f), color, AppShapes.card)
                 Column(
                     modifier = Modifier
                         .padding(start = Spacing.mdPlus)
                         .weight(1f)
                         .fillMaxHeight(),
                 ) {
-                    SkeletonBlock(
-                        modifier = Modifier.fillMaxWidth(0.75f).height(16.dp).clip(AppShapes.tiny),
-                        color = color,
-                    )
-                    SkeletonBlock(
-                        modifier = Modifier.padding(top = Spacing.sm).fillMaxWidth(0.35f).height(12.dp).clip(AppShapes.tiny),
-                        color = color,
-                    )
+                    SkeletonLine(Modifier.fillMaxWidth(0.75f), color, 16.dp)
+                    SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(0.35f), color)
                     Spacer(Modifier.weight(1f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SkeletonBlock(Modifier.size(Sizes.s24).clip(CircleShape), color)
-                        SkeletonBlock(
-                            modifier = Modifier.padding(start = Spacing.sm).width(80.dp).height(10.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
+                        SkeletonBlock(Modifier.size(Sizes.s24), color, AppShapes.circle)
+                        SkeletonLine(Modifier.padding(start = Spacing.sm).width(80.dp), color, 10.dp)
                         Spacer(Modifier.weight(1f))
-                        SkeletonBlock(
-                            modifier = Modifier.width(40.dp).height(10.dp).clip(AppShapes.tiny),
-                            color = color,
-                        )
+                        SkeletonLine(Modifier.width(40.dp), color, 10.dp)
                     }
                 }
             }
-            Row(
-                modifier = Modifier.padding(top = Spacing.md),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-            ) {
-                repeat(3) {
-                    SkeletonBlock(
-                        modifier = Modifier.width(56.dp).height(20.dp).clip(AppShapes.cardSmall),
-                        color = color,
-                    )
-                }
-            }
+            SkeletonTagRow(color, count = 3)
         }
     }
 }

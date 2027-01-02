@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
@@ -42,27 +40,12 @@ fun RankingBannerSkeleton(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.mdPlus),
         ) {
-            SkeletonBlock(
-                modifier = Modifier
-                    .size(Sizes.s48)
-                    .clip(CircleShape),
-                color = color,
-            )
+            SkeletonBlock(Modifier.size(Sizes.s48), color, AppShapes.circle)
             Column(modifier = Modifier.weight(1f)) {
+                SkeletonBlock(Modifier.fillMaxWidth(0.45f).height(16.dp), color, AppShapes.small)
                 SkeletonBlock(
-                    modifier = Modifier
-                        .fillMaxWidth(0.45f)
-                        .height(16.dp)
-                        .clip(AppShapes.small),
-                    color = color,
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.xsPlus)
-                        .fillMaxWidth(0.3f)
-                        .height(12.dp)
-                        .clip(AppShapes.small),
-                    color = color,
+                    Modifier.padding(top = Spacing.xsPlus).fillMaxWidth(0.3f).height(12.dp),
+                    color, AppShapes.small,
                 )
             }
             SkeletonBlock(

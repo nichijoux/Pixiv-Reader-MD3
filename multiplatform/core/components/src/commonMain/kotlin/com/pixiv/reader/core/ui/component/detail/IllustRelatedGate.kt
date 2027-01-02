@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.input.AccentIconBadge
 import com.pixiv.reader.core.ui.component.input.pressScale
@@ -368,31 +369,13 @@ private fun SkeletonCardPlaceholder(
             .clip(AppShapes.cardLarge)
             .background(MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        SkeletonBlock(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(aspectRatio)
-                .clip(AppShapes.cardLargeTop),
-            color = pulse,
-        )
+        SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(aspectRatio), pulse, AppShapes.cardLargeTop)
         Column(
             modifier = Modifier.padding(Spacing.smPlus),
             verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
         ) {
-            SkeletonBlock(
-                modifier = Modifier
-                    .fillMaxWidth(0.8f)
-                    .height(14.dp)
-                    .clip(AppShapes.tiny),
-                color = pulse,
-            )
-            SkeletonBlock(
-                modifier = Modifier
-                    .fillMaxWidth(0.5f)
-                    .height(12.dp)
-                    .clip(AppShapes.tiny),
-                color = pulse,
-            )
+            SkeletonLine(Modifier.fillMaxWidth(0.8f), pulse, 14.dp)
+            SkeletonLine(Modifier.fillMaxWidth(0.5f), pulse)
         }
     }
 }

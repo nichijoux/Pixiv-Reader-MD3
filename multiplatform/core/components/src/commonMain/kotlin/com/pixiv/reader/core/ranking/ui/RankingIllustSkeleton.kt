@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,10 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.grid.LocalIllustDisplayConfig
 import com.pixiv.reader.core.ui.component.grid.rememberWaterfallGridCells
@@ -65,47 +64,27 @@ fun RankingIllustSkeleton(gridMinColumnWidth: Dp = RANKING_GRID_MIN_COLUMN_WIDTH
                             color = color,
                         )
                         SkeletonBlock(
-                            modifier = Modifier
-                                .padding(Spacing.sm)
-                                .align(Alignment.TopStart)
-                                .size(width = 30.dp, height = 18.dp)
-                                .clip(AppShapes.pill),
-                            color = color,
+                            Modifier.padding(Spacing.sm).align(Alignment.TopStart).size(width = 30.dp, height = 18.dp),
+                            color, AppShapes.pill,
                         )
                         SkeletonBlock(
-                            modifier = Modifier
-                                .padding(Spacing.sm)
-                                .align(Alignment.BottomEnd)
-                                .size(width = 44.dp, height = 16.dp)
-                                .clip(AppShapes.pill),
-                            color = color,
+                            Modifier.padding(Spacing.sm).align(Alignment.BottomEnd).size(width = 44.dp, height = 16.dp),
+                            color, AppShapes.pill,
                         )
                     }
                     if (!compactCard) {
-                    Column(modifier = Modifier.padding(Spacing.smPlus)) {
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .fillMaxWidth(0.75f)
-                                .height(14.dp)
-                                .clip(AppShapes.tiny),
-                            color = color,
-                        )
-                        Row(
-                            modifier = Modifier.padding(top = Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-                        ) {
-                            SkeletonBlock(
-                                modifier = Modifier.size(Sizes.s20).clip(AppShapes.small),
-                                color = color,
-                            )
-                            SkeletonBlock(
-                                modifier = Modifier.width(90.dp).height(12.dp).clip(AppShapes.tiny),
-                                color = color,
-                            )
-                            Spacer(Modifier.weight(1f))
+                        Column(modifier = Modifier.padding(Spacing.smPlus)) {
+                            SkeletonLine(Modifier.fillMaxWidth(0.75f), color, 14.dp)
+                            Row(
+                                modifier = Modifier.padding(top = Spacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
+                            ) {
+                                SkeletonBlock(Modifier.size(Sizes.s20), color, AppShapes.small)
+                                SkeletonLine(Modifier.width(90.dp), color)
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
-                    }
                     }
                 }
             }

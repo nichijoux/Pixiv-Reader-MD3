@@ -15,9 +15,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Spacing
@@ -48,73 +48,31 @@ internal fun ComicHomeSkeleton(
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_skeleton_modes") {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     repeat(2) {
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .width(76.dp)
-                                .height(32.dp)
-                                .clip(AppShapes.pill),
-                            color = color,
-                        )
+                        SkeletonBlock(Modifier.width(76.dp).height(32.dp), color, AppShapes.pill)
                     }
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_skeleton_labels") {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     repeat(4) {
-                        SkeletonBlock(
-                            modifier = Modifier.width(64.dp).height(32.dp).clip(AppShapes.pill),
-                            color = color,
-                        )
+                        SkeletonBlock(Modifier.width(64.dp).height(32.dp), color, AppShapes.pill)
                     }
                 }
             }
         } else {
             // 2:1 与真实 banner 行一致。
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_skeleton_banner") {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f)
-                        .clip(AppShapes.cardLarge),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(2f), color, AppShapes.cardLarge)
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "comic_skeleton_section_title") {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.sm)
-                        .width(120.dp)
-                        .height(18.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
+                SkeletonLine(Modifier.padding(top = Spacing.sm).width(120.dp), color, 18.dp)
             }
         }
         items(count = SKELETON_CARD_COUNT) {
             Column {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(SKELETON_COVER_RATIO)
-                        .clip(AppShapes.card),
-                    color = color,
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.sm)
-                        .fillMaxWidth(0.85f)
-                        .height(12.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.xxs)
-                        .fillMaxWidth(0.6f)
-                        .height(10.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(SKELETON_COVER_RATIO), color, AppShapes.card)
+                SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(0.85f), color)
+                SkeletonLine(Modifier.padding(top = Spacing.xxs).fillMaxWidth(0.6f), color, 10.dp)
             }
         }
     }

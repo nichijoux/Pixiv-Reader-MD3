@@ -1,45 +1,32 @@
 package com.pixiv.reader.feature.follow.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.EmptyBox
 import com.pixiv.reader.core.ui.component.feedback.ErrorBox
 import com.pixiv.reader.core.ui.component.feedback.FeedPhase
-import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
 import com.pixiv.reader.core.ui.component.feedback.feedPhase
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
+import com.pixiv.reader.core.ui.component.grid.IllustCardSkeleton
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.grid.PagedWaterfallGrid
 import com.pixiv.reader.core.ui.component.layout.LocalNavBarBottomPadding
 import com.pixiv.reader.core.ui.component.list.FilteredAutoLoadMoreEffect
 import com.pixiv.reader.core.ui.component.list.PagedUiState
-import com.pixiv.reader.core.ui.theme.AppShapes
-import com.pixiv.reader.core.ui.theme.Sizes
 import com.pixiv.reader.core.ui.theme.Spacing
 import com.pixiv.reader.shared.design.localizedString as stringResource
 import com.pixiv.reader.shared.resources.*
@@ -104,7 +91,6 @@ fun <T> FollowFeedLayout(
     }
 }
 
-/** 手机单列流骨架：封面块 + 标题 2 行 + 作者行（对齐单列卡片布局）。 */
 @Composable
 private fun FollowFeedListSkeleton() {
     val color = skeletonPulseColor(label = "followFeedSkeleton")
@@ -119,55 +105,7 @@ private fun FollowFeedListSkeleton() {
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
         items(count = 3) {
-            Column(
-                modifier = Modifier
-                    .clip(AppShapes.cardLarge)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .clip(AppShapes.cardLargeTop),
-                    color = color,
-                )
-                Column(modifier = Modifier.padding(Spacing.smPlus)) {
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .fillMaxWidth(0.8f)
-                            .height(14.dp)
-                            .clip(AppShapes.tiny),
-                        color = color,
-                    )
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .padding(top = Spacing.sm)
-                            .fillMaxWidth(0.55f)
-                            .height(12.dp)
-                            .clip(AppShapes.tiny),
-                        color = color,
-                    )
-                    Row(
-                        modifier = Modifier.padding(top = Spacing.smPlus),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .size(Sizes.s20)
-                                .clip(CircleShape),
-                            color = color,
-                        )
-                        SkeletonBlock(
-                            modifier = Modifier
-                                .padding(start = Spacing.xsPlus)
-                                .width(80.dp)
-                                .height(10.dp)
-                                .clip(AppShapes.tiny),
-                            color = color,
-                        )
-                    }
-                }
-            }
+            IllustCardSkeleton(color, 160.dp, compact = false, titleWidth = 0.8f, subtitleWidth = 0.55f)
         }
     }
 }

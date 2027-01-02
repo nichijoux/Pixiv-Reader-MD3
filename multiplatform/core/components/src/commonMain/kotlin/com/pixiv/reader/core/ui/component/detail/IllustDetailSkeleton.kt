@@ -18,9 +18,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pixiv.reader.shared.design.TabletText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
+import com.pixiv.reader.core.ui.component.feedback.SkeletonTagRow
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.Sizes
@@ -35,14 +37,8 @@ fun IllustDetailSkeleton(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        SkeletonBlock(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(AppShapes.cardLarge),
-            color = color,
-        )
-        IllustInfoSkeleton()
+        SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(1f), color, AppShapes.cardLarge)
+        IllustInfoSkeleton(color = color)
     }
 }
 
@@ -59,35 +55,20 @@ fun DetailPreviewText(title: String?, author: String?, placeholder: @Composable 
 }
 
 @Composable
-fun IllustInfoSkeleton(modifier: Modifier = Modifier, title: String? = null, author: String? = null) {
-    val color = skeletonPulseColor(label = "illustInfoSkeleton")
+fun IllustInfoSkeleton(
+    modifier: Modifier = Modifier, title: String? = null, author: String? = null,
+    color: () -> Color = skeletonPulseColor(label = "illustInfoSkeleton"),
+) {
     Column(modifier = modifier.padding(Spacing.lg)) {
         DetailPreviewText(title, author) {
-            SkeletonBlock(
-                modifier = Modifier.fillMaxWidth(0.85f).height(16.dp).clip(AppShapes.tiny),
-                color = color,
-            )
-            SkeletonBlock(
-                modifier = Modifier
-                    .padding(top = Spacing.sm)
-                    .fillMaxWidth(0.55f)
-                    .height(16.dp)
-                    .clip(AppShapes.tiny),
-                color = color,
-            )
+            SkeletonLine(Modifier.fillMaxWidth(0.85f), color, 16.dp)
+            SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(0.55f), color, 16.dp)
             Row(
                 modifier = Modifier.padding(top = Spacing.mdPlus),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SkeletonBlock(modifier = Modifier.size(Sizes.s24).clip(AppShapes.circle), color = color)
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(start = Spacing.sm)
-                        .width(120.dp)
-                        .height(12.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.size(Sizes.s24), color, AppShapes.circle)
+                SkeletonLine(Modifier.padding(start = Spacing.sm).width(120.dp), color)
             }
         }
         Row(
@@ -97,46 +78,17 @@ fun IllustInfoSkeleton(modifier: Modifier = Modifier, title: String? = null, aut
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             repeat(3) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(14.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
+                SkeletonLine(Modifier.weight(1f), color, 14.dp)
             }
         }
-        Row(
-            modifier = Modifier.padding(top = Spacing.md),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xsPlus),
-        ) {
-            repeat(4) {
-                SkeletonBlock(
-                    modifier = Modifier.width(56.dp).height(20.dp).clip(AppShapes.cardSmall),
-                    color = color,
-                )
-            }
-        }
-        SkeletonBlock(
-            modifier = Modifier
-                .padding(top = Spacing.lgPlus)
-                .width(120.dp)
-                .height(14.dp)
-                .clip(AppShapes.tiny),
-            color = color,
-        )
+        SkeletonTagRow(color, count = 4)
+        SkeletonLine(Modifier.padding(top = Spacing.lgPlus).width(120.dp), color, 14.dp)
         Row(
             modifier = Modifier.padding(top = Spacing.md),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             repeat(3) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .width(100.dp)
-                        .height(130.dp)
-                        .clip(AppShapes.card),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.width(100.dp).height(130.dp), color, AppShapes.card)
             }
         }
     }

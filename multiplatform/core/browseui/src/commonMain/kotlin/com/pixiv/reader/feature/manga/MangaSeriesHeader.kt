@@ -33,6 +33,7 @@ import com.pixiv.reader.core.ui.component.card.SeriesBookCover
 import com.pixiv.reader.core.ui.component.card.StatusPill
 import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.grid.IllustWaterfallSkeleton
 import com.pixiv.reader.core.ui.component.layout.BackTopAppBar
@@ -216,72 +217,26 @@ fun MangaSeriesHeaderSkeleton() {
             .padding(horizontal = Spacing.lg, vertical = Spacing.md),
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            SkeletonBlock(
-                modifier = Modifier
-                    .size(width = 96.dp, height = 128.dp)
-                    .clip(AppShapes.card),
-                color = color,
-            )
+            SkeletonBlock(Modifier.size(width = 96.dp, height = 128.dp), color, AppShapes.card)
             Column(
                 modifier = Modifier
                     .padding(start = Spacing.md)
                     .weight(1f),
             ) {
-                SkeletonBlock(
-                    modifier = Modifier.fillMaxWidth(0.85f).height(18.dp).clip(AppShapes.tiny),
-                    color = color,
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.sm)
-                        .fillMaxWidth(0.5f)
-                        .height(18.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
+                SkeletonLine(Modifier.fillMaxWidth(0.85f), color, 18.dp)
+                SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(0.5f), color, 18.dp)
                 Row(
                     modifier = Modifier.padding(top = Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SkeletonBlock(
-                        modifier = Modifier.size(Sizes.s20).clip(AppShapes.circle),
-                        color = color,
-                    )
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .padding(start = Spacing.xsPlus)
-                            .width(88.dp)
-                            .height(10.dp)
-                            .clip(AppShapes.tiny),
-                        color = color,
-                    )
+                    SkeletonBlock(Modifier.size(Sizes.s20), color, AppShapes.circle)
+                    SkeletonLine(Modifier.padding(start = Spacing.xsPlus).width(88.dp), color, 10.dp)
                 }
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.xs)
-                        .width(64.dp)
-                        .height(10.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.sm)
-                        .width(104.dp)
-                        .height(36.dp)
-                        .clip(AppShapes.pill),
-                    color = color,
-                )
+                SkeletonLine(Modifier.padding(top = Spacing.xs).width(64.dp), color, 10.dp)
+                SkeletonBlock(Modifier.padding(top = Spacing.sm).width(104.dp).height(36.dp), color, AppShapes.pill)
             }
         }
-        SkeletonBlock(
-            modifier = Modifier
-                .padding(top = Spacing.md)
-                .fillMaxWidth()
-                .height(10.dp)
-                .clip(AppShapes.tiny),
-            color = color,
-        )
+        SkeletonLine(Modifier.padding(top = Spacing.md).fillMaxWidth(), color, 10.dp)
     }
 }
 

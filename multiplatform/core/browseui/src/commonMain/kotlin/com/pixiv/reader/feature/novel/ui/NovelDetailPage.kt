@@ -75,40 +75,43 @@ fun NovelDetailPage(
         }
     } else null
     val body: @Composable BoxScope.(Dp) -> Unit = { padding ->
-        when {
-            book == null && error != null -> ErrorBox(error, onRetry)
-            book == null && seed == null -> NovelDetailSkeleton()
-            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                val labels = remember(chapters, count) {
-                    chapters.map { NovelChapterInfo(it.id, it.title, count(it.wordCount), count(it.favorites)) }
-                }
-                NovelDetailLayout(
-                    useTabletLayout = onBack != null && maxWidth >= TABLET_WIDTH_DP.dp,
-                    tocMaxHeight = maxHeight * NOVEL_TOC_MAX_HEIGHT_FRACTION,
-                    seriesNovels = labels, seriesId = series, currentNovelId = id,
-                    onOpenSeries = onOpenSeries, onOpenNovel = onOpenNovel, onBack = onBack,
-                    seriesFooter = footer,
-                    bottomContentPadding = padding, listState = list,
-                    banner = { height ->
-                        // 固定 Hero 容器，封面加载期间在同一位置用种子垫底。
-                        NovelBannerLayout(height, menu.heroBoundsModifier(novelCoverKey(id))) {
-                            val cover = seed?.coverUrl?.takeIf(String::isNotBlank)
-                            val sameCover = cover != null && cover == book?.cover
-                            if (cover != null) ArtworkImage(cover, if (sameCover) book.title else null, Modifier.fillMaxSize())
-                            if (book != null && !sameCover) {
-                                ArtworkImage(book.cover, book.title, Modifier.fillMaxSize(), transparent = cover != null)
-                            }
+        if (book == null && error != null) {
+            ErrorBox(error, onRetry)
+        } else BoxWithConstraints(Modifier.fillMaxSize()) {
+            val tablet = onBack != null && maxWidth >= TABLET_WIDTH_DP.dp
+            if (book == null && seed == null) {
+                NovelDetailSkeleton(useTabletLayout = tablet)
+                return@BoxWithConstraints
+            }
+            val labels = remember(chapters, count) {
+                chapters.map { NovelChapterInfo(it.id, it.title, count(it.wordCount), count(it.favorites)) }
+            }
+            NovelDetailLayout(
+                useTabletLayout = tablet,
+                tocMaxHeight = maxHeight * NOVEL_TOC_MAX_HEIGHT_FRACTION,
+                seriesNovels = labels, seriesId = series, currentNovelId = id,
+                onOpenSeries = onOpenSeries, onOpenNovel = onOpenNovel, onBack = onBack,
+                seriesFooter = footer,
+                bottomContentPadding = padding, listState = list,
+                banner = { height ->
+                    // 固定 Hero 容器，封面加载期间在同一位置用种子垫底。
+                    NovelBannerLayout(height, menu.heroBoundsModifier(novelCoverKey(id))) {
+                        val cover = seed?.coverUrl?.takeIf(String::isNotBlank)
+                        val sameCover = cover != null && cover == book?.cover
+                        if (cover != null) ArtworkImage(cover, if (sameCover) book.title else null, Modifier.fillMaxSize())
+                        if (book != null && !sameCover) {
+                            ArtworkImage(book.cover, book.title, Modifier.fillMaxSize(), transparent = cover != null)
                         }
-                    },
-                ) { expandable ->
-                    if (book == null) NovelInfoSkeleton(title = seed?.title, author = seed?.author)
-                    else {
-                        NovelHeader(book, controls, expandable, count, pages::openUser, pages::openIllust, onOpenNovel, onSearchTag, onOpenUrl)
-                        NovelActions(exports.summary(), { onOpenReader(id) }, state.percentage)
-                        if (series != null && labels.isEmpty()) {
-                            footer?.invoke()
-                            SeriesMoreRow(series, onOpenSeries)
-                        }
+                    }
+                },
+            ) { expandable ->
+                if (book == null) NovelInfoSkeleton(title = seed?.title, author = seed?.author)
+                else {
+                    NovelHeader(book, controls, expandable, count, pages::openUser, pages::openIllust, onOpenNovel, onSearchTag, onOpenUrl)
+                    NovelActions(exports.summary(), { onOpenReader(id) }, state.percentage)
+                    if (series != null && labels.isEmpty()) {
+                        footer?.invoke()
+                        SeriesMoreRow(series, onOpenSeries)
                     }
                 }
             }

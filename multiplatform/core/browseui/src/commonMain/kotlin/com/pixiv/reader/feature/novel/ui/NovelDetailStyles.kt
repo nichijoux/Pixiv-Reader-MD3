@@ -7,8 +7,7 @@ import androidx.compose.ui.unit.dp
 
 // ── 常量（对齐 design/novel-detail-ui.html） ─────────────────────────────────
 
-internal val NOVEL_BANNER_HEIGHT = 280.dp
-internal val NOVEL_BANNER_TABLET_HEIGHT = 360.dp
+internal fun novelBannerHeight(tablet: Boolean) = if (tablet) 360.dp else 280.dp
 internal val NOVEL_BANNER_GRADIENT_HEIGHT = 110.dp
 internal val NOVEL_BANNER_SCRIM_HEIGHT = 96.dp
 const val TABLET_WIDTH_DP = 600
