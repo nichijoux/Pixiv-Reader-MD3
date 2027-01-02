@@ -1,5 +1,7 @@
 package com.pixiv.reader.core.novel.export
 
+import com.pixiv.reader.core.common.format.imageMimeTypeForExtension
+import com.pixiv.reader.core.common.format.inferImageExtension
 import com.pixiv.reader.core.novel.model.NovelBlock
 
 /** [width]/[height] 仅 DOCX 按页宽缩放使用，EPUB/Markdown 传 0。 */
@@ -10,18 +12,9 @@ data class ExportImage(
     val width: Int = 0,
     val height: Int = 0,
 ) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is ExportImage) return false
-
-        if (width != other.width) return false
-        if (height != other.height) return false
-        if (ref != other.ref) return false
-        if (!bytes.contentEquals(other.bytes)) return false
-        if (mime != other.mime) return false
-
-        return true
-    }
+    override fun equals(other: Any?): Boolean = this === other || other is ExportImage &&
+        width == other.width && height == other.height && ref == other.ref &&
+        mime == other.mime && bytes.contentEquals(other.bytes)
 
     override fun hashCode(): Int {
         var result = width
@@ -97,57 +90,49 @@ suspend fun ExportBook.loadImages(
     }
 }
 
-/** 纯字节头解析 PNG/JPEG/WebP 宽高，避免依赖 Android BitmapFactory 以保持 JVM 可测。 */
-fun imageDimensions(bytes: ByteArray): Pair<Int, Int>? {
-    val isPng = bytes.size >= 24 &&
-            bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte() &&
-            bytes[2] == 'N'.code.toByte() && bytes[3] == 'G'.code.toByte()
-    if (isPng) {
-        // PNG: 8 字节签名 + IHDR 数据块（宽高 @16..23，big-endian）
-        val w = bigEndian4(bytes, 16)
-        val h = bigEndian4(bytes, 20)
-        return if (w > 0 && h > 0) w to h else null
-    }
-    val isJpeg = bytes.size >= 4 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
-    if (isJpeg) return jpegDimensions(bytes)
-    return webpDimensions(bytes)
+private fun ByteArray.startsWithAt(offset: Int, signature: String) =
+    size - offset >= signature.length && signature.indices.all { this[offset + it] == signature[it].code.toByte() }
+
+private fun dimensions(width: Int, height: Int) = if (width > 0 && height > 0) width to height else null
+
+/** 直接读图片头。多帧 GIF 使用逻辑画布，单帧尺寸可能只覆盖局部。 */
+fun imageDimensions(bytes: ByteArray): Pair<Int, Int>? = when {
+    bytes.size >= 24 && bytes.startsWithAt(0, "\u0089PNG") ->
+        dimensions(bigEndian4(bytes, 16), bigEndian4(bytes, 20))
+    bytes.size >= 13 && (bytes.startsWithAt(0, "GIF87a") || bytes.startsWithAt(0, "GIF89a")) ->
+        dimensions(littleEndian(bytes, 6, 2), littleEndian(bytes, 8, 2))
+    bytes.startsWithAt(0, "\u00FF\u00D8") -> jpegDimensions(bytes)
+    else -> webpDimensions(bytes)
 }
 
 private fun webpDimensions(bytes: ByteArray): Pair<Int, Int>? {
-    if (bytes.size < 30) return null
-    val isRiff = bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
-        bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte()
-    val isWebp = bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
-        bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
-    if (!isRiff || !isWebp) return null
-    val chunk = String(bytes, 12, 4, Charsets.US_ASCII)
-    val dims = when (chunk) {
+    if (bytes.size < 30 || !bytes.startsWithAt(0, "RIFF") || !bytes.startsWithAt(8, "WEBP")) return null
+    return when {
         // 有损 VP8 关键帧：chunk body 偏移 20 起为 3 字节帧标签，随后 3 字节起始码 9D 01 2A，后接小端 14 位宽高。
-        "VP8 " -> {
+        bytes.startsWithAt(12, "VP8 ") -> {
             if (bytes[23] != 0x9D.toByte() || bytes[24] != 0x01.toByte() || bytes[25] != 0x2A.toByte()) {
                 return null
             }
             val w = littleEndian(bytes, 26, 2) and 0x3FFF
             val h = littleEndian(bytes, 28, 2) and 0x3FFF
-            w to h
+            dimensions(w, h)
         }
         // 无损 VP8L：偏移 20 固定标志 0x2F，偏移 21..24 小端 32 位内依次打包 14 位 (width-1) 与 (height-1)。
-        "VP8L" -> {
+        bytes.startsWithAt(12, "VP8L") -> {
             if (bytes[20] != 0x2F.toByte()) return null
             val bits = littleEndian(bytes, 21, 4)
             val w = (bits and 0x3FFF) + 1
             val h = ((bits ushr 14) and 0x3FFF) + 1
-            w to h
+            dimensions(w, h)
         }
         // 扩展 VP8X：偏移 24..26 为 24 位小端 (width-1)，偏移 27..29 为 24 位小端 (height-1)。
-        "VP8X" -> {
+        bytes.startsWithAt(12, "VP8X") -> {
             val w = littleEndian(bytes, 24, 3) + 1
             val h = littleEndian(bytes, 27, 3) + 1
-            w to h
+            dimensions(w, h)
         }
-        else -> return null
+        else -> null
     }
-    return if (dims.first > 0 && dims.second > 0) dims else null
 }
 
 private fun littleEndian(bytes: ByteArray, offset: Int, count: Int): Int {
@@ -183,17 +168,11 @@ private fun jpegDimensions(bytes: ByteArray): Pair<Int, Int>? {
         if (marker in 0xC0..0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
             val h = ((bytes[i + 5].toInt() and 0xFF) shl 8) or (bytes[i + 6].toInt() and 0xFF)
             val w = ((bytes[i + 7].toInt() and 0xFF) shl 8) or (bytes[i + 8].toInt() and 0xFF)
-            return if (w > 0 && h > 0) w to h else null
+            return dimensions(w, h)
         }
         i += 2 + segLen
     }
     return null
 }
 
-fun mimeFromUrl(url: String): String =
-    when (url.substringBefore('?').substringAfterLast('.', "").lowercase()) {
-        "png" -> "image/png"
-        "webp" -> "image/webp"
-        "gif" -> "image/gif"
-        else -> "image/jpeg"
-    }
+fun mimeFromUrl(url: String): String = imageMimeTypeForExtension(inferImageExtension(url))

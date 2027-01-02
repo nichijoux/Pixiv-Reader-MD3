@@ -2,7 +2,6 @@ package com.pixiv.reader.core.novel.export
 
 import com.pixiv.reader.core.novel.model.NovelBlock
 import java.io.OutputStream
-import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 private const val CONTAINER_XML = """<?xml version="1.0" encoding="UTF-8"?>
@@ -19,18 +18,8 @@ suspend fun ExportBook.writeEpub(
     writeImages: suspend (ZipOutputStream) -> List<EpubImageRef>,
 ) {
     ZipOutputStream(out).use { zip ->
-        // EPUB 规范：mimetype 必须是第一个条目且不压缩（STORED）
-        val mimetypeBytes = "application/epub+zip".toByteArray(Charsets.US_ASCII)
-        zip.putNextEntry(
-            ZipEntry("mimetype").apply {
-                method = ZipEntry.STORED
-                size = mimetypeBytes.size.toLong()
-                crc = crc32(mimetypeBytes)
-            },
-        )
-        zip.write(mimetypeBytes)
-        zip.closeEntry()
-
+        // EPUB 要求 mimetype 为首个条目且不压缩。
+        zip.writeEntry("mimetype", "application/epub+zip".toByteArray(Charsets.US_ASCII), stored = true)
         zip.writeEntry("META-INF/container.xml", CONTAINER_XML)
         val images = writeImages(zip)
         checkActive()

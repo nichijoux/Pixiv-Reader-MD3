@@ -5,6 +5,8 @@ import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+private val compressedMedia = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
+
 private const val DOCX_CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -84,14 +86,14 @@ $imageRelsXml</Relationships>"""
         // flush 后 ZIP 还要写关系、样式和图片，不能由字符流关闭底层流。
         val xml = zip.bufferedWriter()
         xml.write(DOCUMENT_START)
-        xml.write(docxTitle(title))
+        xml.write(docxStyledParagraph("Title", title))
         metadata.forEach { xml.write(docxParagraph(it)) }
         var imageIndex = 0
         fun chapter(index: Int, level: Int) {
             val input = chapters[index]
             if (includeChapterTitles) {
                 xml.write(docxParagraph(null))
-                xml.write(docxChapterTitle(input.title, level))
+                xml.write(docxStyledParagraph(if (level == 1) "Heading1" else "Heading2", input.title))
                 xml.write(docxParagraph(null))
             }
             for (block in input.document.blocks) {
@@ -115,7 +117,7 @@ $imageRelsXml</Relationships>"""
         zip.writeEntry("word/styles.xml", DOCX_STYLES)
         validImages.forEach { (img, _) ->
             checkActive()
-            zip.writeEntry("word/media/${img.ref}", img.bytes)
+            zip.writeEntry("word/media/${img.ref}", img.bytes, stored = img.mime in compressedMedia)
         }
     }
 }
@@ -141,11 +143,6 @@ fun docxImage(img: ExportImage, relId: String): String {
 private fun docxStyledParagraph(style: String, text: String): String =
     """<w:p><w:pPr><w:pStyle w:val="$style"/></w:pPr><w:r><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
-private fun docxTitle(text: String): String = docxStyledParagraph("Title", text)
-
-private fun docxChapterTitle(text: String, level: Int): String =
-    docxStyledParagraph(if (level <= 1) "Heading1" else "Heading2", text)
-
 private fun docxBlock(block: NovelBlock): String = when (block) {
     is NovelBlock.Paragraph -> docxParagraph(block.text)
     is NovelBlock.Heading -> docxHeading(block.text, block.level)
@@ -164,13 +161,8 @@ fun docxHeading(text: String, level: Int): String {
     return """<w:p><w:pPr><w:spacing w:before="240" w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="$size"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 }
 
-private fun docxParagraph(
-    content: String?,
-    bold: Boolean = false,
-    indent: Boolean = false
-): String {
+private fun docxParagraph(content: String?, indent: Boolean = false): String {
     if (content.isNullOrBlank()) return "<w:p/>"
     val pPr = if (indent) "<w:pPr><w:ind w:left=\"720\"/></w:pPr>" else ""
-    val rPr = if (bold) "<w:rPr><w:b/></w:rPr>" else ""
-    return "<w:p>$pPr<w:r>$rPr<w:t xml:space=\"preserve\">${escapeXml(content)}</w:t></w:r></w:p>"
+    return "<w:p>$pPr<w:r><w:t xml:space=\"preserve\">${escapeXml(content)}</w:t></w:r></w:p>"
 }

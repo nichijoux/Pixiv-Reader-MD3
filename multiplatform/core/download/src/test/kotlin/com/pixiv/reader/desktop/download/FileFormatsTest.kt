@@ -138,6 +138,25 @@ class FileFormatsTest {
         }
     }
 
+    @Test fun gifIllustrationKeepsItsBytesWhenExportedToDocx() = runBlocking {
+        val url = "https://example.invalid/image.gif"
+        val out = ByteArrayOutputStream()
+        assertTrue(ImageIO.write(BufferedImage(7, 5, BufferedImage.TYPE_INT_RGB), "gif", out))
+        val gif = out.toByteArray()
+        val chapter = MarkdownNovelParser.parse("正文")
+        val doc = chapter.copy(blocks = chapter.blocks + NovelBlock.Image(url))
+        val source = object : MediaSource by media {
+            override suspend fun read(url: String, maxBytes: Int) = gif
+        }
+        val book = Work(42, Kind.NOVEL, "海", Creator(1, "Sora"))
+        val file = folder.newFile("figure.docx")
+        file.outputStream().use { writeChapters(book, listOf(book to doc), null, "docx", it, source) }
+        ZipFile(file).use { archive ->
+            val entry = requireNotNull(archive.getEntry("word/media/image1.gif"))
+            assertArrayEquals(gif, archive.getInputStream(entry).use { it.readBytes() })
+        }
+    }
+
     @Test fun duplicateImagesKeepSeparateEntriesAndStillConsumeTheOutputBudget() = runBlocking {
         val first = ExportSamples.imageUrl
         val last = "https://example.invalid/last.png"
