@@ -45,7 +45,6 @@ class FramePlayback(
         val cached = mutableMapOf<Int, T>()
         var retained = 0L
         suspend fun frame(index: Int): T? {
-            cached[index]?.let { return it }
             val value = decode(index) ?: return null
             if (playing && count > 1 && budget != null) {
                 // 顺序循环时固定保留装得下的帧，避免逐帧淘汰让下一圈全部未命中。
@@ -58,39 +57,41 @@ class FramePlayback(
             return value
         }
         try {
-            render(playing, ::frame, show)
+            render(playing, cached, ::frame, show)
         } finally {
             cached.clear()
             budget?.release(retained)
         }
     }
 
-    private suspend fun <T : Any> render(playing: Boolean, frame: suspend (Int) -> T?, show: (T) -> Unit) =
-        coroutineScope {
-            if (count <= 0) return@coroutineScope
-            if (index < 0) {
-                val first = frame(0) ?: return@coroutineScope
+    private suspend fun <T : Any> render(
+        playing: Boolean, cached: Map<Int, T>, frame: suspend (Int) -> T?, show: (T) -> Unit,
+    ) = coroutineScope {
+        if (count <= 0) return@coroutineScope
+        if (index < 0) {
+            val first = frame(0) ?: return@coroutineScope
+            ensureActive()
+            show(first)
+            index = 0
+            remaining = frameDuration(duration(index)).toLong()
+        }
+        if (!playing || count == 1) return@coroutineScope
+        while (true) {
+            val next = (index + 1) % count
+            val start = clock.markNow()
+            val ready = cached[next]
+            val pending = if (ready == null) async { frame(next) } else null
+            try {
+                delay(remaining)
+                val frame = ready ?: pending?.await() ?: return@coroutineScope
                 ensureActive()
-                show(first)
-                index = 0
+                show(frame)
+                index = next
                 remaining = frameDuration(duration(index)).toLong()
-            }
-            if (!playing || count == 1) return@coroutineScope
-            while (true) {
-                val next = (index + 1) % count
-                val start = clock.markNow()
-                val pending = async { frame(next) }
-                try {
-                    delay(remaining)
-                    val frame = pending.await() ?: return@coroutineScope
-                    ensureActive()
-                    show(frame)
-                    index = next
-                    remaining = frameDuration(duration(index)).toLong()
-                } catch (cancelled: CancellationException) {
-                    remaining = (remaining - start.elapsedNow().inWholeMilliseconds).coerceAtLeast(0L)
-                    throw cancelled
-                }
+            } catch (cancelled: CancellationException) {
+                remaining = (remaining - start.elapsedNow().inWholeMilliseconds).coerceAtLeast(0L)
+                throw cancelled
             }
         }
+    }
 }

@@ -20,7 +20,7 @@ object GifWriter {
     private const val RGB555_SIZE = 32 * 32 * 32
     private const val LZW_MAX_BITS = 12
     private const val LZW_MAX_TABLE_SIZE = 1 shl LZW_MAX_BITS
-    private const val LZW_HASH_SIZE = 5003
+    private const val HASH_BITS = 13
 
     suspend fun write(
         file: File,
@@ -41,6 +41,8 @@ object GifWriter {
     ) {
         require(delaysMs.isNotEmpty())
         val timeline = FrameTimeline(delaysMs)
+        val dictionary = IntArray(1 shl HASH_BITS)
+        val quantizer by lazy(LazyThreadSafetyMode.NONE) { Quantizer() }
         var indices = ByteArray(0)
         val context = currentCoroutineContext()
         for (i in delaysMs.indices) {
@@ -53,12 +55,12 @@ object GifWriter {
             val argb = frame.argb
             if (indices.size != argb.size) indices = ByteArray(argb.size)
             val transparent = frame.alpha && argb.any { it ushr 24 < 128 }
-            val palette = exactPalette(argb, indices, transparent) ?: quantizeMedianCut(argb, indices, transparent)
+            val palette = exactPalette(argb, indices, transparent) ?: quantizer.palette(argb, indices, transparent)
             context.ensureActive()
             writeGraphicControlExtension(out, timeline.gifCentiseconds(i), transparent)
             writeImageDescriptor(out, frame.width, frame.height)
             out.write(palette)
-            writeLzwImageData(out, indices)
+            writeLzwImageData(out, indices, dictionary)
             onProgress(i + 1, delaysMs.size)
         }
         context.ensureActive()
@@ -147,73 +149,55 @@ object GifWriter {
         out.write((value ushr 8) and 0xFF)
     }
 
-    /**
-     * 在 RGB555 空间做直方图 + Median-Cut 量化出 256 色调色板，并将每个像素直接查表映射到 [outIndices]。
-     */
-    private fun quantizeMedianCut(argb: IntArray, outIndices: ByteArray, transparent: Boolean): ByteArray {
-        val hist = IntArray(RGB555_SIZE)
-        for (pixel in argb) {
-            if (transparent && pixel ushr 24 < 128) continue
-            val r5 = (pixel ushr 19) and 0x1F
-            val g5 = (pixel ushr 11) and 0x1F
-            val b5 = (pixel ushr 3) and 0x1F
-            hist[(r5 shl 10) or (g5 shl 5) or b5]++
-        }
-        var uniqueCount = 0
-        for (c in hist) if (c > 0) uniqueCount++
-        val colors = IntArray(uniqueCount)
-        var cursor = 0
-        for (code in hist.indices) {
-            if (hist[code] > 0) colors[cursor++] = code
-        }
+    // 只有超过精确调色板容量时才创建。帧之间复用 RGB555 缓冲区，查找表仅读取当前直方图出现的颜色。
+    private class Quantizer {
+        private val hist = IntArray(RGB555_SIZE)
+        private val colors = IntArray(RGB555_SIZE)
+        private val temp = IntArray(RGB555_SIZE)
+        private val offsets = IntArray(32)
+        private val lookup = ByteArray(RGB555_SIZE)
 
-        val boxes = PriorityQueue<ColorBox>(compareByDescending { it.priority })
-        if (uniqueCount > 0) {
+        private fun rgb555(pixel: Int) =
+            ((pixel ushr 9) and 0x7c00) or ((pixel ushr 6) and 0x3e0) or ((pixel ushr 3) and 0x1f)
+
+        fun palette(argb: IntArray, outIndices: ByteArray, transparent: Boolean): ByteArray {
+            hist.fill(0)
+            for (pixel in argb) {
+                if (transparent && pixel ushr 24 < 128) continue
+                hist[rgb555(pixel)]++
+            }
+            var uniqueCount = 0
+            for (code in hist.indices) {
+                if (hist[code] > 0) colors[uniqueCount++] = code
+            }
+
+            val boxes = PriorityQueue<ColorBox>(PALETTE_SIZE) { a, b -> b.priority.compareTo(a.priority) }
             boxes.add(ColorBox(colors, 0, uniqueCount, hist))
-        }
-        val first = if (transparent) 1 else 0
-        while (boxes.size < PALETTE_SIZE - first) {
-            val top = boxes.peek() ?: break
-            if (!top.canSplit) break
-            boxes.poll()
-            val (left, right) = top.split()
-            boxes.add(left)
-            boxes.add(right)
-        }
+            val first = if (transparent) 1 else 0
+            while (boxes.size < PALETTE_SIZE - first) {
+                if (!boxes.element().canSplit) break
+                boxes.remove().split(boxes, offsets, temp)
+            }
 
-        val palette = ByteArray(PALETTE_SIZE * 3)
-        val lookup = ByteArray(RGB555_SIZE)
-        var paletteIdx = first
-        for (box in boxes) {
-            val (r, g, b) = box.averageRgb()
-            val base = paletteIdx * 3
-            palette[base] = r.toByte()
-            palette[base + 1] = g.toByte()
-            palette[base + 2] = b.toByte()
-            for (i in box.start until box.end) {
-                lookup[colors[i]] = paletteIdx.toByte()
+            val palette = ByteArray(PALETTE_SIZE * 3)
+            var index = first
+            for (box in boxes) box.assign(palette, lookup, index++)
+            for (i in argb.indices) {
+                val pixel = argb[i]
+                if (transparent && pixel ushr 24 < 128) {
+                    outIndices[i] = 0
+                    continue
+                }
+                outIndices[i] = lookup[rgb555(pixel)]
             }
-            paletteIdx++
-            if (paletteIdx >= PALETTE_SIZE) break
+            return palette
         }
-        for (i in argb.indices) {
-            val pixel = argb[i]
-            if (transparent && pixel ushr 24 < 128) {
-                outIndices[i] = 0
-                continue
-            }
-            val r5 = (pixel ushr 19) and 0x1F
-            val g5 = (pixel ushr 11) and 0x1F
-            val b5 = (pixel ushr 3) and 0x1F
-            outIndices[i] = lookup[(r5 shl 10) or (g5 shl 5) or b5]
-        }
-        return palette
     }
 
     private class ColorBox(
         private val colors: IntArray,
-        val start: Int,
-        val end: Int,
+        private val start: Int,
+        private val end: Int,
         private val hist: IntArray,
     ) {
         private var minR = 31
@@ -249,7 +233,7 @@ object GifWriter {
                 return range.toLong() * totalCount.toLong()
             }
 
-        fun split(): Pair<ColorBox, ColorBox> {
+        fun split(boxes: PriorityQueue<ColorBox>, offsets: IntArray, temp: IntArray) {
             val rRange = maxR - minR
             val gRange = maxG - minG
             val bRange = maxB - minB
@@ -258,24 +242,21 @@ object GifWriter {
                 gRange >= bRange -> 5
                 else -> 0
             }
-            // 按主通道 0..31 桶计数排序，O(n) 完成切分避免对象装箱
-            val buckets = IntArray(32)
-            for (i in start until end) {
-                buckets[(colors[i] ushr shift) and 0x1F]++
-            }
-            val offsets = IntArray(32)
+            // 同一帧内依次切分颜色盒，复用计数表和排序缓冲区并保留同色顺序。
+            offsets.fill(0)
+            for (i in start until end) offsets[(colors[i] ushr shift) and 0x1F]++
             var sum = 0
-            for (k in 0 until 32) {
+            for (k in offsets.indices) {
+                val size = offsets[k]
                 offsets[k] = sum
-                sum += buckets[k]
+                sum += size
             }
-            val temp = IntArray(end - start)
             for (i in start until end) {
                 val c = colors[i]
                 val k = (c ushr shift) and 0x1F
                 temp[offsets[k]++] = c
             }
-            System.arraycopy(temp, 0, colors, start, temp.size)
+            System.arraycopy(temp, 0, colors, start, end - start)
 
             val half = totalCount / 2
             var acc = 0
@@ -285,14 +266,14 @@ object GifWriter {
                 splitIdx = i + 1
                 if (acc >= half) break
             }
-            return ColorBox(colors, start, splitIdx, hist) to ColorBox(colors, splitIdx, end, hist)
+            boxes.add(ColorBox(colors, start, splitIdx, hist))
+            boxes.add(ColorBox(colors, splitIdx, end, hist))
         }
 
-        fun averageRgb(): Triple<Int, Int, Int> {
+        fun assign(palette: ByteArray, lookup: ByteArray, index: Int) {
             var sumR = 0L
             var sumG = 0L
             var sumB = 0L
-            var count = 0L
             for (i in start until end) {
                 val c = colors[i]
                 val w = hist[c].toLong()
@@ -302,19 +283,17 @@ object GifWriter {
                 sumR += ((r5 shl 3) or (r5 ushr 2)) * w
                 sumG += ((g5 shl 3) or (g5 ushr 2)) * w
                 sumB += ((b5 shl 3) or (b5 ushr 2)) * w
-                count += w
+                lookup[c] = index.toByte()
             }
-            if (count <= 0L) return Triple(0, 0, 0)
-            return Triple(
-                (sumR / count).toInt().coerceIn(0, 255),
-                (sumG / count).toInt().coerceIn(0, 255),
-                (sumB / count).toInt().coerceIn(0, 255),
-            )
+            val base = index * 3
+            palette[base] = (sumR / totalCount).toByte()
+            palette[base + 1] = (sumG / totalCount).toByte()
+            palette[base + 2] = (sumB / totalCount).toByte()
         }
     }
 
     // 字典以 8 位颜色索引起步，码长达到 12 位后清表。
-    private suspend fun writeLzwImageData(out: OutputStream, pixels: ByteArray) {
+    private suspend fun writeLzwImageData(out: OutputStream, pixels: ByteArray, dictionary: IntArray) {
         val context = currentCoroutineContext()
         val minCodeSize = 8
         out.write(minCodeSize)
@@ -322,11 +301,9 @@ object GifWriter {
         val clearCode = 1 shl minCodeSize
         val eofCode = clearCode + 1
         var codeSize = minCodeSize + 1
-        var maxCode = (1 shl codeSize) - 1
         var nextCode = eofCode + 1
 
-        val hashKeys = IntArray(LZW_HASH_SIZE) { -1 }
-        val hashCodes = IntArray(LZW_HASH_SIZE)
+        dictionary.fill(0)
         val block = ByteArray(255)
         var blockLen = 0
         var bitBuf = 0
@@ -351,51 +328,34 @@ object GifWriter {
             }
         }
 
-        fun resetTable() {
-            hashKeys.fill(-1)
-            codeSize = minCodeSize + 1
-            maxCode = (1 shl codeSize) - 1
-            nextCode = eofCode + 1
-        }
-
         emitCode(clearCode)
-        if (pixels.isNotEmpty()) {
-            var prefix = pixels[0].toInt() and 0xFF
-            for (i in 1 until pixels.size) {
-                if (i and 0xffff == 0) context.ensureActive()
-                val k = pixels[i].toInt() and 0xFF
-                val key = (prefix shl 8) or k
-                var slot = ((prefix shl 4) xor k) % LZW_HASH_SIZE
-                if (slot < 0) slot += LZW_HASH_SIZE
-                var found = -1
-                while (hashKeys[slot] != -1) {
-                    if (hashKeys[slot] == key) {
-                        found = hashCodes[slot]
-                        break
-                    }
-                    slot++
-                    if (slot == LZW_HASH_SIZE) slot = 0
-                }
-                if (found != -1) {
-                    prefix = found
-                } else {
-                    emitCode(prefix)
-                    if (nextCode < LZW_MAX_TABLE_SIZE) {
-                        hashKeys[slot] = key
-                        hashCodes[slot] = nextCode++
-                        if (nextCode - 1 > maxCode && codeSize < LZW_MAX_BITS) {
-                            codeSize++
-                            maxCode = (1 shl codeSize) - 1
-                        }
-                    } else {
-                        emitCode(clearCode)
-                        resetTable()
-                    }
-                    prefix = k
-                }
+        var prefix = pixels[0].toInt() and 0xFF
+        for (i in 1 until pixels.size) {
+            if (i and 0xffff == 0) context.ensureActive()
+            val k = pixels[i].toInt() and 0xFF
+            // 高 20 位存前缀和颜色，低 12 位存字典码。新增码从 258 起，零值可作为空槽。
+            val key = (prefix shl 8) or k
+            var slot = (key * 0x9e3779b9.toInt()) ushr (32 - HASH_BITS)
+            while (dictionary[slot] != 0 && (dictionary[slot] ushr LZW_MAX_BITS) != key) {
+                slot = (slot + 1) and dictionary.lastIndex
+            }
+            if (dictionary[slot] != 0) {
+                prefix = dictionary[slot] and (LZW_MAX_TABLE_SIZE - 1)
+                continue
             }
             emitCode(prefix)
+            if (nextCode < LZW_MAX_TABLE_SIZE) {
+                dictionary[slot] = (key shl LZW_MAX_BITS) or nextCode++
+                if (nextCode > (1 shl codeSize)) codeSize++
+            } else {
+                emitCode(clearCode)
+                dictionary.fill(0)
+                codeSize = minCodeSize + 1
+                nextCode = eofCode + 1
+            }
+            prefix = k
         }
+        emitCode(prefix)
         emitCode(eofCode)
         if (bitCount > 0) {
             block[blockLen++] = (bitBuf and 0xFF).toByte()

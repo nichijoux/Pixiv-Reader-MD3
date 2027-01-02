@@ -1,12 +1,42 @@
 package com.pixiv.reader.core.common.media
 
 import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GifFrameEncoderTest {
+    @Test fun fullDictionaryResetsPreservePixelsAndPaletteAcrossFrames() = runBlocking {
+        val random = Random(618)
+        val pixels = GifPixels(257, 131, alpha = true)
+        val frames = listOf(
+            IntArray(pixels.argb.size) { 0xff000000.toInt() or random.nextInt(256) },
+            IntArray(pixels.argb.size) { if (it % 11 == 0) 0 else 0xff123400.toInt() or random.nextInt(255) },
+        )
+        val output = ByteArrayOutputStream()
+        GifWriter.encodePixels(intArrayOf(40, 80), { index ->
+            frames[index].copyInto(pixels.argb)
+            pixels
+        }, output)
+        val reader = ImageIO.getImageReadersByFormatName("gif").next()
+        try {
+            ImageIO.createImageInputStream(output.toByteArray().inputStream()).use { stream ->
+                reader.input = stream
+                assertEquals(frames.size, reader.getNumImages(true))
+                for ((index, expected) in frames.withIndex()) {
+                    val image = reader.read(index)
+                    val decoded = image.getRGB(0, 0, pixels.width, pixels.height, null, 0, pixels.width)
+                    assertTrue(expected.contentEquals(decoded))
+                }
+            }
+        } finally {
+            reader.dispose()
+        }
+    }
+
     @Test fun cumulativeCentisecondsPreserveShortFramesAndTheLoop() = runBlocking {
         val output = ByteArrayOutputStream()
         GifWriter.encodePixels(intArrayOf(75, 15, 130), { i ->

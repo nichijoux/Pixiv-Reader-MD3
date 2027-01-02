@@ -35,6 +35,30 @@ class FramePlaybackTest {
         }
     }
 
+    @Test fun pauseDuringCachedLoopKeepsTheRemainderAndReleasesAllImages() = runTest {
+        val budget = FrameBudget(2)
+        val player = FramePlayback(2, { 40 }, testScheduler.timeSource)
+        val decoded = mutableListOf<Int>()
+        val shown = mutableListOf<Int>()
+        fun start() = launch {
+            player.play(true, { decoded += it; it }, budget, { 1L }) { shown += it }
+        }
+        val first = start()
+        advanceTimeBy(115)
+        first.cancelAndJoin()
+        assertEquals(listOf(0, 1, 0), shown)
+        assertEquals(listOf(0, 1), decoded)
+        assertTrue(budget.reserve(2))
+        budget.release(2)
+        val second = start()
+        advanceTimeBy(5)
+        assertEquals(3, shown.size)
+        runCurrent()
+        assertEquals(listOf(0, 1, 0, 1), shown)
+        second.cancelAndJoin()
+        assertTrue(budget.reserve(2))
+    }
+
     @Test fun partialBudgetSkipsOversizedFramesAndReturnsBytesOnExit() = runTest {
         val budget = FrameBudget(10)
         repeat(2) {
