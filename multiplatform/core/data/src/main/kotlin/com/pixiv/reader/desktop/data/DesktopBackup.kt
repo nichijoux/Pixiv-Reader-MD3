@@ -4,7 +4,7 @@ import com.pixiv.reader.core.common.model.storedFields
 import com.google.gson.Gson
 import com.pixiv.reader.core.common.model.BackupImport
 import com.pixiv.reader.core.common.model.decodeBackup
-import com.pixiv.reader.core.common.model.encodeBackup
+import com.pixiv.reader.core.common.model.portablePreferences
 import com.pixiv.reader.core.common.model.BackupHistoryItem
 import com.pixiv.reader.core.common.model.BackupReadLaterItem
 import com.pixiv.reader.core.common.model.BackupReadingProgressItem
@@ -55,8 +55,10 @@ internal class DesktopBackup(private val gson: Gson) {
                 readerLineSpacing = importedLineSpacing ?: lineSpacing,
             )
         }
-        return gson.encodeBackup(LocalBackupDocument(appVersion = "desktop", exportedAt = System.currentTimeMillis(),
-            preferences = prefs, browseHistory = history, readLater = later, searchHistory = searches, readingProgress = positions))
+        // 所有卡片都从 Work 投影为受限的 v1 字段，无需逐行再反序列化刚生成的 payloadJson。
+        return gson.toJson(LocalBackupDocument(appVersion = "desktop", exportedAt = System.currentTimeMillis(),
+            preferences = prefs.portablePreferences(), browseHistory = history, readLater = later,
+            searchHistory = searches, readingProgress = positions))
     }
 
     fun decode(input: String): BackupImport {

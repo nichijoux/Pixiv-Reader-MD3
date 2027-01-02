@@ -14,7 +14,13 @@ fun <T, K> List<T>.newerRecords(
     val latest = groupingBy(key).reduce { _, previous, next ->
         if (accepts(timestamp(next), timestamp(previous))) next else previous
     }
-    return latest.filter { (id, item) -> local[id]?.let { accepts(timestamp(item), it) } ?: true }.values.toList()
+    if (local.isEmpty()) return latest.values.toList()
+    return buildList {
+        for ((id, item) in latest) {
+            val old = local[id]
+            if (old == null || accepts(timestamp(item), old)) add(item)
+        }
+    }
 }
 
 fun String.storedKey(id: Long) = (StoredCategory.find(this)?.type ?: this) to id
@@ -87,7 +93,7 @@ class BackupImport(doc: LocalBackupDocument) {
         if (searches.isNotEmpty()) {
             val local = termTimes()
             val changed = searches.newerRecords(local, { requireNotNull(it.keyword) }, { it.searchedAt })
-            if (changed.isNotEmpty()) addSearches(changed, changed.mapNotNull { it.keyword }.filter { it in local })
+            if (changed.isNotEmpty()) addSearches(changed, changed.mapNotNull { it.keyword?.takeIf(local::containsKey) })
         }
         if (positions.isNotEmpty()) mergePositions(positions)
         ensureActive()
@@ -103,7 +109,8 @@ inline fun <T : BackupRecord> List<T>.restoreCards(
 ) {
     val changed = newerRecords(times, { it.key }, { it.timestamp })
     if (changed.isEmpty()) return
-    val existing = changed.map { it.key }.filter { it in times }.groupBy({ it.first }, { it.second })
+    val existing = if (times.isEmpty()) emptyMap() else changed.asSequence()
+        .map { it.key }.filter { it in times }.groupBy({ it.first }, { it.second })
     for ((type, ids) in existing) {
         // 为旧版 SQLite 的绑定参数上限留出其他条件的位置。
         for (keys in ids.chunked(500)) remove(later, StoredCategory.aliases(type), keys)

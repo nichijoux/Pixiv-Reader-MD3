@@ -32,6 +32,22 @@ import org.junit.Test
 class BackupCodecTest {
     private fun fixture(name: String) = requireNotNull(javaClass.getResource("/$name-v1.json")).readText()
 
+    @Test fun imageHintsNeverExportSignedQueriesOrFragmentsAndKeepPageSlots() {
+        val clean = "https://i.pximg.net/41_p1.jpg"
+        val hint = "$clean?signature=private-query#private-fragment"
+        val data = LocalBackupDocument(browseHistory = listOf(BackupHistoryItem(
+            targetType = "illust", targetId = 41, title = "book", coverUrl = hint,
+            payloadJson = """{"authorAvatarUrl":"$clean#private-avatar","originalUrls":["file:///private-file","$hint"]}""",
+        )))
+        val encoded = BackupCodec.encode(data)
+        assertFalse(encoded.contains("private-"))
+        val row = BackupCodec.decode(encoded).browseHistory!!.single()
+        assertEquals(clean, row.coverUrl)
+        val payload = JsonParser.parseString(row.payloadJson).asJsonObject
+        assertEquals(clean, payload["authorAvatarUrl"].asString)
+        assertEquals(listOf("", clean), payload["originalUrls"].asJsonArray.map { it.asString })
+    }
+
     @Test
     fun portableProjectionRetainsGeometryButDropsEmbeddedDeviceAndAccountFields() {
         val imported = BackupCodec.decode(fixture("portable"))

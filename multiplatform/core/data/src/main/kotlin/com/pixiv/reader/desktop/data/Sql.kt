@@ -13,6 +13,19 @@ internal fun Connection.update(sql: String, vararg args: Any?) = prepareStatemen
     statement.executeUpdate()
 }
 
+// 批量恢复仍按原有顺序逐条执行，复用预编译语句，不在驱动中另存一整批参数。
+internal fun <T> Connection.updateEach(sql: String, rows: Collection<T>, values: (T) -> Array<out Any?>?) {
+    if (rows.isEmpty()) return
+    prepareStatement(sql).use { statement ->
+        for (row in rows) {
+            val args = values(row) ?: continue
+            statement.clearParameters()
+            statement.bind(args)
+            statement.executeUpdate()
+        }
+    }
+}
+
 internal fun <T> Connection.query(sql: String, vararg args: Any?, row: (ResultSet) -> T): List<T> =
     prepareStatement(sql).use { statement ->
         statement.bind(args)

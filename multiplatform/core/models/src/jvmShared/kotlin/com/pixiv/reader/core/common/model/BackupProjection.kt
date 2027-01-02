@@ -18,10 +18,11 @@ fun portableImage(value: String?): String? {
     if (value.isNullOrBlank()) return null
     val uri = runCatching { URI(value) }.getOrNull() ?: return null
     val host = uri.host?.lowercase() ?: return null
-    return value.takeIf {
-        uri.scheme == "https" && (uri.port == -1 || uri.port == 443) && uri.rawUserInfo == null &&
-            (host.endsWith(".pximg.net") || host.endsWith(".pixiv.net"))
-    }
+    if (uri.scheme != "https" || uri.port != -1 && uri.port != 443 || uri.rawUserInfo != null ||
+        !host.endsWith(".pximg.net") && !host.endsWith(".pixiv.net")
+    ) return null
+    // 备份只携带静态图片路径。临时签名和片段不能写入跨设备的卡片快照。
+    return value.substringBefore('#').substringBefore('?')
 }
 
 fun portablePages(urls: List<String?>?): List<String> {
@@ -122,24 +123,21 @@ private fun portablePayload(payload: String?): String? {
     return backupGson.toJson(out)
 }
 
+// 旧备份的数组中可能夹有空记录，筛除时一并处理原始的嵌套卡片。
+private inline fun <T : Any> List<T?>.portableRows(convert: (T) -> T) = mapNotNull { it?.let(convert) }
+
 private fun LocalBackupDocument.checkedV1(): LocalBackupDocument {
     require(schemaVersion == LocalBackupDocument.CURRENT_SCHEMA_VERSION) { "unsupported_schema_$schemaVersion" }
     return copy(
-        browseHistory = browseHistory?.filterNotNull(),
-        readLater = readLater?.filterNotNull(),
+        browseHistory = browseHistory?.portableRows { it.copy(coverUrl = portableImage(it.coverUrl), payloadJson = portablePayload(it.payloadJson)) },
+        readLater = readLater?.portableRows { it.copy(coverUrl = portableImage(it.coverUrl), payloadJson = portablePayload(it.payloadJson)) },
         searchHistory = searchHistory?.filterNotNull(),
-        readingProgress = readingProgress?.filterNotNull(),
+        readingProgress = readingProgress?.portableRows { it.copy(coverUrl = portableImage(it.coverUrl)) },
     )
 }
 
-private fun LocalBackupDocument.projectPayloads() = copy(
-    browseHistory = browseHistory?.map { it.copy(coverUrl = portableImage(it.coverUrl), payloadJson = portablePayload(it.payloadJson)) },
-    readLater = readLater?.map { it.copy(coverUrl = portableImage(it.coverUrl), payloadJson = portablePayload(it.payloadJson)) },
-    readingProgress = readingProgress?.map { it.copy(coverUrl = portableImage(it.coverUrl)) },
-)
-
 fun Gson.encodeBackup(document: LocalBackupDocument): String =
-    toJson(document.checkedV1().projectPayloads().copy(preferences = document.preferences?.portablePreferences()))
+    toJson(document.checkedV1().copy(preferences = document.preferences?.portablePreferences()))
 
 fun Gson.decodeBackup(json: String, requireVersion: Boolean): LocalBackupDocument {
     val document = if (requireVersion) {
@@ -147,7 +145,7 @@ fun Gson.decodeBackup(json: String, requireVersion: Boolean): LocalBackupDocumen
         require(tree.get("schemaVersion")?.asInt == LocalBackupDocument.CURRENT_SCHEMA_VERSION)
         fromJson(tree, LocalBackupDocument::class.java)
     } else fromJson(json, LocalBackupDocument::class.java)
-    return requireNotNull(document) { "empty_backup" }.checkedV1().projectPayloads()
+    return requireNotNull(document) { "empty_backup" }.checkedV1()
 }
 
 fun List<String?>?.restoredSlots() = orEmpty().map { it.orEmpty() }

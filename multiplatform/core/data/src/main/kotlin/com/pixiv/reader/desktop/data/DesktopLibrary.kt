@@ -618,13 +618,13 @@ class DesktopLibrary internal constructor(
         return PositionKeys(candidate, alias = 0L, since = modified)
     }
 
-    private fun Connection.writePosition(row: SavedPosition) {
-        with(row.place) {
-            update("""INSERT INTO positions(id,source,offset,title,stamp,percentage,cover,series,chapter)
+    private fun <T> Connection.writePositions(rows: Collection<T>, position: (T) -> SavedPosition) {
+        updateEach("""INSERT INTO positions(id,source,offset,title,stamp,percentage,cover,series,chapter)
                 VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id,source) DO UPDATE SET offset=excluded.offset,
                 title=excluded.title, stamp=excluded.stamp, percentage=excluded.percentage,
-                cover=excluded.cover, series=excluded.series, chapter=excluded.chapter""",
-                novelId, sourceKey, offset, title, row.stamp, percentage, coverUrl, seriesId, chapterOrder)
+                cover=excluded.cover, series=excluded.series, chapter=excluded.chapter""", rows) {
+            val row = position(it)
+            with(row.place) { arrayOf<Any?>(novelId, sourceKey, offset, title, row.stamp, percentage, coverUrl, seriesId, chapterOrder) }
         }
     }
 
@@ -658,11 +658,11 @@ class DesktopLibrary internal constructor(
         val current = synchronized(pending) { snapshot.filter { (key, row) -> pending[key] === row } }
         if (current.isEmpty()) return
         transaction {
-            for (row in current.values) {
+            writePositions(current.values) { row ->
                 val place = row.place
                 val id = if (place.novelId == 0L) positionKeys(0, place.sourceKey, modified[place.sourceKey]).id
                     else place.novelId
-                writePosition(if (id == place.novelId) row else row.copy(place = place.copy(novelId = id)))
+                if (id == place.novelId) row else row.copy(place = place.copy(novelId = id))
             }
         }
         synchronized(pending) {
@@ -748,7 +748,7 @@ class DesktopLibrary internal constructor(
                         transaction {
                             val occupied = query("SELECT id FROM positions WHERE source=? AND id IN (?,?)",
                                 source, keys.id, keys.alias) { it.getLong(1) }
-                            if (occupied.isEmpty()) snapshot.forEach { writePosition(it) }
+                            if (occupied.isEmpty()) writePositions(snapshot) { it }
                         }
                         readingVersion.value++
                     }
@@ -770,7 +770,7 @@ class DesktopLibrary internal constructor(
             access(flush = true) {
                 transaction {
                     val present = query("SELECT id FROM positions WHERE source=''") { it.getLong(1) }
-                    snapshot.missingRecords(present) { it.place.novelId }.forEach { writePosition(it) }
+                    writePositions(snapshot.missingRecords(present) { it.place.novelId }) { it }
                 }
                 readingVersion.value += 1
             }
@@ -912,7 +912,6 @@ class DesktopLibrary internal constructor(
             downloadedBooks = null
             readingVersion.value++
         }
-        Unit
     }
 
     suspend fun exportJson() = access(flush = true) {
@@ -920,26 +919,35 @@ class DesktopLibrary internal constructor(
     }
 
     private fun Connection.storedTimes(later: Boolean) = query(
-        "SELECT kind, id, MAX(stamp) FROM cards WHERE later=? GROUP BY kind, id", later,
+        "SELECT kind, id, stamp FROM cards WHERE later=?", later,
     ) { row ->
         row.getString(1).lowercase().storedKey(row.getLong(2)) to row.getLong(3)
     }.latestStoredTimes({ it.first }, { it.second })
 
-    private fun Connection.importCard(later: Boolean, row: BackupRecord): StoredCategory? {
-        val payload = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson)
-        val work = payload.entry(requireNotNull(row.targetType), later)?.work ?: return null
-        update("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)", later, work.recordKind, work.id, row.timestamp, gson.toJson(work))
-        return work.category
+    suspend fun importJson(json: String) {
+        val caller = currentCoroutineContext()
+        access(flush = true) { restoreBackup(json, caller::ensureActive) }
     }
 
-    suspend fun importJson(json: String) = access(flush = true) {
+    private fun Connection.restoreBackup(json: String, checkActive: () -> Unit) {
         val backup = DesktopBackup(gson)
+        checkActive()
         val plan = backup.decode(json)
+        checkActive()
         val next = plan.preferences?.let { with(backup) { prefs.value.merge(it) } }
         val historyChanges = mutableSetOf<StoredCategory>()
         val laterChanges = mutableSetOf<StoredCategory>()
+        fun insert(later: Boolean, rows: List<BackupRecord>) =
+            updateEach("INSERT OR REPLACE INTO cards VALUES(?,?,?,?,?)", rows) { row ->
+                checkActive()
+                val payload = StoredPayload(row.targetId, row.title, row.coverUrl, row.payloadJson)
+                val work = payload.entry(requireNotNull(row.targetType), later)?.work ?: return@updateEach null
+                work.category?.let { (if (later) laterChanges else historyChanges).add(it) }
+                arrayOf<Any?>(later, work.recordKind, work.id, row.timestamp, gson.toJson(work))
+            }
         transaction {
             plan.restore(
+                ensureActive = checkActive,
                 cardTimes = { storedTimes(it) },
                 replaceCards = { later, types, ids ->
                     if (types == StoredCategory.ILLUST.types) {
@@ -947,11 +955,14 @@ class DesktopLibrary internal constructor(
                         update("DELETE FROM cards WHERE later=? AND kind IN $imageKinds AND id IN ($slots)", later, *ids.toTypedArray())
                     }
                 },
-                addHistory = { rows -> rows.mapNotNullTo(historyChanges) { importCard(false, it) } },
-                addLater = { rows -> rows.mapNotNullTo(laterChanges) { importCard(true, it) } },
+                addHistory = { insert(false, it) },
+                addLater = { insert(true, it) },
                 termTimes = { query("SELECT term, stamp FROM searches") { it.getString(1) to it.getLong(2) }.toMap() },
                 addSearches = { rows, _ ->
-                    rows.forEach { update("INSERT OR REPLACE INTO searches VALUES(?,?)", it.keyword, it.searchedAt) }
+                    updateEach("INSERT OR REPLACE INTO searches VALUES(?,?)", rows) {
+                        checkActive()
+                        arrayOf<Any?>(it.keyword, it.searchedAt)
+                    }
                 },
                 mergePositions = { rows ->
                     rows.mergeOnline({ it.novelId }, { it.updatedAt }, read = { ids ->
@@ -960,10 +971,11 @@ class DesktopLibrary internal constructor(
                             it.getLong(1) to it.getLong(2)
                         }.toMap()
                     }) { latest ->
-                        for (row in latest) {
+                        writePositions(latest) { row ->
+                            checkActive()
                             val entry = ReadingPlace(row.novelId, "", row.charOffset, row.title.orEmpty(),
                                 row.percentage, row.coverUrl, row.seriesId, row.chapterOrder)
-                            writePosition(SavedPosition(entry, row.updatedAt))
+                            SavedPosition(entry, row.updatedAt)
                         }
                     }
                 },
@@ -975,6 +987,8 @@ class DesktopLibrary internal constructor(
                     }
                 },
             )
+            // 最后一批写入或偏好合并期间取消，也要在提交前回滚。
+            checkActive()
         }
         if (plan.positions.isNotEmpty()) readingVersion.value++
         if (plan.searches.isNotEmpty()) termsVersion.value++

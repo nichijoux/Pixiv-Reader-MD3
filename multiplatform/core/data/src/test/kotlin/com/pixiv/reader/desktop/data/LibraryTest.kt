@@ -1,6 +1,10 @@
 package com.pixiv.reader.desktop.data
 
+import com.google.gson.Gson
 import com.google.gson.JsonParser
+import com.pixiv.reader.core.common.model.BackupReadingProgressItem
+import com.pixiv.reader.core.common.model.LocalBackupDocument
+import com.pixiv.reader.core.common.model.encodeBackup
 import com.pixiv.reader.core.datastore.AccountFlag
 import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.novel.parser.TxtNovelParser
@@ -185,6 +189,27 @@ class LibraryTest {
             assertEquals(listOf("山"), db.recentSearches())
             assertEquals(listOf("cloud"), db.preferences.value.mutedTags)
             assertEquals(mapOf(77L to "Artist"), db.preferences.value.blockedNames)
+        }
+    }
+
+    @Test fun desktopBackupHasAlreadyAppliedTheFullPortableProjection() = runBlocking {
+        library().use { db ->
+            val image = "https://i.pximg.net/11.jpg"
+            val marked = "$image?token=private-query#private-fragment"
+            val source = work.copy(
+                cover = marked, creator = work.creator.copy(avatar = "$image#private-avatar"),
+                pageCount = 3, originals = listOf("file:///private-file", marked, "https://private-link.invalid/1"),
+            )
+            db.remember(source)
+            db.remember(source, later = true)
+            val raw = db.exportJson()
+            assertFalse(raw.contains("private-"))
+            val gson = Gson()
+            val document = gson.fromJson(raw, LocalBackupDocument::class.java)
+            assertEquals(image, document.browseHistory!!.single().coverUrl)
+            val payload = JsonParser.parseString(document.readLater!!.single().payloadJson).asJsonObject
+            assertEquals(listOf("", image, ""), payload["originalUrls"].asJsonArray.map { it.asString })
+            assertEquals(JsonParser.parseString(gson.encodeBackup(document)), JsonParser.parseString(raw))
         }
     }
 
@@ -404,6 +429,31 @@ class LibraryTest {
             assertEquals("LastWeek", db.savedSearches().last().filters?.durationBucket)
             assertEquals(0, db.position(83, "/isolated/test"))
             assertEquals(5, db.position(83, ""))
+        }
+    }
+
+    @Test fun restoringMoreThanOnePositionBatchKeepsNullsAndNewerLocalEdits() = runBlocking {
+        library().use { db ->
+            val cover = "https://i.pximg.net/cover.jpg"
+            val rows = (1L..901L).map { id ->
+                BackupReadingProgressItem(id, title = "小说$id", coverUrl = cover.takeIf { id % 2L == 1L },
+                    charOffset = id.toInt(), updatedAt = 5)
+            }
+            val positions = rows + rows.first().copy(charOffset = 17)
+            val json = Gson().encodeBackup(LocalBackupDocument(readingProgress = positions))
+            db.savePosition(2, "", 40, "local")
+            repeat(2) { db.importJson(json) }
+            assertEquals(17, db.position(1, ""))
+            assertEquals(40, db.position(2, ""))
+            assertEquals(cover, db.readingPlace(3, "")?.coverUrl)
+            assertNull(db.readingPlace(4, "")?.coverUrl)
+            assertEquals(901, db.position(901, ""))
+            val removed = requireNotNull(db.clearOnlinePositions())
+            assertEquals(901, removed.count)
+            db.savePosition(3, "", 22, "new")
+            removed.undo()
+            assertEquals(22, db.position(3, ""))
+            assertEquals(901, db.position(901, ""))
         }
     }
 
