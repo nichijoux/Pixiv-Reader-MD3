@@ -2,8 +2,6 @@ package com.pixiv.reader.shared
 
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
-import com.pixiv.reader.core.novel.model.assignCharRanges
-import com.pixiv.reader.core.novel.model.buildFullText
 
 interface BookSource {
     suspend fun read(id: Long, source: String, conversion: Int = 0): Book
@@ -19,5 +17,5 @@ fun combineChapters(chapters: List<Pair<String, NovelDocument>>): NovelDocument 
             addAll(document.blocks)
         }
     }
-    return NovelDocument(assignCharRanges(blocks), buildFullText(blocks))
+    return NovelDocument.fromBlocks(blocks)
 }

@@ -10,42 +10,38 @@ data class NovelDocument(
 ) {
     companion object {
         val EMPTY = NovelDocument(blocks = emptyList(), fullText = "")
-    }
-}
 
-fun assignCharRanges(raw: List<NovelBlock>): List<NovelBlock> {
-    var offset = 0
-    return raw.map { block ->
-        when (block) {
-            is NovelBlock.Paragraph -> {
-                val b = block.copy(startChar = offset, endChar = offset + block.text.length)
-                offset += block.text.length + 1
-                b
-            }
-            is NovelBlock.Heading -> {
-                val b = block.copy(startChar = offset, endChar = offset + block.text.length)
-                offset += block.text.length + 1
-                b
-            }
-            is NovelBlock.Quote -> {
-                val b = block.copy(startChar = offset, endChar = offset + block.text.length)
-                offset += block.text.length + 1
-                b
-            }
-            is NovelBlock.Image, is NovelBlock.Separator -> block
+        fun fromBlocks(blocks: Iterable<NovelBlock>): NovelDocument {
+            val text = StringBuilder()
+            val ranged = blocks.withRanges(text)
+            return NovelDocument(ranged, text.toString())
         }
     }
 }
+
+// 断点恢复已有原始全文，只重建区间。新文档在同一次遍历里拼接文本，空文本块也占一个换行。
+private fun Iterable<NovelBlock>.withRanges(fullText: StringBuilder?): List<NovelBlock> {
+    var offset = 0
+    return map { block ->
+        val text = block.text ?: return@map block
+        val start = offset
+        val end = start + text.length
+        if (start > 0) fullText?.append('\n')
+        fullText?.append(text)
+        offset = end + 1
+        when (block) {
+            is NovelBlock.Paragraph -> block.copy(startChar = start, endChar = end)
+            is NovelBlock.Heading -> block.copy(startChar = start, endChar = end)
+            is NovelBlock.Quote -> block.copy(startChar = start, endChar = end)
+            else -> block
+        }
+    }
+}
+
+fun assignCharRanges(raw: List<NovelBlock>): List<NovelBlock> = raw.withRanges(null)
 
 fun buildFullText(blocks: List<NovelBlock>): String =
-    blocks.asSequence().filter { it.isTextBlock }.joinToString("\n") { block ->
-        when (block) {
-            is NovelBlock.Paragraph -> block.text
-            is NovelBlock.Heading -> block.text
-            is NovelBlock.Quote -> block.text
-            else -> ""
-        }
-    }
+    blocks.asSequence().mapNotNull { it.text }.joinToString("\n")
 
 fun NovelDocument.percentageAt(charOffset: Int): Int {
     if (textLength <= 0) return 0

@@ -2,8 +2,6 @@ package com.pixiv.reader.core.novel.parser
 
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
-import com.pixiv.reader.core.novel.model.assignCharRanges
-import com.pixiv.reader.core.novel.model.buildFullText
 import java.io.File
 import java.util.concurrent.CancellationException
 import java.net.URLDecoder
@@ -82,9 +80,7 @@ object EpubNovelParser {
             }
         }
         if (blocks.isEmpty()) return null
-        val assigned = assignCharRanges(blocks)
-        val fullText = buildFullText(assigned)
-        return NovelDocument(blocks = assigned, fullText = fullText, textLength = fullText.length)
+        return NovelDocument.fromBlocks(blocks)
     }
 
     /** 根据 OPF 基准目录规范化 `../`、`.` 后查找章节字节（href 可能是 URL 编码）。 */

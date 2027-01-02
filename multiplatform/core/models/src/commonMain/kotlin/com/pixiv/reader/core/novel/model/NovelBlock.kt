@@ -6,24 +6,24 @@ package com.pixiv.reader.core.novel.model
 sealed class NovelBlock {
     abstract val startChar: Int
     abstract val endChar: Int
+    open val text: String? get() = null
 
-    /** text 已带全角缩进（两个全角空格） */
     data class Paragraph(
-        val text: String,
+        override val text: String,
         override val startChar: Int = 0,
         override val endChar: Int = 0,
     ) : NovelBlock()
 
     /** 标题（h1~h6） */
     data class Heading(
-        val text: String,
+        override val text: String,
         val level: Int = 2,
         override val startChar: Int = 0,
         override val endChar: Int = 0,
     ) : NovelBlock()
 
     data class Quote(
-        val text: String,
+        override val text: String,
         override val startChar: Int = 0,
         override val endChar: Int = 0,
     ) : NovelBlock()
@@ -41,6 +41,5 @@ sealed class NovelBlock {
         override val endChar: Int = 0,
     ) : NovelBlock()
 
-    val isTextBlock: Boolean
-        get() = this is Paragraph || this is Heading || this is Quote
+    val isTextBlock: Boolean get() = text != null
 }

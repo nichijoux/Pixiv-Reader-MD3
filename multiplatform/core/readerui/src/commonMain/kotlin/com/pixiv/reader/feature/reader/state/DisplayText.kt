@@ -10,9 +10,4 @@ fun NovelBlock.originalOffset(displayOffset: Int, displayLength: Int): Int {
     return startChar + (displayOffset.toLong() * length / displayLength).toInt()
 }
 
-fun NovelBlock.displayText(): String = when (this) {
-    is NovelBlock.Paragraph -> text
-    is NovelBlock.Quote -> text
-    is NovelBlock.Heading -> text
-    else -> error("Expected text block")
-}
+fun NovelBlock.displayText(): String = text ?: error("Expected text block")

@@ -2,6 +2,8 @@ package com.pixiv.reader.core.novel.parser
 
 import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
+import com.pixiv.reader.core.novel.model.assignCharRanges
+import com.pixiv.reader.core.novel.model.buildFullText
 import com.pixiv.reader.core.novel.model.percentageAt
 import java.io.File
 import java.util.zip.ZipEntry
@@ -13,6 +15,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NovelParserTest {
+    @Test
+    fun emptyTextBlocksStillSeparateVisibleTextAndNonTextBlocksHaveNoOffset() {
+        val raw = listOf(
+            NovelBlock.Image("a"), NovelBlock.Paragraph(""), NovelBlock.Heading("𠮷", 1),
+            NovelBlock.Separator(), NovelBlock.Quote("尾"), NovelBlock.Paragraph(""),
+        )
+        val doc = NovelDocument.fromBlocks(raw)
+        assertEquals("\n𠮷\n尾\n", doc.fullText)
+        assertEquals(listOf(0, 0, 1, 0, 4, 6), doc.blocks.map { it.startChar })
+        assertEquals(listOf(0, 0, 3, 0, 5, 6), doc.blocks.map { it.endChar })
+        assertEquals(assignCharRanges(raw), doc.blocks)
+        assertEquals(buildFullText(raw), doc.fullText)
+        assertEquals(NovelDocument.EMPTY, NovelDocument.fromBlocks(emptyList()))
+        assertEquals("   保留缩进\n结束", TxtNovelParser.parse("   保留缩进 \r\n \n结束  \n").fullText)
+    }
+
     @Test
     fun externalMarkdownKeepsOnlyCaptionsAndRebuildsTextOffsets() {
         val sample = """
@@ -39,6 +57,19 @@ class NovelParserTest {
         assertTrue(doc.fullText.contains("Hello"))
         assertEquals("cover", doc.blocks.filterIsInstance<NovelBlock.Image>().single().url)
         assertEquals("Hi", NovelParser.parse("""<script>{"novel":{"text":"Hi","description":"This is longer than the story."}}</script>""").fullText.trim())
+    }
+
+    @Test
+    fun longParagraphNeverSplitsACodePointAndPrefersPunctuation() {
+        val prefix = "文".repeat(NovelParser.MAX_PARAGRAPH_CHARS - 1)
+        val end = "𠮷" + "章".repeat(2000) + "。"
+        val input = prefix + end + "😊".repeat(501)
+        val doc = NovelParser.parse("<div class='novel-content'><p>$input</p></div>")
+        assertEquals(listOf(prefix, end, "😊".repeat(501)), doc.blocks.map { (it as NovelBlock.Paragraph).text })
+        assertEquals(input, doc.fullText.replace("\n", ""))
+        for (block in doc.blocks) {
+            assertEquals((block as NovelBlock.Paragraph).text, doc.fullText.substring(block.startChar, block.endChar))
+        }
     }
 
     @Test
@@ -91,6 +122,58 @@ class NovelParserTest {
 
         val paragraphWithBr = doc.blocks[1] as NovelBlock.Paragraph
         assertTrue(paragraphWithBr.text.contains("里面有软换行"))
+    }
+
+    @Test
+    fun directParagraphsKeepInlineImagesFigureCaptionsAndDecodedText() {
+        val doc = NovelParser.parse("""
+            <div class="novel-content">
+              <p>前文 &amp; <b>粗体</b><br>换行<script>hidden</script></p>
+              <p><img src="inline.jpg"></p>
+              <figure><img src="a.jpg"><img src="b.jpg"><figcaption>标题</figcaption></figure>
+              <p>后文</p>
+            </div>
+        """.trimIndent())
+        assertEquals("前文 & 粗体 换行\n后文", doc.fullText)
+        val images = doc.blocks.filterIsInstance<NovelBlock.Image>()
+        assertEquals(listOf("inline.jpg", "a.jpg", "b.jpg"), images.map { it.url })
+        assertEquals("标题", images[1].caption)
+    }
+
+    @Test fun plainTextOnBothSidesOfImagesAndSeparatorsIsNeverDropped() {
+        val html = """<article>前文&amp;<b>示例<img src="a.jpg" alt="图一">中</b><hr>后<br>文[uploadedimage:b.png]</article>"""
+        val doc = NovelParser.parse(html, mapOf("b.png" to "b.jpg"))
+        assertEquals("前文&示例\n中\n后 文", doc.fullText)
+        assertEquals(listOf(
+            NovelBlock.Paragraph("前文&示例", 0, 5), NovelBlock.Image("a.jpg", "图一"),
+            NovelBlock.Paragraph("中", 6, 7), NovelBlock.Separator(),
+            NovelBlock.Paragraph("后 文", 8, 11), NovelBlock.Image("b.jpg"),
+        ), doc.blocks)
+        assertEquals("甲乙", NovelParser.parse("<article>甲<img>乙</article>").fullText)
+    }
+
+    @Test fun unfinishedImageAndHtmlTagsRemainReadableAlongsideClosedOnes() {
+        val suffix = "文[uploadedimage:未完<abc".repeat(100)
+        val script = """<script>{"text":"<b>题</b><br>[pixivimage:3]$suffix"}</script>"""
+        val doc = NovelParser.parse(script)
+        assertEquals("题\n$suffix", doc.fullText)
+        assertEquals(NovelBlock.Image("pixivimage:3"), doc.blocks[1])
+        assertEquals(suffix, NovelParser.parse("""<script>{"text":"$suffix"}</script>""").fullText)
+    }
+
+    @Test
+    fun inlineImagesSplitTextInReadingOrderEvenInNestedParagraphs() {
+        val paragraph = """<p>甲<b>乙<img src="a.jpg" alt="图一"></b>丙<img src="b.jpg">丁[pixivimage:7]尾</p>"""
+        for (content in listOf(paragraph, "<section>$paragraph</section>")) {
+            val doc = NovelParser.parse("<article>$content</article>")
+            assertEquals("甲乙\n丙\n丁\n尾", doc.fullText)
+            assertEquals(listOf(
+                NovelBlock.Paragraph("甲乙", 0, 2), NovelBlock.Image("a.jpg", "图一"),
+                NovelBlock.Paragraph("丙", 3, 4), NovelBlock.Image("b.jpg"),
+                NovelBlock.Paragraph("丁", 5, 6), NovelBlock.Image("pixivimage:7"),
+                NovelBlock.Paragraph("尾", 7, 8),
+            ), doc.blocks)
+        }
     }
 
     @Test

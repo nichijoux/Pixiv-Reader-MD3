@@ -1,6 +1,5 @@
 package com.pixiv.reader.core.novel.export
 
-import com.pixiv.reader.core.novel.model.NovelBlock
 import com.pixiv.reader.core.novel.model.NovelDocument
 
 // null 范围表示整本。明确的空选区、失效 ID 和缺章都不能退化为整本或残缺交集。
@@ -32,12 +31,7 @@ fun NovelDocument.isCompleteChapter(): Boolean {
     var offset = 0
     var first = true
     for (block in blocks) {
-        val text = when (block) {
-            is NovelBlock.Paragraph -> block.text
-            is NovelBlock.Heading -> block.text
-            is NovelBlock.Quote -> block.text
-            else -> continue
-        }
+        val text = block.text ?: continue
         if (!first && fullText.getOrNull(offset++) != '\n') return false
         if (!fullText.regionMatches(offset, text, 0, text.length)) return false
         offset += text.length
