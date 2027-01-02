@@ -7,11 +7,11 @@ import com.pixiv.reader.feature.user.data.AndroidStorage
 import com.pixiv.reader.shared.design.androidResourceId
 import com.pixiv.reader.core.common.MessageType
 import com.pixiv.reader.core.network.model.PIXIV_MESSAGES_URL
+import com.pixiv.reader.core.network.monitor.NetworkMonitor
 import com.pixiv.reader.core.common.UiMessage
 import com.pixiv.reader.core.datastore.UserPreferences
 import com.pixiv.reader.core.network.fanbox.FanboxRepository
 import com.pixiv.reader.core.network.session.NetworkForm
-import com.pixiv.reader.core.network.session.NetworkSettings
 import com.pixiv.reader.core.interaction.LocalActions
 import com.pixiv.reader.core.network.session.PixivRepository
 import com.pixiv.reader.core.network.session.SessionRepository
@@ -45,6 +45,7 @@ class MeViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val sessionRepository: SessionRepository,
     private val repository: PixivRepository,
+    networkMonitor: NetworkMonitor,
     private val userPreferences: UserPreferences,
     private val updateChecker: AppUpdateChecker,
     private val updateDownloader: AppUpdateDownloader,
@@ -62,8 +63,10 @@ class MeViewModel @Inject constructor(
     fun switchAccount(uid: Long) = sessionRepository.switchAccount(uid)
 
     internal val drafts = SettingsDrafts()
-    val networkSettings get() = repository.settings.form()
-    fun saveNetwork(form: NetworkForm) = repository.applyNetwork(NetworkSettings(form))
+    val networkSettings = repository.networkSettings
+    val networkId = networkMonitor.networkId
+    suspend fun probeNetwork(form: NetworkForm) = repository.probeNetwork(form)
+    suspend fun saveNetwork(form: NetworkForm) = repository.saveNetwork(form)
     val translations = textTranslator.client
     val editor = SettingsEditor(libraryEdits.launch) { changes ->
         userPreferences.saveSettings(changes)

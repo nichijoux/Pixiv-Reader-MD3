@@ -2,6 +2,13 @@ package com.pixiv.api.auth
 
 import ceui.pixiv.login.PixivOAuthClient
 import ceui.pixiv.login.PixivOAuthConfig
+import com.pixiv.api.model.AccountResponse
+import com.pixiv.api.network.PixivClient
+import com.pixiv.api.network.PixivNetwork
+import java.io.IOException
+import java.net.Proxy
+import okhttp3.Dns
+import okio.Buffer
 import kotlinx.coroutines.runBlocking
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -17,6 +24,39 @@ import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
 
 class DesktopOAuthTest {
+    @Test fun oauthUsesConfiguredProxyAndNeverReplaysSubmittedForms() = runBlocking {
+        val session = SimpleSessionManager(object : SessionStore {
+            override fun loadAccount(): AccountResponse? = null
+            override fun saveAccount(account: AccountResponse) = Unit
+            override fun getCookie() = ""
+            override fun clear() = Unit
+        })
+        val proxy = PixivNetwork.proxy(Proxy.Type.HTTP, "localhost", 8080)
+        val config = PixivNetwork(proxy = proxy)
+        val submitted = ConcurrentLinkedQueue<String>()
+        val clients = PixivClient.assemble(session, config, false, {}) { builder ->
+            val settings = builder.build()
+            assertSame(proxy, settings.proxy)
+            assertSame(Dns.SYSTEM, settings.dns)
+            assertFalse(settings.retryOnConnectionFailure)
+            DesktopOAuth.createClient(builder.addInterceptor { chain ->
+                val request = chain.request()
+                val body = requireNotNull(request.body)
+                val grant = Buffer().also { body.writeTo(it) }.readUtf8()
+                    .substringAfter("grant_type=").substringBefore('&')
+                submitted += "${request.url.host}/$grant/${body.isOneShot()}"
+                throw IOException("Disconnected after upload")
+            }, PixivOAuthConfig.PIXIV_ANDROID.copy(clientId = "test-id", clientSecret = "test-key"))
+        }
+        clients.use {
+            val login = DesktopOAuth(it.oauthClient)
+            assertTrue(runCatching { login.complete("test-code", "test-verifier") }.isFailure)
+            assertTrue(runCatching { login.refresh("test-refresh") }.isFailure)
+            assertEquals(listOf("oauth.secure.pixiv.net/authorization_code/true",
+                "oauth.secure.pixiv.net/refresh_token/true"), submitted.toList())
+        }
+    }
+
     @Test fun refusesCodeAccompaniedByDenial() {
         assertNull(OAuthCallback.parse("pixiv://account/login?code=fixture&error=access_denied")?.code)
     }

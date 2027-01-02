@@ -1,5 +1,6 @@
 package com.pixiv.reader.core.network.session
 
+import android.graphics.BitmapFactory
 import com.pixiv.reader.core.network.feed.PixivCatalog
 import com.pixiv.reader.core.network.feed.UserEntry
 import com.pixiv.reader.core.common.media.ImageRequests
@@ -15,6 +16,10 @@ import com.pixiv.reader.core.network.translate.TextTranslator
 import com.tencent.mmkv.MMKV
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import com.pixiv.reader.core.network.fanbox.FANBOX_SESSION_KEY
 import com.pixiv.reader.core.network.fanbox.FanboxHeaderInterceptor
@@ -32,6 +37,8 @@ class PixivRepository @Inject constructor(
     private val sessionEvents: SessionEvents,
     private val mmkv: MMKV,
 ) {
+    suspend fun probeNetwork(form: NetworkForm) = NetworkSettings(form).probeTargets(::decodeProbeImage)
+
     private val settingsKey = "pixiv_network_v1"
     private val gson = Gson()
     private val sites = SiteSessions()
@@ -51,11 +58,12 @@ class PixivRepository @Inject constructor(
         }
     }
 
-    @Volatile
-    var settings = runCatching {
-        gson.fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)?.normalized()?.also { it.build() }
-    }.getOrNull() ?: NetworkSettings()
-        private set
+    private val savedSettings = MutableStateFlow(runCatching {
+        gson.fromJson(mmkv.decodeString(settingsKey), NetworkSettings::class.java)
+            ?.normalized()?.also { it.build() }
+    }.getOrNull() ?: NetworkSettings())
+    val networkSettings = savedSettings.asStateFlow()
+    val settings get() = savedSettings.value
 
     private var translator: TextTranslator? = null
     internal val connections = SessionConnections(session, this, settings.build(), ::connect) { active, change ->
@@ -102,14 +110,18 @@ class PixivRepository @Inject constructor(
 
     internal fun accountChanged() = connections.accountChanged()
 
+    suspend fun saveNetwork(form: NetworkForm) = withContext(Dispatchers.IO) {
+        applyNetwork(NetworkSettings(form))
+    }
+
     @Synchronized
-    fun applyNetwork(value: NetworkSettings) {
+    internal fun applyNetwork(value: NetworkSettings) {
         val normalized = value.normalized()
         if (normalized == settings) return
         connections.configure(normalized.build()) {
             check(mmkv.encode(settingsKey, gson.toJson(normalized)))
-            settings = normalized
         }
+        savedSettings.value = normalized
     }
 
     val request get() = active.requests
@@ -146,4 +158,13 @@ class PixivRepository @Inject constructor(
         sites.observe(site, session.snapshot().generation, credential)
 
     fun webSessionGuard() = web.guard()
+}
+
+private fun decodeProbeImage(bytes: ByteArray): Boolean {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth !in 1..1024 || bounds.outHeight !in 1..1024) return false
+    val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+    image.recycle()
+    return true
 }

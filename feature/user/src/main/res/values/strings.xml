@@ -458,7 +458,7 @@
     <string name="network_image_host_placeholder">留空使用官方 i.pximg.net</string>
     <string name="network_mirror_hint">只填域名，不含 https://；请用可信镜像</string>
     <string name="network_test_section">连接测试</string>
-    <string name="network_test_desc">按当前草稿检测，保存前即可测试</string>
+    <string name="network_test_desc">按当前设置读取公开作品和小图，登录仅测连通性</string>
     <string name="network_test">测试连接</string>
     <string name="network_testing">测试中…</string>
     <string name="network_api">Pixiv 接口</string>
@@ -466,6 +466,10 @@
     <string name="network_image">图片服务器</string>
     <string name="network_probe_idle">待测试</string>
     <string name="network_probe_ok">正常 · %1$d ms</string>
+    <string name="network_probe_invalid">内容无效</string>
+    <string name="network_probe_replied">已响应 · %1$d ms</string>
+    <string name="network_probe_mirror">镜像</string>
+    <string name="network_probe_unknown">协议未知</string>
     <string name="network_probe_rejected">被拒绝 (403) · %1$d ms</string>
     <string name="network_err_timeout">连接超时</string>
     <string name="network_err_reset">连接被重置</string>
@@ -473,7 +477,7 @@
     <string name="network_err_dns">无法解析域名</string>
     <string name="network_err_tls">TLS 握手失败</string>
     <string name="network_err_generic">连接失败</string>
-    <string name="network_advice_all_ok">三项均已连通，点击保存生效</string>
+    <string name="network_advice_all_ok">作品和图片验证通过，登录服务有响应。网络测试无法判断是否经过 VPN。</string>
     <string name="network_advice_rejected">接口返回 403，建议开启 VPN 或改用代理</string>
     <string name="network_advice_proxy_refused">代理连接被拒，请检查代理软件与端口</string>
     <string name="network_advice_reset">连接被拦截重置，建议开启 VPN 或改用代理</string>
@@ -482,6 +486,7 @@
     <string name="network_save">保存并应用</string>
     <string name="network_unsaved_hint">有未保存的更改</string>
     <string name="network_saved">已保存并立即生效</string>
+    <string name="network_save_failed">网络设置保存失败，请重试</string>
     <string name="network_reset_done">已恢复默认，点击保存生效</string>
     <string name="network_invalid">配置有误，请检查主机、端口或镜像域名</string>
     <string name="network_reset">恢复默认设置</string>

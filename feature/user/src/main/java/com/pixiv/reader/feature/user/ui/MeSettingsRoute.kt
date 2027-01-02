@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -17,7 +18,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pixiv.reader.core.common.security.DeviceAuthSupport
 import com.pixiv.reader.core.datastore.PreferencesBackupSnapshot as SettingsChange
 import com.pixiv.reader.core.ui.component.rememberApplicationIcon
-import com.pixiv.reader.core.network.session.NetworkSettings
 import com.pixiv.reader.core.ui.component.feedback.NotificationHost
 import com.pixiv.reader.core.ui.component.feedback.NotificationType
 import com.pixiv.reader.core.ui.component.feedback.UiMessageEffect
@@ -44,6 +44,7 @@ fun MeSettingsRoute(
     val editor = viewModel.editor
     val updateRelease by viewModel.updateDialog.collectAsStateWithLifecycle()
     val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val networkSettings by viewModel.networkSettings.collectAsStateWithLifecycle()
     val translationSettings by viewModel.translations.settings.collectAsStateWithLifecycle()
 
     val notificationHostState = rememberNotificationHostState()
@@ -65,9 +66,13 @@ fun MeSettingsRoute(
         pages = pages,
         editor = editor,
         drafts = viewModel.drafts,
-        network = viewModel.networkSettings,
-        saveNetwork = { viewModel.saveNetwork(it) },
-        probe = { NetworkSettings(it).probeTargets() },
+        network = networkSettings.form(),
+        saveNetwork = viewModel::saveNetwork,
+        probe = viewModel::probeNetwork,
+        networkPanel = { _, form ->
+            val networkId by viewModel.networkId.collectAsStateWithLifecycle()
+            key(networkId) { form() }
+        },
         translations = viewModel.translations,
         translationSettings = translationSettings,
         onBack = onBack,

@@ -1,8 +1,11 @@
 package com.pixiv.reader.feature.user.state
 
+import com.pixiv.reader.core.network.session.InvalidNetworkForm
 import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.network.translate.LlmPreset
 import com.pixiv.reader.core.network.translate.TranslationSettings
+import com.pixiv.reader.feature.user.ui.networkFailure
+import com.pixiv.reader.shared.resources.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,6 +15,31 @@ import kotlin.test.assertTrue
 class SettingsDraftsTest {
     private val network = NetworkForm("mirror.invalid")
     private val saved = TranslationSettings(llmPresets = listOf(LlmPreset("Demo", "https://example.invalid")))
+
+    @Test fun onlyInvalidInputPromptsForHostAndPort() {
+        assertEquals(Res.string.network_invalid, InvalidNetworkForm().networkFailure(Res.string.network_err_generic).messageRes)
+        assertEquals(Res.string.network_err_generic,
+            IllegalArgumentException().networkFailure(Res.string.network_err_generic).messageRes)
+        assertEquals(Res.string.network_save_failed,
+            IllegalStateException().networkFailure(Res.string.network_save_failed).messageRes)
+    }
+
+    @Test fun savedProxySurvivesDraftCleanupAndANewerEditWins() {
+        val state = SettingsDrafts()
+        val proxy = NetworkForm(proxyMode = "http", proxyHost = "localhost", proxyPort = "8080")
+        state.editNetwork(proxy, NetworkForm())
+        state.networkSaved(proxy)
+        assertNull(state.network)
+        assertFalse(state.hasChanges(proxy, saved))
+        state.editNetwork(network, proxy)
+        state.networkSaved(proxy)
+        assertEquals(network, state.network)
+        assertTrue(state.hasChanges(proxy, saved))
+        state.editNetwork(NetworkForm(), saved = null)
+        state.networkSaved(proxy)
+        assertEquals(NetworkForm(), state.network)
+        assertTrue(state.hasChanges(proxy, saved))
+    }
 
     @Test fun disabledProxyAndSavedPresetsDoNotPromptButInputIsPreserved() {
         val state = SettingsDrafts()

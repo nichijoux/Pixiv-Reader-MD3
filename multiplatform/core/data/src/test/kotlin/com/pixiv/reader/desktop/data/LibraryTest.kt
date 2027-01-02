@@ -2,6 +2,7 @@ package com.pixiv.reader.desktop.data
 
 import com.google.gson.JsonParser
 import com.pixiv.reader.core.datastore.AccountFlag
+import com.pixiv.reader.core.network.session.NetworkForm
 import com.pixiv.reader.core.novel.parser.TxtNovelParser
 import com.pixiv.reader.feature.discover.state.SearchFilters
 import com.pixiv.reader.shared.*
@@ -714,6 +715,18 @@ class LibraryTest {
             assertTrue(search.get("searchedAt").asLong > 1L)
             assertFalse(db.exportJson().contains("attacker"))
         }
+    }
+
+    @Test fun systemNetworkMirrorFollowsTheDeviceAndCanBeCleared() = runBlocking {
+        val mirror = NetworkForm(imageHost = "mirror.example")
+        library(0).use { it.save(Preferences().withNetwork(mirror)) }
+        library(8).use {
+            val saved = it.preferences.value
+            assertEquals(mirror, saved.networkForm())
+            assertEquals("mirror.example", saved.mirror)
+            it.save(saved.withNetwork(NetworkForm()))
+        }
+        library(0).use { assertEquals(NetworkForm(), it.preferences.value.networkForm()) }
     }
 
     @Test fun loginNetworkIsSharedWithoutSharingPersonalSettings() = runBlocking {

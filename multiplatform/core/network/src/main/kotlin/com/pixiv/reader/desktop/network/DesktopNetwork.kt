@@ -1,6 +1,8 @@
 package com.pixiv.reader.desktop.network
 
 import com.pixiv.reader.core.network.translate.TextTranslator
+import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 import com.pixiv.reader.core.network.session.PixivWebSession
 import com.pixiv.reader.core.network.session.AccountLogin
 import com.pixiv.reader.core.network.download.PixivImages
@@ -218,9 +220,19 @@ class DesktopNetwork internal constructor(
 
         private fun configuration(preferences: Preferences) = settings(preferences).build()
 
-        suspend fun probe(preferences: Preferences) = settings(preferences).probeTargets()
+        suspend fun probe(preferences: Preferences) = settings(preferences).probeTargets(::decodeProbeImage)
 
         private fun settings(preferences: Preferences) = NetworkSettings(preferences.networkForm())
+    }
+}
+
+private fun decodeProbeImage(bytes: ByteArray) = MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
+    val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: return@use false
+    try {
+        reader.input = input
+        reader.getWidth(0) in 1..1024 && reader.getHeight(0) in 1..1024 && reader.read(0) != null
+    } finally {
+        reader.dispose()
     }
 }
 

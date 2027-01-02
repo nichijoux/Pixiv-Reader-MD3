@@ -20,10 +20,17 @@ data class NetworkProbeResult(
     val statusCode: Int? = null,
     val latencyMs: Long = 0L,
     val error: NetworkProbeError? = null,
+    val protocol: String? = null,
+    val contentValid: Boolean? = null,
 ) {
     val isReachable: Boolean get() = statusCode != null
     val isRejectedByServer: Boolean get() = statusCode == 403
+    val passed: Boolean get() = statusCode != null && statusCode < 500 && !isRejectedByServer &&
+        statusCode != 429 && error == null && contentValid != false
 }
+
+class InvalidNetworkForm(cause: IllegalArgumentException? = null) :
+    IllegalArgumentException("Invalid network settings", cause)
 
 data class NetworkForm(
     val imageHost: String = "",
@@ -34,12 +41,12 @@ data class NetworkForm(
     val usesExplicitProxy: Boolean get() = proxyMode == "http" || proxyMode == "socks"
 
     fun normalized(): NetworkForm {
-        require(usesExplicitProxy || proxyMode == "system")
+        if (!usesExplicitProxy && proxyMode != "system") throw InvalidNetworkForm()
         val image = imageHost.trim().lowercase()
         if (!usesExplicitProxy) return NetworkForm(imageHost = image)
         val host = proxyHost.trim().lowercase()
         val port = proxyPort.trim().toIntOrNull()
-        require(host.isNotEmpty() && port != null && port in 1..65535)
+        if (host.isEmpty() || port == null || port !in 1..65535) throw InvalidNetworkForm()
         return NetworkForm(image, proxyMode, host, port.toString())
     }
 
@@ -47,7 +54,7 @@ data class NetworkForm(
         if (this == other) return false
         return try {
             normalized() != other.normalized()
-        } catch (_: IllegalArgumentException) {
+        } catch (_: InvalidNetworkForm) {
             true
         }
     }

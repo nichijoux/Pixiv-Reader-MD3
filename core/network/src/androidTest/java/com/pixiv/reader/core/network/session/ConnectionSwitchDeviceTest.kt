@@ -8,7 +8,11 @@ import com.pixiv.reader.testing.ConnectionSamples
 import com.tencent.mmkv.MMKV
 import java.io.IOException
 import java.net.Proxy
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.util.UUID
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -22,6 +26,39 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ConnectionSwitchDeviceTest {
+    @Test fun savingSystemModePublishesTheMirrorAndRestoresItAfterReopening() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        MMKV.initialize(context)
+        val id = "network-settings-${UUID.randomUUID()}"
+        val storage = MMKV.mmkvWithID(id)
+        try {
+            fun reopen() = PixivRepository(
+                NetworkModule.provideSessionManager(NetworkModule.provideSessionStore(storage)),
+                MmkvVerifierStore(storage), SessionEvents(), storage,
+            )
+            val repository = reopen()
+            val expected = NetworkForm("mirror.example")
+            repository.saveNetwork(ConnectionSamples.http.form())
+            val update = async(start = CoroutineStart.UNDISPATCHED) {
+                repository.networkSettings.first { it.form() != ConnectionSamples.http.form() }
+            }
+            repository.saveNetwork(expected)
+            assertEquals(expected, withTimeout(5_000) { update.await() }.form())
+            val restored = reopen()
+            assertEquals(expected, restored.networkSettings.value.form())
+            assertThrows(IllegalArgumentException::class.java) {
+                repository.applyNetwork(NetworkSettings(expected.copy(imageHost = "https://invalid.example")))
+            }
+            assertEquals(expected, repository.networkSettings.value.form())
+            restored.saveNetwork(NetworkForm())
+            assertEquals(NetworkForm(), reopen().networkSettings.value.form())
+            repository.saveNetwork(NetworkForm())
+        } finally {
+            storage.close()
+            MMKV.removeStorage(id)
+        }
+    }
+
     @Test fun legacyTranslationFollowsItsOriginalOwnerAndOldSavesAreRejected() {
         MMKV.initialize(InstrumentationRegistry.getInstrumentation().targetContext)
         val id = "translation-test-${UUID.randomUUID()}"

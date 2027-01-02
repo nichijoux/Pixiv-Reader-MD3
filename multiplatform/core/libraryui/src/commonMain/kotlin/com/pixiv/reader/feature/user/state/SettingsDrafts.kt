@@ -14,7 +14,7 @@ class SettingsDrafts {
     var translation by mutableStateOf<TranslationSettings?>(null)
         private set
 
-    fun editNetwork(value: NetworkForm, saved: NetworkForm) {
+    fun editNetwork(value: NetworkForm, saved: NetworkForm?) {
         network = value.takeUnless { it == saved }
     }
 

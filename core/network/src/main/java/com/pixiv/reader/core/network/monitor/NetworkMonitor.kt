@@ -23,12 +23,15 @@ class NetworkMonitor @Inject constructor(
 
     private val _isUnmetered = MutableStateFlow(checkUnmeteredNow())
     val isUnmetered: StateFlow<Boolean> = _isUnmetered.asStateFlow()
+    private val _networkId = MutableStateFlow(runCatching { connectivityManager.activeNetwork?.networkHandle }.getOrNull())
+    val networkId = _networkId.asStateFlow()
 
     init {
         runCatching {
             connectivityManager.registerDefaultNetworkCallback(
                 object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
+                        _networkId.value = network.networkHandle
                         _isOnline.value = true
                         _isUnmetered.value = checkUnmeteredNow()
                     }
@@ -42,6 +45,7 @@ class NetworkMonitor @Inject constructor(
                     }
 
                     override fun onLost(network: Network) {
+                        _networkId.compareAndSet(network.networkHandle, null)
                         _isOnline.value = checkOnlineNow()
                         _isUnmetered.value = checkUnmeteredNow()
                     }

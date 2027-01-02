@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pixiv.reader.core.network.session.NetworkForm
+import com.pixiv.reader.core.network.session.InvalidNetworkForm
 import com.pixiv.reader.core.network.session.NetworkProbeError
 import com.pixiv.reader.core.network.session.NetworkProbeResult
 import com.pixiv.reader.core.network.session.NetworkProbeTarget
@@ -74,11 +76,16 @@ import kotlinx.coroutines.launch
 import com.pixiv.reader.shared.resources.*
 import com.pixiv.reader.shared.design.localizedString as stringResource
 
+internal fun Exception.networkFailure(fallback: UiStringId) = MeDraftFeedback(
+    if (this is InvalidNetworkForm) Res.string.network_invalid else fallback,
+    MeDraftFeedbackKind.ERROR,
+)
+
 @Composable
 fun MeNetworkLayout(
     initial: NetworkForm,
     draft: NetworkForm,
-    onDraftChange: (NetworkForm) -> Unit,
+    onDraftChange: (NetworkForm, NetworkForm?) -> Unit,
     save: suspend (NetworkForm) -> Unit,
     probe: suspend (NetworkForm) -> List<NetworkProbeResult>,
 ) {
@@ -86,6 +93,7 @@ fun MeNetworkLayout(
     var feedback by remember { mutableStateOf<MeDraftFeedback?>(null) }
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
+    val currentDraft by rememberUpdatedState(draft)
     var testing by remember { mutableStateOf<NetworkForm?>(null) }
     var probeResults by remember { mutableStateOf<List<NetworkProbeResult>?>(null) }
 
@@ -94,7 +102,8 @@ fun MeNetworkLayout(
 
     fun updateDraft(next: NetworkForm) {
         testing = null
-        onDraftChange(next)
+        // 写入期间改回旧选项也是一次新编辑，不能按旧配置清掉草稿。
+        onDraftChange(next, initial.takeUnless { saving })
         probeResults = null
         feedback = null
     }
@@ -108,10 +117,10 @@ fun MeNetworkLayout(
             if (testing === request) probeResults = results
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             if (testing !== request) return@LaunchedEffect
             haptic(PixivHaptics.HapticCue.REJECT)
-            feedback = MeDraftFeedback(Res.string.network_invalid, MeDraftFeedbackKind.ERROR)
+            feedback = e.networkFailure(Res.string.network_err_generic)
         } finally {
             if (testing === request) testing = null
         }
@@ -129,7 +138,7 @@ fun MeNetworkLayout(
                 accent = SettingAccentBlue,
                 title = stringResource(Res.string.network_mode_system_title),
                 subtitle = stringResource(Res.string.network_mode_system_desc),
-                selected = !draft.usesExplicitProxy,
+                selected = draft.proxyMode == "system",
                 onSelect = { updateDraft(draft.copy(proxyMode = "system")) },
             )
             ConnectionModeRow(
@@ -202,19 +211,22 @@ fun MeNetworkLayout(
             hasUnsavedChanges = hasUnsavedChanges && !saving,
             showReset = !isDefaultDraft,
             feedback = feedback,
-            onSave = {
+            onSave = saveDraft@{
+                if (saving) return@saveDraft
                 val requested = draft
+                saving = true
                 scope.launch {
-                    saving = true
                     try {
                         save(requested)
+                        if (currentDraft.changedFrom(requested)) return@launch
                         haptic(PixivHaptics.HapticCue.SUCCESS)
                         feedback = MeDraftFeedback(Res.string.network_saved, MeDraftFeedbackKind.SUCCESS)
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        if (currentDraft != requested) return@launch
                         haptic(PixivHaptics.HapticCue.REJECT)
-                        feedback = MeDraftFeedback(Res.string.network_invalid, MeDraftFeedbackKind.ERROR)
+                        feedback = e.networkFailure(Res.string.network_save_failed)
                     } finally {
                         saving = false
                     }
@@ -426,7 +438,7 @@ private fun ProbeTargetRow(
                 tint = warnColor,
                 modifier = Modifier.size(18.dp),
             )
-            result.isReachable -> Icon(
+            result.passed -> Icon(
                 imageVector = Icons.Filled.CheckCircle,
                 contentDescription = null,
                 tint = successColor,
@@ -457,13 +469,24 @@ private fun ProbeTargetRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (result != null && !testing) {
+                val route = buildList {
+                    if (hostHint != null) add(stringResource(Res.string.network_probe_mirror))
+                    add(result.protocol ?: stringResource(Res.string.network_probe_unknown))
+                    result.statusCode?.let { add("HTTP $it") }
+                }
+                Text(route.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = neutralColor)
+            }
         }
 
         val (statusText, statusColor) = when {
             testing -> stringResource(Res.string.network_testing) to neutralColor
             result == null -> stringResource(Res.string.network_probe_idle) to neutralColor
             result.isRejectedByServer -> stringResource(Res.string.network_probe_rejected, result.latencyMs) to warnColor
-            result.isReachable -> stringResource(Res.string.network_probe_ok, result.latencyMs) to successColor
+            result.passed && result.contentValid == null ->
+                stringResource(Res.string.network_probe_replied, result.latencyMs) to neutralColor
+            result.passed -> stringResource(Res.string.network_probe_ok, result.latencyMs) to successColor
+            result.contentValid == false -> stringResource(Res.string.network_probe_invalid) to errorColor
             else -> stringResource(probeErrorLabelRes(result.error)) to errorColor
         }
         Text(
@@ -480,12 +503,12 @@ private fun ProbeAdviceBox(
     draft: NetworkForm,
     results: List<NetworkProbeResult>,
 ) {
-    val allOk = results.all { it.isReachable && !it.isRejectedByServer }
+    val allOk = results.all { it.passed }
     val anyRejected = results.any { it.isRejectedByServer }
     val anyRefused = results.any { it.error == NetworkProbeError.CONNECTION_REFUSED }
     val anyReset = results.any { it.error == NetworkProbeError.CONNECTION_RESET }
-    val apiOk = results.any { it.target == NetworkProbeTarget.API && it.isReachable && !it.isRejectedByServer }
-    val imageFailed = results.any { it.target == NetworkProbeTarget.IMAGE && !it.isReachable }
+    val apiOk = results.any { it.target == NetworkProbeTarget.API && it.passed }
+    val imageFailed = results.any { it.target == NetworkProbeTarget.IMAGE && !it.passed }
 
     val (messageRes, toneColor) = when {
         allOk -> Res.string.network_advice_all_ok to MaterialTheme.extendedColors.success

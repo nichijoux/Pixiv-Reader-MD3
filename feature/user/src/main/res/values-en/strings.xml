@@ -441,7 +441,7 @@
     <string name="network_image_host_placeholder">Leave blank for official i.pximg.net</string>
     <string name="network_mirror_hint">Hostname only (no https://); use a trusted mirror</string>
     <string name="network_test_section">Connection test</string>
-    <string name="network_test_desc">Tests current draft before saving</string>
+    <string name="network_test_desc">Check public works and a small image using this draft. Sign-in is tested for reachability only.</string>
     <string name="network_test">Test</string>
     <string name="network_testing">Testing…</string>
     <string name="network_api">Pixiv API</string>
@@ -449,6 +449,10 @@
     <string name="network_image">Image server</string>
     <string name="network_probe_idle">Not tested</string>
     <string name="network_probe_ok">OK · %1$d ms</string>
+    <string name="network_probe_invalid">Invalid content</string>
+    <string name="network_probe_replied">Responded · %1$d ms</string>
+    <string name="network_probe_mirror">Mirror</string>
+    <string name="network_probe_unknown">Unknown protocol</string>
     <string name="network_probe_rejected">Rejected (403) · %1$d ms</string>
     <string name="network_err_timeout">Timed out</string>
     <string name="network_err_reset">Connection reset</string>
@@ -456,7 +460,7 @@
     <string name="network_err_dns">DNS failed</string>
     <string name="network_err_tls">TLS failed</string>
     <string name="network_err_generic">Failed</string>
-    <string name="network_advice_all_ok">All endpoints reachable; tap Save to apply</string>
+    <string name="network_advice_all_ok">Works and images were verified. The sign-in service responded. This test cannot detect a VPN.</string>
     <string name="network_advice_rejected">Server returned 403; try VPN or proxy</string>
     <string name="network_advice_proxy_refused">Proxy refused; check proxy app and port</string>
     <string name="network_advice_reset">Connection reset; try VPN or proxy</string>
@@ -465,6 +469,7 @@
     <string name="network_save">Save and apply</string>
     <string name="network_unsaved_hint">Unsaved changes</string>
     <string name="network_saved">Saved and applied</string>
+    <string name="network_save_failed">Could not save network settings. Try again.</string>
     <string name="network_reset_done">Reset to defaults; tap Save to apply</string>
     <string name="network_invalid">Invalid settings; check host, port or mirror</string>
     <string name="network_reset">Restore defaults</string>

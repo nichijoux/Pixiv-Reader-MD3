@@ -91,7 +91,7 @@ fun MeSettingsPage(
                 MeNetworkLayout(
                     initial = network,
                     draft = drafts.network ?: network,
-                    onDraftChange = { drafts.editNetwork(it, network) },
+                    onDraftChange = drafts::editNetwork,
                     save = { value ->
                         saveNetwork(value)
                         drafts.networkSaved(value)

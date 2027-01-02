@@ -441,7 +441,7 @@
     <string name="network_image_host_placeholder">留空使用官方 i.pximg.net</string>
     <string name="network_mirror_hint">只填網域，不含 https://；請用可信鏡像</string>
     <string name="network_test_section">連線測試</string>
-    <string name="network_test_desc">依目前草稿檢測，儲存前即可測試</string>
+    <string name="network_test_desc">依目前設定讀取公開作品和小圖，登入僅測試連線</string>
     <string name="network_test">測試連線</string>
     <string name="network_testing">測試中…</string>
     <string name="network_api">Pixiv 介面</string>
@@ -449,6 +449,10 @@
     <string name="network_image">圖片伺服器</string>
     <string name="network_probe_idle">待測試</string>
     <string name="network_probe_ok">正常 · %1$d ms</string>
+    <string name="network_probe_invalid">內容無效</string>
+    <string name="network_probe_replied">已回應 · %1$d ms</string>
+    <string name="network_probe_mirror">鏡像</string>
+    <string name="network_probe_unknown">通訊協定未知</string>
     <string name="network_probe_rejected">被拒絕 (403) · %1$d ms</string>
     <string name="network_err_timeout">連線逾時</string>
     <string name="network_err_reset">連線被重設</string>
@@ -456,7 +460,7 @@
     <string name="network_err_dns">無法解析網域</string>
     <string name="network_err_tls">TLS 交握失敗</string>
     <string name="network_err_generic">連線失敗</string>
-    <string name="network_advice_all_ok">三項皆已連通，點擊儲存生效</string>
+    <string name="network_advice_all_ok">作品和圖片驗證通過，登入服務有回應。網路測試無法判斷是否經過 VPN。</string>
     <string name="network_advice_rejected">介面回傳 403，建議開啟 VPN 或改用代理</string>
     <string name="network_advice_proxy_refused">代理連線被拒，請檢查代理軟體與連接埠</string>
     <string name="network_advice_reset">連線被攔截重設，建議開啟 VPN 或改用代理</string>
@@ -465,6 +469,7 @@
     <string name="network_save">儲存並套用</string>
     <string name="network_unsaved_hint">有未儲存的變更</string>
     <string name="network_saved">已儲存並立即生效</string>
+    <string name="network_save_failed">網路設定儲存失敗，請重試</string>
     <string name="network_reset_done">已恢復預設，點擊儲存生效</string>
     <string name="network_invalid">設定有誤，請檢查主機、連接埠或鏡像網域</string>
     <string name="network_reset">還原預設值</string>

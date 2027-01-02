@@ -419,7 +419,7 @@
     <string name="network_image_host_placeholder">空欄で公式の i.pximg.net を使用</string>
     <string name="network_mirror_hint">ドメインのみ入力し、https:// は不要です。信頼できるミラーを使用してください</string>
     <string name="network_test_section">接続テスト</string>
-    <string name="network_test_desc">現在の下書きで検出します。保存前にテストできます</string>
+    <string name="network_test_desc">現在の設定で公開作品と小さな画像を取得します。ログインは接続のみ確認します</string>
     <string name="network_test">接続テスト</string>
     <string name="network_testing">テスト中…</string>
     <string name="network_api">Pixiv API</string>
@@ -427,6 +427,10 @@
     <string name="network_image">画像サーバー</string>
     <string name="network_probe_idle">テスト待ち</string>
     <string name="network_probe_ok">正常 · %1$d ms</string>
+    <string name="network_probe_invalid">内容が無効</string>
+    <string name="network_probe_replied">応答あり · %1$d ms</string>
+    <string name="network_probe_mirror">ミラー</string>
+    <string name="network_probe_unknown">プロトコル不明</string>
     <string name="network_probe_rejected">拒否されました (403) · %1$d ms</string>
     <string name="network_err_timeout">接続がタイムアウトしました</string>
     <string name="network_err_reset">接続がリセットされました</string>
@@ -434,7 +438,7 @@
     <string name="network_err_dns">ドメインを解決できません</string>
     <string name="network_err_tls">TLS ハンドシェイクに失敗しました</string>
     <string name="network_err_generic">接続に失敗しました</string>
-    <string name="network_advice_all_ok">3項目すべて接続済みです。保存をタップすると反映されます</string>
+    <string name="network_advice_all_ok">作品と画像を確認でき、ログインサービスから応答がありました。VPN の経由は判定できません。</string>
     <string name="network_advice_rejected">API が 403 を返しました。VPN を有効にするかプロキシを使用してください</string>
     <string name="network_advice_proxy_refused">プロキシ接続が拒否されました。プロキシソフトとポートを確認してください</string>
     <string name="network_advice_reset">接続が遮断されリセットされました。VPN を有効にするかプロキシを使用してください</string>
@@ -443,6 +447,7 @@
     <string name="network_save">保存して適用</string>
     <string name="network_unsaved_hint">未保存の変更があります</string>
     <string name="network_saved">保存しました。すぐに反映されます</string>
+    <string name="network_save_failed">ネットワーク設定を保存できませんでした。もう一度お試しください</string>
     <string name="network_reset_done">デフォルトに戻しました。保存をタップすると反映されます</string>
     <string name="network_invalid">設定に誤りがあります。ホスト、ポート、またはミラードメインを確認してください</string>
     <string name="network_reset">デフォルト設定に戻す</string>

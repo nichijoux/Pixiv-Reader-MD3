@@ -374,6 +374,10 @@ class WindowFlowTest {
             }
             // 用各卡片的计数格式化次数检测无关重组，不依赖机器速度。
             val platform = object : PlatformActions by host.actions {
+                override suspend fun probe(prefs: Preferences): Nothing {
+                    assertEquals("mirror.example", prefs.mirror)
+                    error("Offline transport unavailable")
+                }
                 override fun resolveLink(text: String) = if (text == "pixiv://fixture") Destination.Listing(Query(feed)) else null
                 override fun count(value: Int): String {
                     formatted += value
@@ -400,6 +404,40 @@ class WindowFlowTest {
             network.connection.value.close()
             Locale.setDefault(initial)
         }
+    }
+
+    @Test fun networkMirrorSurvivesSaveAndProbeFailure() = withDetailPane(Feed.HOME) { db, _ ->
+        preview(frames = 16)
+        click("我的")
+        preview(frames = 18)
+        click("网络")
+        preview()
+        assertVisible("默认网络（推荐）")
+        assertVisible("手动代理")
+        fill("mirror.example")
+        preview()
+        click("保存并应用")
+        preview(frames = 18)
+        assertEquals("mirror.example", db.preferences.value.mirror)
+        assertEquals("system", db.preferences.value.networkForm().proxyMode)
+        assertVisible("已保存并立即生效")
+        assertVisible("恢复默认设置")
+        click("账号与内容")
+        preview()
+        assertVisible("我的收藏")
+        click("网络")
+        preview(frames = 16)
+        assertVisible("恢复默认设置")
+        click("测试连接")
+        preview()
+        assertVisible("连接失败")
+        assertFalse(hasText("配置有误，请检查主机、端口或镜像域名"))
+        click("恢复默认设置")
+        preview()
+        click("保存并应用")
+        preview(frames = 18)
+        assertEquals("", db.preferences.value.mirror)
+        assertFalse(hasText("恢复默认设置"))
     }
 
     @Test fun settingsCategoryHighlightStaysBetweenItsRestingColors() = withDetailPane(Feed.HOME) { db, _ ->
