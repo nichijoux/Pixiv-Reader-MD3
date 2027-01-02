@@ -8,6 +8,29 @@ import org.junit.Test
 
 /** MarkdownNovelParser：标题/引用/分隔线/段落解析与字符区间。 */
 class MarkdownNovelParserTest {
+    @Test fun onlyCompleteMarkersAtColumnZeroChangeTheBlockType() {
+        val lines = listOf(" # 普通", "####### 七", "> ", " > 引用", "--", "-*-", "**x", "__x", " ![图](data:image/png,a)",
+            "正文![图](data:image/png,a)", "![未结束](data:image/png,a")
+        val document = MarkdownNovelParser.parse(lines.joinToString("\r\n") + "\r######\t六\r>引用\n*** \n___\n---")
+        assertEquals(lines.map { it.trim() }, document.blocks.take(lines.size).map { (it as NovelBlock.Paragraph).text })
+        assertEquals(6, (document.blocks[lines.size] as NovelBlock.Heading).level)
+        assertEquals("引用", (document.blocks[lines.size + 1] as NovelBlock.Quote).text)
+        assertEquals(3, document.blocks.count { it is NovelBlock.Separator })
+        assertEquals(lines.joinToString("\n") { it.trim() } + "\n六\n引用", document.fullText)
+    }
+
+    @Test fun pickedMarkdownKeepsOnlyCaptionsAndNeverPassesUrlsToImages() {
+        val text = "甲\r![图](data:image/jpeg;base64,AA==)  \n![](file:///tmp/x)\r\n![乙](https://example.invalid/y)\n𠀀"
+        val picked = MarkdownNovelParser.parse(text, imagesAsText = true)
+        assertEquals("甲\n图\n乙\n𠀀", picked.fullText)
+        assertTrue(picked.blocks.all { it is NovelBlock.Paragraph })
+        assertEquals(6, picked.blocks.last().startChar)
+        assertEquals(8, picked.blocks.last().endChar)
+        val saved = MarkdownNovelParser.parse(text)
+        assertEquals("data:image/jpeg;base64,AA==", saved.blocks.filterIsInstance<NovelBlock.Image>().single().url)
+        assertEquals("甲\n![](file:///tmp/x)\n![乙](https://example.invalid/y)\n𠀀", saved.fullText)
+    }
+
     @Test
     fun inlineDataNeverReachesParagraphLayout() {
         val data = "data:image/jpeg;base64," + "A".repeat(100000)

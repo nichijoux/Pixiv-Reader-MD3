@@ -3,6 +3,7 @@ package com.pixiv.reader.feature.reader.data
 import com.pixiv.reader.core.novel.parser.documentFormat
 import com.pixiv.reader.core.novel.parser.copyDocumentTo
 import com.pixiv.reader.core.novel.parser.decodeDocumentText
+import com.pixiv.reader.core.novel.parser.readSelectedDocument
 import com.pixiv.reader.core.database.entity.ExportFormat
 import com.pixiv.reader.testing.DocumentSamples
 import java.io.ByteArrayOutputStream
@@ -38,6 +39,35 @@ class OpenDocumentTest {
         assertEquals(text, decodeDocumentText(("\uFEFF" + text).encodeToByteArray()))
         assertEquals(text, decodeDocumentText(text.toByteArray(Charset.forName("GB18030"))))
         assertThrows(CharacterCodingException::class.java) { decodeDocumentText(byteArrayOf(0x81.toByte())) }
+    }
+
+    @Test fun markdownBudgetCountsCrLfOnceAndAlsoLimitsStandaloneCr() {
+        fun open(text: String, limit: Int, format: ExportFormat = ExportFormat.MARKDOWN) = readSelectedDocument(
+            format, 8L * 1024 * 1024, {}, { text.byteInputStream() }, { error("意外的 EPUB") }, maxLines = limit,
+        )?.fullText
+        for (ending in listOf("\n", "\r\n", "\r")) {
+            assertEquals("甲\n乙", open("甲${ending}乙", 1))
+            assertThrows(IllegalArgumentException::class.java) { open("甲${ending}乙$ending", 1) }
+        }
+        val mixed = "甲\r乙\r\n丙\n丁\r"
+        assertEquals("甲\n乙\n丙\n丁", open(mixed, 4))
+        assertThrows(IllegalArgumentException::class.java) { open(mixed, 3) }
+        assertThrows(IllegalArgumentException::class.java) { open("a\r".repeat(150_001) + "z", 150_000) }
+        assertEquals("甲\r乙", open("甲\r乙", 0, ExportFormat.TXT))
+    }
+
+    @Test fun onlyChangedMarkdownTextIsolatedFromDownloadedPositions() {
+        fun adjusted(input: String): Boolean {
+            var changed = false
+            readSelectedDocument(ExportFormat.MARKDOWN, 4096, {}, { input.byteInputStream() },
+                { error("意外的 EPUB") }, maxLines = 5, onAdjusted = { changed = true })
+            return changed
+        }
+        assertEquals(false, adjusted("甲\r![](data:image/jpeg;base64,AA==)\r乙"))
+        assertEquals(false, adjusted("甲![图](https://example.invalid/a)"))
+        assertEquals(true, adjusted("甲\r![图](data:image/jpeg;base64,AA==)\r乙"))
+        assertEquals(true, adjusted("甲\n![](file:///hidden)\n乙"))
+        assertEquals(true, adjusted("\uFEFF甲"))
     }
 
     @Test fun formatPrefersKnownExtensionsAndRejectsOtherDocuments() {

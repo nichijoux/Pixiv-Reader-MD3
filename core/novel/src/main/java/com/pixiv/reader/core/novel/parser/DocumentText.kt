@@ -18,7 +18,7 @@ fun decodeDocumentText(raw: ByteArray, onAdjusted: () -> Unit = {}): String {
     return text.removePrefix("\uFEFF")
 }
 
-// 手选 Markdown 把图片地址当普通文字。下载文件按原始内容定位，坐标发生变化时由宿主隔离进度。
+// 手选 Markdown 只显示图注。宿主在转码、去除 BOM 或正文位置改变时隔离进度。
 fun parseDocumentText(
     raw: ByteArray,
     markdown: Boolean,
@@ -27,14 +27,25 @@ fun parseDocumentText(
     onAdjusted: (() -> Unit)? = null,
 ): NovelDocument {
     var changed = false
-    val text = decodeDocumentText(raw) { changed = true }
-    if (maxLines != null) require('\u0000' !in text && text.count { it == '\n' } <= maxLines)
-    checkActive()
-    val document = if (markdown) MarkdownNovelParser.parse(text, imagesAsText = true) else TxtNovelParser.parse(text)
-    if (onAdjusted != null && (changed || (markdown && "![" in text &&
-            document.fullText != MarkdownNovelParser.parse(text).fullText))) {
-        onAdjusted()
+    val markChanged = { changed = true }
+    val text = decodeDocumentText(raw, markChanged)
+    if (maxLines != null) {
+        require(maxLines >= 0)
+        var breaks = 0
+        // Markdown 的 lineSequence 也按单独 CR 换行，TXT 只按 LF。CRLF 一律只计一次。
+        for (index in text.indices) {
+            val c = text[index]
+            require(c != '\u0000')
+            if (c == '\n' || markdown && c == '\r' && text.getOrNull(index + 1) != '\n') {
+                require(++breaks <= maxLines)
+            }
+        }
     }
+    checkActive()
+    val document = if (markdown) {
+        MarkdownNovelParser.parse(text, imagesAsText = true, onImageTextChanged = markChanged)
+    } else TxtNovelParser.parse(text)
+    if (changed) onAdjusted?.invoke()
     checkActive()
     return document
 }
