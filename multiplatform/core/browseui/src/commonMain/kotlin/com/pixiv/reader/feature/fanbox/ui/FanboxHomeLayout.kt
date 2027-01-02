@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -301,8 +302,7 @@ internal fun SessionExpiredBox(onLoginAgain: () -> Unit, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun FanboxPostCard(post: FanboxPostPreview, formatMetric: (Int) -> String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val fallbackTitle = stringResource(Res.string.fanbox_post_title)
+private fun FanboxFeedCard(modifier: Modifier, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val haptic = rememberHapticCue()
     val interaction = remember { MutableInteractionSource() }
     Card(
@@ -316,7 +316,14 @@ private fun FanboxPostCard(post: FanboxPostPreview, formatMetric: (Int) -> Strin
         modifier = modifier
             .fillMaxWidth()
             .pressScale(interaction),
-    ) {
+        content = content,
+    )
+}
+
+@Composable
+private fun FanboxPostCard(post: FanboxPostPreview, formatMetric: (Int) -> String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val fallbackTitle = stringResource(Res.string.fanbox_post_title)
+    FanboxFeedCard(modifier, onClick) {
         Column {
             if (post.coverUrl.isNotEmpty()) {
                 PixivImage(
@@ -482,20 +489,7 @@ private fun CreatorsPage(
 
 @Composable
 private fun FanboxCreatorCard(creator: FanboxCreatorPreview, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val haptic = rememberHapticCue()
-    val interaction = remember { MutableInteractionSource() }
-    Card(
-        onClick = {
-            haptic(PixivHaptics.HapticCue.SELECT)
-            onClick()
-        },
-        interactionSource = interaction,
-        shape = AppShapes.cardLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = modifier
-            .fillMaxWidth()
-            .pressScale(interaction),
-    ) {
+    FanboxFeedCard(modifier, onClick) {
         Column(modifier = Modifier.padding(Spacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 UserAvatar(

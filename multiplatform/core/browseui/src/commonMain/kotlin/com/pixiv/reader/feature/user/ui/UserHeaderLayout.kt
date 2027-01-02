@@ -1,14 +1,7 @@
 package com.pixiv.reader.feature.user.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,7 +15,6 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import com.pixiv.reader.shared.design.TabletText as Text
 import androidx.compose.material3.TextButton
@@ -34,10 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,9 +40,10 @@ import com.pixiv.reader.core.ui.component.card.UserAvatar
 import com.pixiv.reader.core.ui.component.feedback.PixivHaptics
 import com.pixiv.reader.core.ui.component.feedback.rememberHapticCue
 import com.pixiv.reader.core.ui.component.feedback.SkeletonBlock
+import com.pixiv.reader.core.ui.component.feedback.SkeletonLine
 import com.pixiv.reader.core.ui.component.feedback.skeletonPulseColor
 import com.pixiv.reader.core.ui.component.input.FollowPillButton
-import com.pixiv.reader.core.ui.component.input.pressScale
+import com.pixiv.reader.core.ui.component.input.ProfileActionPill
 import com.pixiv.reader.core.ui.theme.AppShapes
 import com.pixiv.reader.core.ui.theme.SettingAccentBlue
 import com.pixiv.reader.core.ui.theme.SettingAccentPink
@@ -120,92 +111,27 @@ fun UserProfileRow(
                 spacing = Spacing.sm,
                 minButtonWidth = 68.dp,
             ) {
-                // 长按触发私密关注
                 FollowPillButton(
                     isFollowed = isFollowed,
                     enabled = !isFollowing,
                     onClick = onToggleFollow,
                     onLongClick = onFollowPrivately,
                 )
-                UserBlockPillButton(
-                    isBlocked = isBlocked,
+                val haptic = rememberHapticCue()
+                val scheme = MaterialTheme.colorScheme
+                ProfileActionPill(
+                    text = stringResource(if (isBlocked) Res.string.user_unblock else Res.string.user_block),
+                    container = if (isBlocked) scheme.errorContainer else Color.Transparent,
+                    content = if (isBlocked) scheme.onErrorContainer else scheme.onSurfaceVariant,
+                    border = if (isBlocked) scheme.error.copy(alpha = 0.45f) else scheme.outline.copy(alpha = 0.5f),
                     enabled = !isBlocking,
-                    onClick = onToggleBlock,
+                    onClick = {
+                        haptic(PixivHaptics.HapticCue.SELECT)
+                        onToggleBlock()
+                    },
                 )
             }
         }
-    }
-}
-
-/** 与 [FollowPillButton] 保持一致的胶囊尺寸、字重与按压反馈，避免关注/拉黑并排时视觉失衡。 */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun UserBlockPillButton(
-    isBlocked: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-
-    val targetContainer = when {
-        !enabled -> scheme.onSurface.copy(alpha = 0.12f)
-        isBlocked -> scheme.errorContainer
-        else -> Color.Transparent
-    }
-    val targetContent = when {
-        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
-        isBlocked -> scheme.onErrorContainer
-        else -> scheme.onSurfaceVariant
-    }
-    val targetBorder = when {
-        !enabled -> Color.Transparent
-        isBlocked -> scheme.error.copy(alpha = 0.45f)
-        else -> scheme.outline.copy(alpha = 0.5f)
-    }
-
-    val containerColor by animateColorAsState(targetContainer, animationSpec = colorSpec, label = "blockBg")
-    val contentColor by animateColorAsState(targetContent, animationSpec = colorSpec, label = "blockFg")
-    val borderColor by animateColorAsState(targetBorder, animationSpec = colorSpec, label = "blockBorder")
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val haptic = rememberHapticCue()
-    val textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-
-    Box(
-        modifier = modifier
-            .pressScale(interactionSource, pressedScale = 0.96f)
-            .clip(AppShapes.pill)
-            .background(containerColor)
-            .then(
-                if (borderColor != Color.Transparent) {
-                    Modifier.border(width = 1.dp, color = borderColor, shape = AppShapes.pill)
-                } else {
-                    Modifier
-                },
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = {
-                    haptic(PixivHaptics.HapticCue.SELECT)
-                    onClick()
-                },
-            )
-            .padding(horizontal = Spacing.lg, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(if (isBlocked) Res.string.user_unblock else Res.string.user_block),
-            style = textStyle,
-            color = contentColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -341,37 +267,14 @@ fun UserProfileSkeleton() {
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SkeletonBlock(
-                modifier = Modifier
-                    .size(Sizes.s64)
-                    .clip(AppShapes.circle),
-                color = color,
-            )
+            SkeletonBlock(Modifier.size(Sizes.s64), color, AppShapes.circle)
             Column(modifier = Modifier.padding(start = Spacing.md).weight(1f)) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .fillMaxWidth(0.5f)
-                        .height(18.dp)
-                        .clip(AppShapes.small),
-                    color = color,
-                )
-                SkeletonBlock(
-                    modifier = Modifier
-                        .padding(top = Spacing.sm)
-                        .fillMaxWidth(0.3f)
-                        .height(12.dp)
-                        .clip(AppShapes.tiny),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(18.dp), color, AppShapes.small)
+                SkeletonLine(Modifier.padding(top = Spacing.sm).fillMaxWidth(0.3f), color)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 repeat(2) {
-                    SkeletonBlock(
-                        modifier = Modifier
-                            .size(68.dp, 38.dp)
-                            .clip(AppShapes.pill),
-                        color = color,
-                    )
+                    SkeletonBlock(Modifier.size(68.dp, 38.dp), color, AppShapes.pill)
                 }
             }
         }
@@ -380,13 +283,7 @@ fun UserProfileSkeleton() {
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             repeat(4) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(AppShapes.card),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.weight(1f).height(48.dp), color, AppShapes.card)
             }
         }
         Row(
@@ -394,13 +291,7 @@ fun UserProfileSkeleton() {
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             repeat(4) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .clip(AppShapes.cardSmall),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.weight(1f).height(44.dp), color, AppShapes.cardSmall)
             }
         }
         Row(
@@ -408,13 +299,7 @@ fun UserProfileSkeleton() {
             horizontalArrangement = Arrangement.spacedBy(Spacing.smPlus),
         ) {
             repeat(3) {
-                SkeletonBlock(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(3f / 4f)
-                        .clip(AppShapes.card),
-                    color = color,
-                )
+                SkeletonBlock(Modifier.weight(1f).aspectRatio(3f / 4f), color, AppShapes.card)
             }
         }
     }

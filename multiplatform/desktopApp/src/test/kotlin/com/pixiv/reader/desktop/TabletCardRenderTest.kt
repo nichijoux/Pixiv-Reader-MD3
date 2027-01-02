@@ -15,6 +15,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.pixiv.reader.core.common.model.AuthorInfo
 import com.pixiv.reader.core.common.model.NovelCardData
 import com.pixiv.reader.core.ui.component.actions.CardBlockGesture
 import com.pixiv.reader.core.ui.component.actions.CardMaskState
@@ -23,6 +24,7 @@ import com.pixiv.reader.core.ui.component.input.SelectionBatchBar
 import com.pixiv.reader.core.ui.theme.PixivReaderTheme
 import com.pixiv.reader.app.AuthorComment
 import com.pixiv.reader.app.AuthorHeaders
+import com.pixiv.reader.feature.user.ui.UserProfileRow
 import com.pixiv.reader.feature.viewer.GifExportSheet
 import java.io.File
 import java.util.Locale
@@ -149,6 +151,41 @@ class TabletCardRenderTest {
             repeat(3) { scene.render().close() }
             assertTrue(scene.nodes().any { SemanticsProperties.IsDialog in it.config })
             assertTrue(events.isEmpty())
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun profileActionsKeepEqualTargetsAndSeparatePrivateFollow() = runBlocking(Dispatchers.Swing) {
+        val calls = mutableListOf<String>()
+        val busy = mutableStateOf(false)
+        val scene = ImageComposeScene(520, 120, Density(1f)) {
+            PixivReaderTheme {
+                UserProfileRow(
+                    user = AuthorInfo(41, "A", "alice", null, null), isSelf = false,
+                    isFollowed = busy.value, isFollowing = busy.value, isBlocked = busy.value, isBlocking = false,
+                    onToggleFollow = { calls += "follow" }, onFollowPrivately = { calls += "private" },
+                    onToggleBlock = { calls += "block" }, onOpenAvatar = {},
+                )
+            }
+        }
+        try {
+            for (waiting in listOf(false, true)) {
+                busy.value = waiting
+                repeat(4) { scene.render().close() }
+                val buttons = scene.nodes().filter { SemanticsActions.OnClick in it.config }
+                val follow = buttons.single { SemanticsActions.OnLongClick in it.config }
+                val block = buttons.single { it.boundsInRoot.left >= follow.boundsInRoot.right }
+                assertEquals(follow.boundsInRoot.size, block.boundsInRoot.size)
+                assertEquals(waiting, SemanticsProperties.Disabled in follow.config)
+                assertTrue(SemanticsProperties.Disabled !in block.config)
+                if (!waiting) {
+                    assertTrue(follow.config[SemanticsActions.OnClick].action!!.invoke())
+                    assertTrue(follow.config[SemanticsActions.OnLongClick].action!!.invoke())
+                }
+                assertTrue(block.config[SemanticsActions.OnClick].action!!.invoke())
+            }
+            assertEquals(listOf("follow", "private", "block", "block"), calls)
         } finally {
             scene.close()
         }

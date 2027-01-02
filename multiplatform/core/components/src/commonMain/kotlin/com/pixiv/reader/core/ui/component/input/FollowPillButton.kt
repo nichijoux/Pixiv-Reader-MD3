@@ -34,7 +34,6 @@ import com.pixiv.reader.shared.design.localizedString as stringResource
  * - 禁用/请求中：对齐 M3 disabled tonal 透明度（onSurface 12% 底 + 38% 字）
  * 自绘以原生支持 [onLongClick]（用户主页长按私密关注），并自带按压微缩放反馈。
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FollowPillButton(
     isFollowed: Boolean,
@@ -48,29 +47,44 @@ fun FollowPillButton(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val scheme = MaterialTheme.colorScheme
+    ProfileActionPill(
+        text = if (isFollowed) followedText else followText,
+        container = if (isFollowed) scheme.primaryContainer else scheme.primary,
+        content = if (isFollowed) scheme.onPrimaryContainer else scheme.onPrimary,
+        border = if (isFollowed) scheme.primary.copy(alpha = 0.45f) else Color.Transparent,
+        enabled = enabled, modifier = modifier, compact = compact,
+        interactionSource = interactionSource, onLongClick = onLongClick, onClick = onClick,
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ProfileActionPill(
+    text: String,
+    container: Color,
+    content: Color,
+    border: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+) {
+    val scheme = MaterialTheme.colorScheme
     val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-
-    val targetContainer = when {
-        !enabled -> scheme.onSurface.copy(alpha = 0.12f)
-        isFollowed -> scheme.primaryContainer
-        else -> scheme.primary
-    }
-    val targetContent = when {
-        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
-        isFollowed -> scheme.onPrimaryContainer
-        else -> scheme.onPrimary
-    }
-    val targetBorder = when {
-        !enabled || !isFollowed -> Color.Transparent
-        else -> scheme.primary.copy(alpha = 0.45f)
-    }
-
-    val containerColor by animateColorAsState(targetContainer, animationSpec = colorSpec, label = "followBg")
-    val contentColor by animateColorAsState(targetContent, animationSpec = colorSpec, label = "followFg")
-    val borderColor by animateColorAsState(targetBorder, animationSpec = colorSpec, label = "followBorder")
+    val containerColor by animateColorAsState(
+        if (enabled) container else scheme.onSurface.copy(alpha = 0.12f), colorSpec, label = "profileButtonBackground",
+    )
+    val contentColor by animateColorAsState(
+        if (enabled) content else scheme.onSurface.copy(alpha = 0.38f), colorSpec, label = "profileButtonText",
+    )
+    val borderColor by animateColorAsState(
+        if (enabled) border else Color.Transparent, colorSpec, label = "profileButtonBorder",
+    )
 
     val horizontalPadding = if (compact) Spacing.md else Spacing.lg
-    val verticalPadding = if (compact) 6.dp else 10.dp
+    val verticalPadding = if (compact) Spacing.xsPlus else Spacing.smPlus
     val textStyle = (if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
         .copy(fontWeight = FontWeight.SemiBold)
 
@@ -98,7 +112,7 @@ fun FollowPillButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = if (isFollowed) followedText else followText,
+            text = text,
             style = textStyle,
             color = contentColor,
             maxLines = 1,
