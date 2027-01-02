@@ -141,7 +141,7 @@ fun ReaderSettingsPanel(
                     modifier = Modifier.weight(1f),
                 )
                 PillSegmentedRow(
-                    options = ReaderSettingsTab.entries.map { it to it.labelRes },
+                    options = READER_SETTINGS_TABS,
                     selected = selectedTab,
                     onSelect = { if (enabled) selectedTab = it },
                     optionEnabled = { enabled },
@@ -312,81 +312,22 @@ private fun AppearanceTabContent(
                 containerThemeColors = themeColors,
                 onSelect = onThemeChange,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.xxs, start = Spacing.xxs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(Res.string.reader_settings_follow_system),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = themeColors.text,
-                    )
-                    Text(
-                        text = stringResource(Res.string.reader_settings_follow_system_desc),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = themeColors.secondary,
-                    )
-                }
-                Switch(
-                    checked = prefs.followSystem,
-                    onCheckedChange = onFollowSystemChange,
-                    enabled = enabled,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = themeColors.background,
-                        checkedTrackColor = themeColors.text,
-                        uncheckedThumbColor = themeColors.secondary,
-                        uncheckedTrackColor = themeColors.text.copy(alpha = 0.08f),
-                        uncheckedBorderColor = themeColors.divider,
-                    ),
-                )
-            }
+            ReaderToggle(
+                Res.string.reader_settings_follow_system, themeColors, prefs.followSystem, enabled,
+                description = Res.string.reader_settings_follow_system_desc,
+                onChange = onFollowSystemChange,
+            )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus)) {
-            ReaderPanelSectionLabel(
-                text = stringResource(Res.string.reader_settings_section_page_mode),
-                themeColors = themeColors,
-            )
-            SettingSegmentedRow(
-                options = ReaderPageMode.entries.toList(),
-                selected = prefs.pageMode,
-                enabled = { enabled },
-                labelRes = { mode -> READER_PAGE_MODE_NAME_RES[mode.ordinal] },
-                onSelect = onPageModeChange,
-            )
+        ReaderOptions(
+            Res.string.reader_settings_section_page_mode, themeColors, PAGE_MODE_OPTIONS,
+            selected = prefs.pageMode, enabled = enabled,
+            onSelect = onPageModeChange,
+        ) {
             if (prefs.pageMode != ReaderPageMode.SCROLL && onVolumeKeyPagingChange != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = Spacing.xxs, start = Spacing.xxs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.reader_settings_volume_paging),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = themeColors.text,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = prefs.volumeKeyPaging,
-                        onCheckedChange = {
-                            haptic(PixivHaptics.HapticCue.TOGGLE)
-                            onVolumeKeyPagingChange(it)
-                        },
-                        enabled = enabled,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = themeColors.background,
-                            checkedTrackColor = themeColors.text,
-                            uncheckedThumbColor = themeColors.secondary,
-                            uncheckedTrackColor = themeColors.text.copy(alpha = 0.08f),
-                            uncheckedBorderColor = themeColors.divider,
-                        ),
-                    )
+                ReaderToggle(Res.string.reader_settings_volume_paging, themeColors, prefs.volumeKeyPaging, enabled) {
+                    haptic(PixivHaptics.HapticCue.TOGGLE)
+                    onVolumeKeyPagingChange(it)
                 }
             }
         }
@@ -423,46 +364,19 @@ private fun TypographyTabContent(
             .padding(horizontal = Spacing.mdPlus, vertical = Spacing.smPlus),
         verticalArrangement = Arrangement.spacedBy(Spacing.smPlus),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus)) {
-            ReaderPanelSectionLabel(
-                text = stringResource(Res.string.reader_settings_section_font),
-                themeColors = themeColors,
-            )
-            SettingSegmentedRow(
-                options = READER_FONT_FAMILY_KEYS,
-                selected = prefs.fontFamily,
-                enabled = { enabled },
-                labelRes = { key -> READER_FONT_FAMILY_NAME_RES[READER_FONT_FAMILY_KEYS.indexOf(key)] },
-                onSelect = onFontFamilyChange,
-            )
+        ReaderOptions(
+            Res.string.reader_settings_section_font, themeColors, FONT_FAMILY_OPTIONS,
+            selected = prefs.fontFamily, enabled = enabled,
+            onSelect = onFontFamilyChange,
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                OutlinedButton(
-                    onClick = onImportFont,
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f).height(36.dp),
-                    contentPadding = PaddingValues(horizontal = Spacing.smPlus, vertical = 0.dp),
-                    border = BorderStroke(0.5.dp, themeColors.text.copy(alpha = 0.24f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = themeColors.text,
-                        disabledContentColor = themeColors.secondary,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (hasCustomFont) Res.string.reader_settings_change_custom_font
-                            else Res.string.reader_settings_import_custom_font,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (hasCustomFont) {
+                @Composable
+                fun FontButton(label: UiStringId, onClick: () -> Unit, overflow: TextOverflow = TextOverflow.Clip) {
                     OutlinedButton(
-                        onClick = onClearFont,
+                        onClick = onClick,
                         enabled = enabled,
                         modifier = Modifier.weight(1f).height(36.dp),
                         contentPadding = PaddingValues(horizontal = Spacing.smPlus, vertical = 0.dp),
@@ -472,36 +386,30 @@ private fun TypographyTabContent(
                             disabledContentColor = themeColors.secondary,
                         ),
                     ) {
-                        Text(
-                            text = stringResource(Res.string.reader_settings_clear),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                        )
+                        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = overflow)
                     }
                 }
+                FontButton(
+                    if (hasCustomFont) Res.string.reader_settings_change_custom_font else Res.string.reader_settings_import_custom_font,
+                    onImportFont, TextOverflow.Ellipsis,
+                )
+                if (hasCustomFont) FontButton(Res.string.reader_settings_clear, onClearFont)
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus)) {
-            ReaderPanelSectionLabel(
-                text = stringResource(Res.string.reader_settings_font_weight),
-                themeColors = themeColors,
-            )
-            SettingSegmentedRow(
-                options = FONT_WEIGHT_OPTIONS.map { it.first },
-                selected = selectedWeightPreset,
-                enabled = { enabled },
-                labelRes = { token -> FONT_WEIGHT_OPTIONS.first { it.first == token }.second },
-                onSelect = { token ->
-                    val targetWeight = if (token == CUSTOM_WEIGHT_TOKEN) {
-                        if (prefs.fontWeight in FONT_WEIGHT_PRESETS) 500 else prefs.fontWeight
-                    } else {
-                        token
-                    }
-                    onFontWeightChange(targetWeight)
-                    onSliderFinished()
-                },
-            )
+        ReaderOptions(
+            Res.string.reader_settings_font_weight, themeColors, FONT_WEIGHT_OPTIONS,
+            selected = selectedWeightPreset, enabled = enabled,
+            onSelect = { token ->
+                val targetWeight = if (token == CUSTOM_WEIGHT_TOKEN) {
+                    if (prefs.fontWeight in FONT_WEIGHT_PRESETS) 500 else prefs.fontWeight
+                } else {
+                    token
+                }
+                onFontWeightChange(targetWeight)
+                onSliderFinished()
+            },
+        ) {
             AnimatedVisibility(visible = selectedWeightPreset == CUSTOM_WEIGHT_TOKEN) {
                 ReaderSliderCard(
                     onSliderFinished = onSliderFinished,
@@ -582,34 +490,18 @@ private fun TypographyTabContent(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus)) {
-            ReaderPanelSectionLabel(
-                text = stringResource(Res.string.reader_settings_dual_page),
-                themeColors = themeColors,
-            )
-            SettingSegmentedRow(
-                options = ReaderDualPageMode.entries.toList(),
-                selected = prefs.dualPageMode,
-                enabled = { enabled },
-                labelRes = { mode -> READER_DUAL_PAGE_NAME_RES[mode.ordinal] },
-                onSelect = onDualPageModeChange,
-            )
-        }
+        ReaderOptions(
+            Res.string.reader_settings_dual_page, themeColors, DUAL_PAGE_OPTIONS,
+            selected = prefs.dualPageMode, enabled = enabled,
+            onSelect = onDualPageModeChange,
+        )
 
         if (showChineseConvert) {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus)) {
-                ReaderPanelSectionLabel(
-                    text = stringResource(Res.string.reader_settings_chinese_convert),
-                    themeColors = themeColors,
-                )
-                SettingSegmentedRow(
-                    options = CHINESE_CONVERT_OPTIONS.map { it.first },
-                    selected = prefs.chineseConvert,
-                    enabled = { enabled },
-                    labelRes = { value -> CHINESE_CONVERT_OPTIONS.first { it.first == value }.second },
-                    onSelect = onChineseConvertChange,
-                )
-            }
+            ReaderOptions(
+                Res.string.reader_settings_chinese_convert, themeColors, CHINESE_CONVERT_OPTIONS,
+                selected = prefs.chineseConvert, enabled = enabled,
+                onSelect = onChineseConvertChange,
+            )
         }
 
         val haptic = rememberHapticCue()
@@ -720,6 +612,62 @@ fun ReaderScopedTheme(
         ),
         content = content,
     )
+}
+
+@Composable
+private fun ReaderToggle(
+    title: UiStringId,
+    themeColors: ReaderThemeColors,
+    checked: Boolean,
+    enabled: Boolean,
+    description: UiStringId? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs, start = Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = themeColors.text,
+            )
+            if (description != null) {
+                Text(stringResource(description), style = MaterialTheme.typography.labelSmall, color = themeColors.secondary)
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = themeColors.background,
+                checkedTrackColor = themeColors.text,
+                uncheckedThumbColor = themeColors.secondary,
+                uncheckedTrackColor = themeColors.text.copy(alpha = 0.08f),
+                uncheckedBorderColor = themeColors.divider,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun <T> ReaderOptions(
+    title: UiStringId,
+    themeColors: ReaderThemeColors,
+    options: List<Pair<T, UiStringId>>,
+    selected: T,
+    enabled: Boolean,
+    onSelect: (T) -> Unit,
+    content: @Composable ColumnScope.() -> Unit = {},
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xsPlus)) {
+        ReaderPanelSectionLabel(stringResource(title), themeColors)
+        PillSegmentedRow(options, selected, onSelect, Modifier.fillMaxWidth(), optionEnabled = { enabled })
+        content()
+    }
 }
 
 @Composable
@@ -898,22 +846,10 @@ private fun readerBrightnessLabel(value: Float): String =
         "${((value / READER_BRIGHTNESS_MAX_MANUAL) * 100f).roundToInt().coerceIn(5, 100)}%"
     }
 
-@Composable
-private fun <T> SettingSegmentedRow(
-    options: List<T>,
-    selected: T,
-    enabled: (T) -> Boolean = { true },
-    labelRes: (T) -> UiStringId,
-    onSelect: (T) -> Unit,
-) {
-    PillSegmentedRow(
-        options = options.map { it to labelRes(it) },
-        selected = selected,
-        onSelect = onSelect,
-        optionEnabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
+private val READER_SETTINGS_TABS = ReaderSettingsTab.entries.map { it to it.labelRes }
+private val PAGE_MODE_OPTIONS = ReaderPageMode.entries.zip(READER_PAGE_MODE_NAME_RES)
+private val DUAL_PAGE_OPTIONS = ReaderDualPageMode.entries.zip(READER_DUAL_PAGE_NAME_RES)
+private val FONT_FAMILY_OPTIONS = READER_FONT_FAMILY_KEYS.zip(READER_FONT_FAMILY_NAME_RES)
 
 private val FONT_WEIGHT_PRESETS = intArrayOf(300, 400, 700)
 private const val CUSTOM_WEIGHT_TOKEN = -1
