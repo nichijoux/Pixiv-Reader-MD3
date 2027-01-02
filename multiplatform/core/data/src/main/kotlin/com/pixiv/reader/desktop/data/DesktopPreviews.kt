@@ -10,6 +10,7 @@ import java.security.MessageDigest
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
+import java.sql.Statement
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -60,7 +61,15 @@ class DesktopPreviews internal constructor(
         if (Files.isSymbolicLink(file)) throw SQLException("Invalid cache location")
         val connection = DriverManager.getConnection("jdbc:sqlite:${file.toAbsolutePath()}")
         try {
-            connection.createStatement().use { it.execute("PRAGMA auto_vacuum=FULL") }
+            // 新库必须先设 FULL 再切换日志。重复设置也会申请写锁，旧库有读者时应直接复用。
+            if (connection.query("PRAGMA auto_vacuum") { it.getInt(1) }.single() != 1) {
+                connection.createStatement().use { it.execute("PRAGMA auto_vacuum=FULL") }
+            }
+            connection.whenIdle {
+                if (connection.query("PRAGMA journal_mode=WAL") { it.getString(1) }.single() == "wal") {
+                    execute("PRAGMA journal_size_limit=4194304")
+                }
+            }
             connection.update("CREATE TABLE IF NOT EXISTS preview (id BLOB PRIMARY KEY, payload BLOB NOT NULL, used INTEGER NOT NULL)")
             connection.update("CREATE INDEX IF NOT EXISTS by_time ON preview(used)")
             access = checkNotNull(open.compute(path) { _, old -> (old ?: Access()).apply { users++ } })
@@ -69,6 +78,21 @@ class DesktopPreviews internal constructor(
         } catch (e: Throwable) {
             connection.close()
             throw e
+        }
+    }
+
+    // 切换日志和回收空间都不应阻塞在其他读者上，正常写入仍保留驱动原有的等待时间。
+    private fun Connection.whenIdle(action: Statement.() -> Unit) {
+        val timeout = query("PRAGMA busy_timeout") { it.getInt(1) }.single()
+        createStatement().use { sql ->
+            try {
+                sql.execute("PRAGMA busy_timeout=0")
+                sql.action()
+            } catch (_: SQLException) {
+                // 忙锁或只读时保留原日志，后续自动检查点仍然生效。
+            } finally {
+                sql.execute("PRAGMA busy_timeout=$timeout")
+            }
         }
     }
 
@@ -128,10 +152,16 @@ class DesktopPreviews internal constructor(
         }
     }
 
-    suspend fun write(url: String, bytes: ByteArray, expectedGeneration: Long) {
+    @JvmOverloads
+    suspend fun write(url: String, bytes: ByteArray, expectedGeneration: Long, checkActive: () -> Unit = {}) {
         if (bytes.size !in 1..ENTRY_LIMIT) return
         val id = key(url) ?: return
         withContext(Dispatchers.IO) {
+            val caller = currentCoroutineContext()
+            fun validate() {
+                caller.ensureActive()
+                checkActive()
+            }
             optional {
                 if (expectedGeneration == generation && bytes.size <= quota) {
                     // 先在同一快照中扣掉旧值，事务提交成功后再公布新总量。
@@ -141,8 +171,11 @@ class DesktopPreviews internal constructor(
                             it.getLong(1)
                         }.firstOrNull() ?: 0L
                         val total = totalBytes() - replaced + bytes.size
-                        update("INSERT OR REPLACE INTO preview VALUES(?,?,?)", id, bytes, now())
-                        trim(total)
+                        val used = now()
+                        validate()
+                        update("INSERT OR REPLACE INTO preview VALUES(?,?,?)", id, bytes, used)
+                        // 代次由当前锁保护，取消和换连接仍可与裁剪并发。失效时连同旧图和命中一起回滚。
+                        trim(total).also { validate() }
                     }
                     // SQLite data_version 只反映外部提交，同连接等长替换也需要使旧确认失效。
                     if (replaced > 0L) replacements++
@@ -156,15 +189,17 @@ class DesktopPreviews internal constructor(
         require(limit > 0)
         quota = limit
         if (db != null || Files.exists(file)) optional {
-            payloadBytes = withHits { trim(totalBytes()) }
+            var before = 0L
+            payloadBytes = withHits {
+                before = totalBytes()
+                trim(before)
+            }
+            if (before > quota) whenIdle { execute("PRAGMA wal_checkpoint(TRUNCATE)") }
         }
     }
 
-    private fun Connection.version() = query("PRAGMA data_version") { it.getLong(1) }.single()
-
     private fun Connection.totalBytes(): Long {
-        // SQLite 只在其他连接提交后改变本连接的 data_version。重开或外部写入后重新校准。
-        val version = version()
+        val version = dataVersion()
         if (version != dataVersion) {
             dataVersion = version
             payloadBytes = null
@@ -191,7 +226,7 @@ class DesktopPreviews internal constructor(
     }
 
     private fun Connection.measure(cutoff: Long): PreviewScan {
-        val version = version()
+        val version = dataVersion()
         return query("""SELECT coalesce(sum(length(payload)),0),
             coalesce(sum(CASE WHEN used < ? THEN length(payload) ELSE 0 END),0) FROM preview""",
             cutoff) { PreviewScan(it.getLong(1), it.getLong(2), cutoff, version, generation, replacements) }.single()
@@ -228,6 +263,7 @@ class DesktopPreviews internal constructor(
                 before.bytes - after.bytes
             }
             payloadBytes = remaining
+            if (removed > 0) database().whenIdle { execute("PRAGMA wal_checkpoint(TRUNCATE)") }
             removed
         }
     }

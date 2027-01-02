@@ -157,7 +157,7 @@ internal class DesktopArtwork(
                 check()
                 val decoded = bitmap(bytes)
                 check()
-                if (remote != null) previews?.write(remote, bytes, generation)
+                if (remote != null) previews?.write(remote, bytes, generation, check)
                 decoded
             }
         }

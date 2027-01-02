@@ -1288,6 +1288,41 @@ class LibraryTest {
         }
     }
 
+    @Test fun cancelledPreviewWriteRollsBackEvictionAndKeepsPendingHits() = runBlocking {
+        val path = folder.root.toPath().resolve("preview.db")
+        val kept = "https://i.pximg.net/img-master/kept.jpg"
+        val late = "https://i.pximg.net/img-master/late.jpg"
+        var time = 1L
+        var cancel: kotlinx.coroutines.Job? = null
+        DesktopPreviews(path) {
+            cancel?.cancel()
+            time
+        }.use { cache ->
+            cache.resize(4)
+            cache.write(kept, ByteArray(4), cache.generation)
+            time++
+            assertNotNull(cache.read(kept))
+            // 时钟在写事务内调用，这时旧命中已经刷入同一个事务。
+            val write = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                cache.write(late, ByteArray(3), cache.generation)
+            }
+            cancel = write
+            write.join()
+            cancel = null
+            assertTrue(write.isCancelled)
+            DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+                fun hits() = db.query("SELECT used FROM preview") { it.getLong(1) }
+                assertEquals(listOf(1L), hits())
+                assertEquals(4L, cache.usage().first)
+                assertEquals(listOf(2L), hits())
+            }
+        }
+        DesktopPreviews(path).use { reopened ->
+            assertArrayEquals(ByteArray(4), reopened.read(kept))
+            assertNull(reopened.read(late))
+        }
+    }
+
     @Test fun previewLimitEvictsLeastRecentlyUsedAndCleanupRechecksTheClock() = runBlocking {
         var time = 0L
         val base = "https://i.pximg.net/img-master/img/2026/01/01/00/00/00"
@@ -1313,6 +1348,64 @@ class LibraryTest {
             assertArrayEquals(raw, db.read("$base/1.jpg"))
             db.resize(2L)
             assertEquals(0L to 0L, db.usage())
+        }
+    }
+
+    @Test fun previewJournalKeepsFullVacuumAndOldRowsAcrossConcurrentReads() = runBlocking {
+        val path = folder.root.toPath().resolve("preview.db")
+        val url = "https://i.pximg.net/img-master/a.jpg"
+        fun open() = DriverManager.getConnection("jdbc:sqlite:$path")
+        DesktopPreviews(path).use { cache ->
+            cache.resize(8)
+            cache.write(url, byteArrayOf(1), cache.generation)
+        }
+        open().use { db ->
+            assertEquals(1, db.query("PRAGMA auto_vacuum") { it.getInt(1) }.single())
+            assertEquals("delete", db.query("PRAGMA journal_mode=DELETE") { it.getString(1) }.single())
+            // 老库在其他读事务结束前无法切换日志，但已有图片仍可读取。
+            db.autoCommit = false
+            assertEquals(1, db.query("SELECT count(*) FROM preview") { it.getInt(1) }.single())
+            DesktopPreviews(path).use { cache ->
+                assertArrayEquals(byteArrayOf(1), cache.read(url))
+                db.rollback()
+            }
+        }
+        DesktopPreviews(path).use { cache ->
+            cache.resize(8)
+            assertArrayEquals(byteArrayOf(1), cache.read(url))
+            open().use { reader ->
+                assertEquals("wal", reader.query("PRAGMA journal_mode") { it.getString(1) }.single())
+                fun value() = reader.query("SELECT payload FROM preview") { it.getBytes(1) }.single()
+                reader.autoCommit = false
+                assertArrayEquals(byteArrayOf(1), value())
+                cache.write(url, byteArrayOf(2), cache.generation)
+                assertArrayEquals(byteArrayOf(1), value())
+                reader.commit()
+                assertArrayEquals(byteArrayOf(2), value())
+            }
+        }
+        assertFalse(Files.exists(path.resolveSibling("preview.db-wal")))
+        open().use { db ->
+            assertEquals("ok", db.query("PRAGMA quick_check") { it.getString(1) }.single())
+            assertEquals(1, db.query("PRAGMA auto_vacuum") { it.getInt(1) }.single())
+        }
+    }
+
+    @Test fun explicitPreviewCleanupReleasesDiskBeforeClosingTheLibrary() = runBlocking {
+        val path = folder.root.toPath().resolve("preview.db")
+        val wal = path.resolveSibling("preview.db-wal").toFile()
+        val image = ByteArray(256 * 1024)
+        val base = "https://i.pximg.net/img-master"
+        fun diskBytes() = Files.size(path) + wal.length()
+        DesktopPreviews(path) { 1L }.use { cache ->
+            cache.resize(4L * image.size)
+            for (id in 1..4) cache.write("$base/$id.jpg", image, cache.generation)
+            assertTrue(diskBytes() >= 4L * image.size)
+            cache.resize(image.size.toLong())
+            assertArrayEquals(image, cache.read("$base/4.jpg"))
+            assertTrue(diskBytes() < 2L * image.size)
+            assertEquals(image.size.toLong(), cache.clear(false))
+            assertTrue(diskBytes() < image.size)
         }
     }
 

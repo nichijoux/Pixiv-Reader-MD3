@@ -1,6 +1,7 @@
 package com.pixiv.reader.desktop
 
 import com.pixiv.reader.core.common.download.ImageActions
+import com.pixiv.reader.desktop.data.DesktopLibrary
 import com.pixiv.reader.desktop.network.DesktopNetwork
 import com.pixiv.reader.shared.AnimationFrame
 import com.pixiv.reader.shared.AnimationInfo
@@ -50,6 +51,30 @@ class ArtworkTest {
         val thrown = runCatching { report(fatal) }.exceptionOrNull()
         assertTrue(thrown is AssertionError)
         assertSame(fatal, generateSequence(thrown) { it.cause }.last())
+    }
+
+    @Test fun previewFromAnExpiredConnectionNeverReachesDiskOrMemory() = runBlocking {
+        val image = renderIcon(16).use { requireNotNull(it.encodeToData()).use { data -> data.bytes } }
+        val url = "https://i.pximg.net/img-master/late.png"
+        var reads = 0
+        val media = object : MediaSource {
+            override suspend fun read(url: String, maxBytes: Int) = image.also { reads++ }
+            override suspend fun stream(url: String, offset: Long, write: (ByteArray, Int, Long, Boolean) -> Unit) =
+                error("意外的下载")
+        }
+        DesktopLibrary(folder.root.toPath(), 37).use { db ->
+            val owner = Any()
+            var expire = true
+            val artwork = DesktopArtwork(media, previews = db.previews) {
+                owner.takeUnless { expire && Thread.holdsLock(db.previews) }
+            }
+            assertTrue(runCatching { artwork.load(url) }.exceptionOrNull() is CancellationException)
+            assertNull(db.previews.read(url))
+            expire = false
+            assertEquals(16, artwork.load(url).width)
+            assertEquals(2, reads)
+            assertArrayEquals(image, db.previews.read(url))
+        }
     }
 
     @Test fun releasedAnimationCannotDecodeMoreFrames() = runBlocking {
