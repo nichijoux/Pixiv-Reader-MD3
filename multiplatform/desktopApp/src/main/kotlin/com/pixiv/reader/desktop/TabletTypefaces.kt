@@ -19,6 +19,8 @@ import com.pixiv.reader.shared.design.LocalTabletFonts
 import com.pixiv.reader.shared.design.TabletFonts
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.FontMgr
+import org.tukaani.xz.SeekableInputStream
+import org.tukaani.xz.SeekableXZInputStream
 import org.tukaani.xz.SingleXZInputStream
 import java.io.DataInputStream
 import java.io.IOException
@@ -30,6 +32,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.stream.IntStream
 
 // 一份 Android 字体集同时提供简体、繁体、日文字形，不依赖发行版安装的字体。
 internal object TabletTypefaces {
@@ -56,8 +59,8 @@ internal object TabletTypefaces {
             it.readInt() to it.readBytes()
         }
         val bytes = ByteArray(size)
-        fun valid(input: InputStream) = input.readNBytes(bytes, 0, size) == size && input.read() == -1 &&
-            MessageDigest.getInstance("SHA-256").digest(bytes).contentEquals(digest)
+        fun verified() = MessageDigest.getInstance("SHA-256").digest(bytes).contentEquals(digest)
+        fun valid(input: InputStream) = input.readNBytes(bytes, 0, size) == size && input.read() == -1 && verified()
         // 只信任随包发布的摘要，升级和同长度损坏都重新从包内解压。
         if (cache != null && Files.isRegularFile(cache, LinkOption.NOFOLLOW_LINKS)) {
             try {
@@ -66,10 +69,37 @@ internal object TabletTypefaces {
                 // 缓存不可读时仍可使用包内字体。
             }
         }
-        val resource = checkNotNull(javaClass.getResourceAsStream("$RESOURCE.xz"))
-        check(SingleXZInputStream(resource.buffered()).use(::valid))
+        val resource = checkNotNull(javaClass.getResource("$RESOURCE.xz")).openConnection()
+        val runtime = Runtime.getRuntime()
+        val available = runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()
+        if (runtime.availableProcessors() < 3 || available < size * 3L) {
+            check(SingleXZInputStream(resource.getInputStream().buffered()).use(::valid))
+        } else {
+            // JAR 条目已知大小，直接读入目标数组，避免 readAllBytes 先分段再合并出另一份完整的字体包。
+            val packed = resource.getInputStream().use { input ->
+                val length = resource.contentLength
+                if (length <= 0) input.readAllBytes() else ByteArray(length).also {
+                    check(input.readNBytes(it, 0, length) == length && input.read() == -1)
+                }
+            }
+            fun decoder() = SeekableXZInputStream(FontStream(packed))
+            val blocks = decoder().use { input ->
+                check(input.length() == size.toLong())
+                input.blockCount
+            }
+            // 每块使用独立字典，直接写入目标区间。所有任务完成并核对摘要后才发布缓存。
+            IntStream.range(0, blocks).parallel().forEach { block ->
+                decoder().use { input ->
+                    val offset = input.getBlockPos(block).toInt()
+                    val length = input.getBlockSize(block).toInt()
+                    input.seekToBlock(block)
+                    check(input.readNBytes(bytes, offset, length) == length)
+                }
+            }
+            check(verified())
+        }
         if (cache != null) try {
-            val temp = Files.createTempFile(cache.parent, "cjk-", ".tmp")
+            val temp = Files.createTempFile(cache.toAbsolutePath().parent, "cjk-", ".tmp")
             try {
                 Files.write(temp, bytes)
                 Files.move(temp, cache, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -81,6 +111,19 @@ internal object TabletTypefaces {
         }
         return bytes
     }
+
+    private class FontStream(private val packed: ByteArray) : SeekableInputStream() {
+        private val input = packed.inputStream()
+        override fun length() = packed.size.toLong()
+        override fun position() = length() - input.available()
+        override fun seek(pos: Long) {
+            input.reset()
+            input.skipNBytes(pos)
+        }
+        override fun read() = input.read()
+        override fun read(buffer: ByteArray, offset: Int, len: Int) = input.read(buffer, offset, len)
+    }
+
     private val faces = ConcurrentHashMap<Int, org.jetbrains.skia.Typeface>()
     private val families = ConcurrentHashMap<Pair<Int, Int>, FontFamily>()
 

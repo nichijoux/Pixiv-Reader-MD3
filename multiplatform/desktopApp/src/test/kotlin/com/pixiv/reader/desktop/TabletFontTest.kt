@@ -25,6 +25,9 @@ class TabletFontTest {
             (400..900 step 100).map { TabletTypefaces.cjk(language, FontWeight(it)) }
         }
         assertEquals(18, families.distinct().size)
+        assertSame(families.first(), TabletTypefaces.cjk("en-US", FontWeight.Normal))
+        assertSame(families[6], TabletTypefaces.cjk("zh-Hant", FontWeight.Normal))
+        assertTrue(TabletTypefaces.cjk("ko", FontWeight.Normal) !in families)
     }
 
     @Test fun cachedCollectionRecoversFromTruncationStaleBytesAndUnwritableTarget() {
