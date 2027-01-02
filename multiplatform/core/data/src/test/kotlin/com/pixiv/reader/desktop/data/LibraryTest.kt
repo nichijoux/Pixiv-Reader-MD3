@@ -920,6 +920,72 @@ class LibraryTest {
         }
     }
 
+    @Test fun onlyRestorableDownloadsCanClaimPickedBookPositions() = runBlocking {
+        val gson = com.google.gson.Gson()
+        val expected = mutableMapOf<String, Long>()
+        val payloads = mutableListOf<String>()
+        library().use { }
+        database {
+            val cases = listOf("none", "valid", "legacy", "id", "scope", "format", "type", "work", "owner", "kind")
+            for ((index, field) in cases.withIndex()) {
+                val id = 71L + index
+                val path = folder.newFile("$field.md").absolutePath
+                expected[path] = if (field == "valid" || field == "legacy") id else 0L
+                if (field == "none") continue
+                val key = DownloadKey("novel", id, "md")
+                val book = work.copy(id = id, kind = Kind.NOVEL)
+                val json = gson.toJsonTree(Download(key, book, 1, "done", 1f, listOf(path))).asJsonObject
+                val stored = json.getAsJsonObject("key")
+                when (field) {
+                    "legacy" -> stored.remove("scope")
+                    "id" -> stored.addProperty("id", 99)
+                    "scope", "format", "type" -> stored.addProperty(field, "wrong")
+                    "work" -> json.getAsJsonObject("work").addProperty("id", 99)
+                    "owner" -> json.addProperty("owner", 2)
+                    "kind" -> json.getAsJsonObject("work").remove("kind")
+                }
+                payloads += json.toString()
+                update("INSERT INTO downloads VALUES('novel',?,'md','',1,?)", id, payloads.last())
+            }
+        }
+        library().use { db ->
+            assertEquals(expected.values.filter { it > 0 }.toSet(), db.queue().map { it.key.id }.toSet())
+            for (path in expected.keys) db.savePosition(0, path, 7, "手选文件")
+            db.flushPositions()
+        }
+        database {
+            assertEquals(payloads, query("SELECT payload FROM downloads ORDER BY id") { it.getString(1) })
+            assertEquals(expected, query("SELECT source,id FROM positions WHERE offset=7") {
+                it.getString(1) to it.getLong(2)
+            }.toMap())
+        }
+        library().use { db ->
+            for ((path, id) in expected) assertEquals(path, id, db.readingPlace(0, path)?.novelId)
+        }
+    }
+
+    @Test fun cachedPickerAliasStopsWhenAnotherConnectionChangesDownloadIdentity() = runBlocking {
+        val path = folder.newFile("partial.md").absolutePath
+        val key = DownloadKey("series", 55, "md", "chapters:8,9")
+        val book = work.copy(id = 55, kind = Kind.NOVEL, seriesId = 55)
+        val chapters = listOf(Chapter(8, "甲", 1), Chapter(9, "乙", 2))
+        library().use { db ->
+            db.put(Download(key, book, 1, "done", 1f, listOf(path), chapters = chapters))
+            database { update("UPDATE downloads SET payload=json_remove(payload,'$.key.scope')") }
+            assertEquals(key, db.queue().single().key)
+            db.savePosition(55, path, 12, "旧下载")
+            assertEquals(12, db.position(0, path))
+            database { update("UPDATE downloads SET payload=json_set(payload,'$.work.id',77)") }
+            assertTrue(db.queue().isEmpty())
+            db.savePosition(0, path, 7, "手选文件")
+            assertEquals(0L, db.readingPlace(0, path)?.novelId)
+            assertEquals(7, db.position(0, path))
+            db.removePosition(0, path)
+            assertNull(db.readingPlace(0, path))
+            assertEquals(12, db.position(55, path))
+        }
+    }
+
     @Test fun replacingADownloadAtTheSamePathDoesNotResumeThePreviousBook() = runBlocking {
         val file = folder.newFile("edition.txt").apply { writeText("原来的书".repeat(100)) }
         val source = file.absolutePath

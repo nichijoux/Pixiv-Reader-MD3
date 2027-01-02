@@ -193,6 +193,7 @@ class DesktopLibrary internal constructor(
     private val cleanup = StorageReview<PreviewScan>()
     private val pending = mutableMapOf<Pair<Long, String>, SavedPosition>()
     private var downloadedBooks: Map<String, Long>? = null
+    private var downloadVersion = -1L
     private var closing = false
     private val directory: Path
     val previews: DesktopPreviews
@@ -580,13 +581,25 @@ class DesktopLibrary internal constructor(
         }
     }
 
-    // 只取完成任务的路径和 ID，不反序列化整套系列章节。路径有多个归属时用 0 标记冲突。
-    private fun Connection.downloadedBookIds(): Map<String, Long> = downloadedBooks ?: query(
-        """SELECT json_extract(payload,'$.files[0]') AS path, CASE WHEN count(*)=1 THEN min(id) ELSE 0 END
-            FROM downloads WHERE owner=? AND type IN ('novel','series') AND json_valid(payload)
-            AND json_extract(payload,'$.owner')=owner AND json_extract(payload,'$.state')='done'
-            AND json_array_length(payload,'$.files')=1 GROUP BY path""", owner,
-    ) { row -> row.getString(1)?.let { it to row.getLong(2) } }.filterNotNull().toMap().also { downloadedBooks = it }
+    // 与队列恢复一样，缺失的旧 scope 沿用主键。冲突路径标为 0，避免再从旧进度猜测归属。
+    private fun Connection.downloadedBookIds(): Map<String, Long> {
+        val version = dataVersion()
+        if (downloadVersion == version) downloadedBooks?.let { return it }
+        val books = query(
+            """SELECT json_extract(payload,'$.files[0]') AS path,
+                CASE WHEN count(*)=1 AND id>0 AND json_extract(payload,'$.owner')=owner
+                    AND json_extract(payload,'$.key.id')=id AND json_extract(payload,'$.key.type')=type
+                    AND json_extract(payload,'$.key.format')=format AND coalesce(json_extract(payload,'$.key.scope'),scope)=scope
+                    AND json_extract(payload,'$.work.id')=id AND json_extract(payload,'$.work.kind')='NOVEL'
+                THEN id ELSE 0 END
+                FROM downloads WHERE owner=? AND type IN ('novel','series') AND json_valid(payload)
+                AND json_extract(payload,'$.state')='done' AND json_array_length(payload,'$.files')=1
+                AND json_type(payload,'$.files[0]')='text' GROUP BY path""", owner,
+        ) { it.getString(1) to it.getLong(2) }.toMap()
+        downloadVersion = version
+        downloadedBooks = books
+        return books
+    }
 
     private fun Connection.positionKeys(id: Long, source: String, modified: Long?): PositionKeys {
         if (modified == null) return PositionKeys(id)

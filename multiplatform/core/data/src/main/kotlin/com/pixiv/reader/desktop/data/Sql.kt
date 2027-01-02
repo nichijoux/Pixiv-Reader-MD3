@@ -21,6 +21,9 @@ internal fun <T> Connection.query(sql: String, vararg args: Any?, row: (ResultSe
         }
     }
 
+// 只反映其他连接的提交，本连接的写入仍需主动更新或使缓存失效。
+internal fun Connection.dataVersion() = query("PRAGMA data_version") { it.getLong(1) }.single()
+
 internal fun <T> Connection.transaction(block: Connection.() -> T): T {
     autoCommit = false
     try {
