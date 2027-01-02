@@ -39,6 +39,28 @@ class ChapterCacheCodecTest {
         assertEquals(emptyList<Long>(), fetched)
     }
 
+    @Test fun damagedImageBlockReloadsOnlyItsChapterAndKeepsImageOnlyNeighbors() = runTest {
+        val cache = directory.newFolder()
+        val fetched = mutableListOf<Long>()
+        val image = NovelBlock.Image("https://example.invalid/1.jpg")
+        val pictures = NovelDocument(listOf(image), "")
+        val mixed = NovelDocument(listOf(NovelBlock.Paragraph("书", 0, 1), image), "书")
+        suspend fun read() = chapterCheckpoints(cache).read(listOf(1L, 2L)) { _, id ->
+            fetched += id
+            Novel(id = id) to if (id == 1L) pictures else mixed
+        }.map { it.second }
+        val expected = listOf(pictures, mixed)
+        assertEquals(expected, read())
+        val second = cache.resolve("chapter_1_2.json")
+        second.writeText(second.readText().replace("""\"type\":\"i\"""", """\"type\":\"?\""""))
+        fetched.clear()
+        assertEquals(expected, read())
+        assertEquals(listOf(2L), fetched)
+        fetched.clear()
+        assertEquals(expected, read())
+        assertEquals(emptyList<Long>(), fetched)
+    }
+
     @Test
     fun resumeKeepsChapterTextAndExportMetadata() {
         val novel = Novel(

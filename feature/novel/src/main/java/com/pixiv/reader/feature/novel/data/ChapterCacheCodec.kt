@@ -36,7 +36,7 @@ internal fun encodeChapterCache(novel: Novel, document: NovelDocument): String {
 internal fun decodeChapterCache(json: String): Pair<Novel, NovelDocument>? = runCatching {
     val obj = JSONObject(json)
     val id = obj.optLong("id")
-    val doc = NovelDocumentCodec.decode(obj.optString("document")) ?: return@runCatching null
+    val doc = NovelDocumentCodec.decode(obj.optString("document"), checkpoint = true) ?: return@runCatching null
     val userAvatar = obj.optString("userAvatar").ifEmpty { null }
     val novel = Novel(
         id = id,

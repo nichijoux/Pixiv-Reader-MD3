@@ -8,7 +8,11 @@ extensions.configure<KotlinMultiplatformExtension> {
     sourceSets.getByName("desktopMain") {
         kotlin.srcDir(novelSources.resolve("java"))
         resources.srcDir(novelSources.resolve("resources"))
-        dependencies { implementation(libs.jsoup); implementation(libs.json) }
+        dependencies {
+            implementation(libs.gson)
+            implementation(libs.jsoup)
+            implementation(libs.json)
+        }
     }
     sourceSets.getByName("desktopTest") {
         kotlin.srcDir(rootProject.file("../core/novel/src/test/java"))

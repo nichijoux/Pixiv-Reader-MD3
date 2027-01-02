@@ -268,6 +268,36 @@ class FileFormatsTest {
         assertTrue(file.delete())
     }
 
+    @Test fun restoringSeriesRefetchesOnlyPartsWithLostImageData() = runBlocking {
+        val series = Work(8, Kind.NOVEL, "书", Creator(1, "作者"), seriesId = 8)
+        val plan = listOf(Chapter(11, "甲", 1), Chapter(22, "乙", 2))
+        val staging = DownloadStaging.create(folder.root.toPath(), 1)
+        val reads = mutableListOf<Long>()
+        val document = MarkdownNovelParser.parse("正文\n![图](data:image/jpeg;base64,AA==)")
+        val books = object : BookSource {
+            override suspend fun read(id: Long, source: String, conversion: Int): Book {
+                reads += id
+                return Book("章节", "作者", document)
+            }
+        }
+        suspend fun restore() = readSeries(books, series, plan, staging, {}, {}).map { it.second }
+        val expected = listOf(document, document)
+        assertEquals(expected, restore())
+        val part = staging.part("chapter-22.part").toFile()
+        for (image in listOf(
+            """{"type":"?","url":"x"}""", """{"url":"x"}""", """{"type":"i"}""",
+            """{"type":"i","url":" "}""", """{"type":"i","url":"x","caption":{}}""",
+        )) {
+            reads.clear()
+            part.writeText("""{"textLength":2,"fullText":"正文","blocks":[{"type":"p","text":"正文"},$image]}""")
+            assertEquals(expected, restore())
+            assertEquals(listOf(22L), reads)
+            reads.clear()
+            assertEquals(expected, restore())
+            assertTrue(reads.isEmpty())
+        }
+    }
+
     @Test fun restoredSeriesMustMatchTheOrderedScopeAndDownloadKind() {
         val chapters = listOf(Chapter(22, "乙", 2), Chapter(11, "甲", 1))
         val row = Download(DownloadKey("series", 8, "txt", "chapters:11,22"),

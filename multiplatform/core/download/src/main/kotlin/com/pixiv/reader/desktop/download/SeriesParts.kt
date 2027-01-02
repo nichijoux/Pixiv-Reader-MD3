@@ -41,7 +41,7 @@ internal suspend fun readSeries(
     fun item(index: Int) = series.copy(id = chapters[index].id, title = chapters[index].title)
     val cache = ChapterCheckpoints(
         file = { _, id -> staging.part("chapter-$id.part").toFile() },
-        decode = { index, text -> NovelDocumentCodec.decode(text)?.let { item(index) to it } },
+        decode = { index, text -> NovelDocumentCodec.decode(text, checkpoint = true)?.let { item(index) to it } },
         encode = { _, document -> NovelDocumentCodec.encode(document) },
         identify = Work::id,
         maxBytes = 64L * 1024 * 1024,

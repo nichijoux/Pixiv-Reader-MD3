@@ -43,6 +43,48 @@ class NovelDocumentCodecTest {
         assertNull(NovelDocumentCodec.decode("not-json"))
     }
 
+    @Test fun strictCheckpointsRejectTrailingPayloadAndInvalidImages() {
+        val doc = NovelDocument(listOf(NovelBlock.Image("a.jpg")), "")
+        val json = NovelDocumentCodec.encode(doc)
+        assertEquals(doc, NovelDocumentCodec.decode(json, checkpoint = true))
+        for (broken in listOf(
+            json + "garbage",
+            json + json,
+            json.replace("a.jpg", "  "),
+            json.replace("\"a.jpg\"", "false"),
+            json.replace("\"a.jpg\"", "\"a.jpg\",\"url\":\"b.jpg\""),
+            json.replace("\"a.jpg\"", "\"a.jpg\",\"caption\":{}"),
+        )) assertNull(broken, NovelDocumentCodec.decode(broken, checkpoint = true))
+    }
+
+    @Test fun checkpointsAndOlderFilesAcceptReorderedFieldsAndUnknownMetadata() {
+        val json = """{"blocks":[{"text":"书","level":5,"type":"h"},{"caption":"标题","url":"a","type":"i"}],
+            "metadata":{"v":[true,4,null]},"fullText":"书","textLength":1}"""
+        val doc = NovelDocument(listOf(NovelBlock.Heading("书", 5, 0, 1), NovelBlock.Image("a", "标题")), "书")
+        assertEquals(doc, NovelDocumentCodec.decode(json, checkpoint = true))
+        assertEquals(doc, NovelDocumentCodec.decode(json))
+        val old = """{"blocks":[{"type":"p","text":3},{"type":"q"}],"fullText":"3\n"}"""
+        assertEquals(listOf(NovelBlock.Paragraph("3", 0, 1), NovelBlock.Quote("", 2, 2)),
+            requireNotNull(NovelDocumentCodec.decode(old)).blocks)
+    }
+
+    @Test fun legacyDocumentsKeepKnownBlocksWithoutCheckpointRequirements() {
+        val raw = """{"fullText":"书","blocks":[{"type":"?"},{"type":"h","text":"书"},{"type":"i","url":"A"}]}"""
+        val restored = requireNotNull(NovelDocumentCodec.decode(raw))
+        assertEquals(listOf(NovelBlock.Heading("书", 2, 0, 1), NovelBlock.Image("A")), restored.blocks)
+        assertEquals(1, restored.textLength)
+    }
+
+    @Test fun everyStringFieldSurvivesJsonEscapingAndLongUnicodeText() {
+        val special = "\"\\</>&\u0000\b\u000C\r\n\t\u001F\u0085\u2028\u2029𠀀"
+        val text = special + "𠀀".repeat(65_536)
+        val document = NovelDocument(
+            listOf(NovelBlock.Paragraph(text, 0, text.length), NovelBlock.Separator(special),
+                NovelBlock.Image("https://example.invalid/a?$special", special)), text,
+        )
+        assertEquals(document, NovelDocumentCodec.decode(NovelDocumentCodec.encode(document)))
+    }
+
     @Test
     fun `空文档编解码保持为空`() {
         val restored = NovelDocumentCodec.decode(NovelDocumentCodec.encode(NovelDocument.EMPTY))
